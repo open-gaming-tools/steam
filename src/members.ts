@@ -1,0 +1,339 @@
+// The records of the component map's members, as data: the ones found among the mounted types,
+// and for the others why none is searched.
+import type { ReliedMember } from "./confirm";
+import type { CriteriaGroup, CriteriaRecord, Criterion, VerifiedBuild } from "./criteria";
+
+// A member's record is named by its path in the map after this.
+export const MEMBER = "component-map.";
+
+const UNVERIFIED: readonly VerifiedBuild[] = Object.freeze([]);
+
+// A client build whose interface runs as ES modules.
+const ES_BUILD: VerifiedBuild = Object.freeze({ build: "1795048523" });
+const ON_ES_BUILD: readonly VerifiedBuild[] = Object.freeze([ES_BUILD]);
+
+// The builds the focus target's records are verified on.
+const FOCUS_BUILDS: readonly VerifiedBuild[] = Object.freeze([
+  { build: "1794424036" },
+  { build: "1794536281" },
+  ES_BUILD,
+]);
+
+const verifiedGroup = (
+  name: string,
+  verified: readonly VerifiedBuild[],
+  ...criteria: Criterion[]
+): CriteriaGroup => ({ name, criteria, verified });
+
+// A member the facts cannot support yet: kept, so it stays named, and never searched.
+const withheld = (path: string, reason: string): CriteriaRecord => ({
+  capability: `${MEMBER}${path}`,
+  target: "mounted-type",
+  groups: [],
+  required: 0,
+  confirm: { by: "kind-and-place" },
+  verified: UNVERIFIED,
+  withheld: reason,
+  optional: true,
+});
+
+// A range whose numbers no other prop of a slider row would hold.
+const RANGE = Object.freeze({ min: 1.25, max: 91.75, step: 0.25, value: 41.5 });
+
+// In the table's order, by family. Each component is taken from the mounted types,
+// once the client has drawn a place that holds it; a reader ties it to the client by its own
+// means before it hands it out.
+export const MEMBER_RECORDS: readonly CriteriaRecord[] = Object.freeze<CriteriaRecord[]>([
+  {
+    // The client's focus target: a provider of its navigation node, then the component that draws
+    // its element, below every record.
+    capability: `${MEMBER}focus.FocusTarget`,
+    target: "mounted-type",
+    optional: true,
+    groups: [
+      verifiedGroup(
+        "shape",
+        FOCUS_BUILDS,
+        { is: "kind", oneOf: ["function"] },
+        { is: "parameters", count: 1 },
+      ),
+      verifiedGroup("place", FOCUS_BUILDS, {
+        is: "mounted",
+        min: 40,
+        chain: ["context", "function", "host"],
+      }),
+    ],
+    required: 2,
+    confirm: { by: "criteria", criteria: [{ is: "node-ref" }] },
+    verified: FOCUS_BUILDS,
+  },
+  withheld("focus.moveTo", "the request to move focus is a method of each navigation node"),
+  withheld(
+    "dialogs.DialogFrame",
+    "the frame a free-form dialog draws in is not known; the modal host's wrapper is known only around a context menu",
+  ),
+  withheld("dialogs.ConfirmPrompt", "no confirm prompt is known yet"),
+  withheld(
+    "choice.ActionMenu",
+    "told apart from the menu's other parts only by a render, which no read made safe for them",
+  ),
+  withheld(
+    "choice.ActionMenuItem",
+    "its render throws without the context of a menu the client creates",
+  ),
+  withheld(
+    "choice.Picker",
+    "a class that reads a class context; its simulated render is not verified yet",
+  ),
+  {
+    // Found while a page or a panel tab with a picker row has been shown. The rows the client's
+    // own pages draw around it receive its props too and are passed over as its wrappers. It
+    // reads flags its window provides and complains on the client's console without them, so its
+    // render stands in for the mounted record.
+    capability: `${MEMBER}choice.PickerRow`,
+    target: "mounted-type",
+    mountsLater: true,
+    needs: ["react"],
+    optional: true,
+    innermost: true,
+    groups: [
+      verifiedGroup(
+        "shape",
+        ON_ES_BUILD,
+        { is: "kind", oneOf: ["function"] },
+        { is: "parameters", count: 1 },
+      ),
+      verifiedGroup("inputs", ON_ES_BUILD, {
+        is: "props",
+        kinds: { rgOptions: "list", onChange: "function" },
+      }),
+    ],
+    required: 2,
+    confirm: { by: "relied-props", member: "choice.PickerRow" },
+    verified: ON_ES_BUILD,
+  },
+  {
+    // A forward ref whose records hand their click handler and children to the forward ref below
+    // them, unchanged. The row that draws it passes them on the same way and is passed over as
+    // its wrapper.
+    capability: `${MEMBER}controls.ActionButton`,
+    target: "mounted-type",
+    mountsLater: true,
+    needs: ["react"],
+    optional: true,
+    innermost: true,
+    groups: [
+      verifiedGroup("shape", ON_ES_BUILD, { is: "kind", oneOf: ["forward-ref"] }),
+      verifiedGroup("inputs", ON_ES_BUILD, { is: "props", kinds: { onClick: "function" } }),
+      verifiedGroup("place", ON_ES_BUILD, {
+        is: "first-below",
+        kind: "forward-ref",
+        same: ["onClick", "children"],
+      }),
+    ],
+    required: 3,
+    confirm: { by: "relied-props", member: "controls.ActionButton" },
+    verified: ON_ES_BUILD,
+  },
+  withheld(
+    "controls.LabeledRow",
+    "its simulated render drops the child it is given, so a plugin's own control would not draw",
+  ),
+  {
+    // The client's own toggles draw it and are functions, so it is the one class that passes.
+    capability: `${MEMBER}controls.ToggleRow`,
+    target: "mounted-type",
+    mountsLater: true,
+    needs: ["react"],
+    optional: true,
+    innermost: true,
+    groups: [
+      verifiedGroup(
+        "shape",
+        ON_ES_BUILD,
+        { is: "kind", oneOf: ["class"] },
+        { is: "parameters", count: 0 },
+        { is: "class-members", own: 2 },
+      ),
+      verifiedGroup("inputs", ON_ES_BUILD, {
+        is: "props",
+        kinds: { checked: "boolean", onChange: "function" },
+      }),
+    ],
+    required: 2,
+    confirm: { by: "relied-props", member: "controls.ToggleRow" },
+    verified: ON_ES_BUILD,
+  },
+  {
+    // The client's own rows that draw it as their first record pass these groups too, and are
+    // passed over as its wrappers.
+    capability: `${MEMBER}controls.SliderRow`,
+    target: "mounted-type",
+    mountsLater: true,
+    needs: ["react"],
+    optional: true,
+    innermost: true,
+    groups: [
+      verifiedGroup(
+        "shape",
+        ON_ES_BUILD,
+        { is: "kind", oneOf: ["function"] },
+        { is: "parameters", count: 1 },
+      ),
+      verifiedGroup("inputs", ON_ES_BUILD, {
+        is: "props",
+        kinds: { min: "number", max: "number", step: "number", onChange: "function" },
+      }),
+    ],
+    required: 2,
+    confirm: { by: "relied-props", member: "controls.SliderRow", samples: RANGE },
+    verified: ON_ES_BUILD,
+  },
+  {
+    // The forward ref given a text and a change callback whose render is the input element itself.
+    capability: `${MEMBER}controls.TextInput`,
+    target: "mounted-type",
+    mountsLater: true,
+    needs: ["react"],
+    optional: true,
+    groups: [
+      verifiedGroup("shape", ON_ES_BUILD, { is: "kind", oneOf: ["forward-ref"] }),
+      verifiedGroup("inputs", ON_ES_BUILD, {
+        is: "props",
+        kinds: { value: "text", onChange: "function" },
+      }),
+      verifiedGroup("output", ON_ES_BUILD, {
+        is: "render",
+        props: { value: "$text", onChange: "$callback" },
+        expect: { typeIs: "host:input", carries: ["$text", "$callback"] },
+      }),
+    ],
+    required: 3,
+    confirm: { by: "relied-props", member: "controls.TextInput" },
+    verified: ON_ES_BUILD,
+  },
+  withheld("page.ContentArea", "no record tells it apart yet"),
+  {
+    // The function given a title whose render keeps the title and the child it was given. The
+    // client mounts other functions given a title, and a mounted type is a component React
+    // already drew, so the few left are rendered. The record is not verified on any build yet.
+    capability: `${MEMBER}page.ControlGroup`,
+    target: "mounted-type",
+    mountsLater: true,
+    needs: ["react"],
+    optional: true,
+    innermost: true,
+    renders: 4,
+    groups: [
+      verifiedGroup(
+        "shape",
+        UNVERIFIED,
+        { is: "kind", oneOf: ["function"] },
+        { is: "parameters", count: 1 },
+      ),
+      verifiedGroup("inputs", UNVERIFIED, { is: "props", kinds: { title: "text" } }),
+      verifiedGroup("output", UNVERIFIED, {
+        is: "render",
+        props: { title: "$text", children: "$element" },
+        expect: { typeIs: "host:div", carries: ["$text", "$element"] },
+      }),
+    ],
+    required: 3,
+    confirm: { by: "relied-props", member: "page.ControlGroup" },
+    verified: UNVERIFIED,
+  },
+  withheld(
+    "page.TabStrip",
+    "its simulated render throws without tabs, and its relied props are not confirmed yet",
+  ),
+  withheld("feedback.LoadingIndicator", "not mounted in any place known yet"),
+  {
+    // The function given a text whose first record below is a tag's component drawing its host
+    // element. Found while a news item or an update's notes show.
+    capability: `${MEMBER}text.RichText`,
+    target: "mounted-type",
+    mountsLater: true,
+    needs: ["react"],
+    optional: true,
+    groups: [
+      verifiedGroup(
+        "shape",
+        ON_ES_BUILD,
+        { is: "kind", oneOf: ["function"] },
+        { is: "parameters", count: 1 },
+      ),
+      verifiedGroup("inputs", ON_ES_BUILD, { is: "props", kinds: { text: "text" } }),
+      verifiedGroup("place", ON_ES_BUILD, { is: "mounted", chain: ["function", "host"] }),
+    ],
+    required: 3,
+    confirm: { by: "relied-props", member: "text.RichText" },
+    verified: ON_ES_BUILD,
+  },
+  withheld("dialogs.open", "no read-only confirmation of an opener is known yet"),
+  withheld("choice.openMenu", "no read-only confirmation of an opener is known yet"),
+]);
+
+// The props each component's current revision relies on, as the member table names
+// them: the client's own props, which a plugin drawing the component raw passes.
+export const RELIED_PROPS: readonly ReliedMember[] = Object.freeze<ReliedMember[]>([
+  {
+    path: "choice.PickerRow",
+    props: {
+      label: "text",
+      rgOptions: "list",
+      selectedOption: "text",
+      onChange: "function",
+      disabled: "boolean",
+    },
+  },
+  {
+    path: "controls.ActionButton",
+    props: { onClick: "function", disabled: "boolean", children: "node" },
+  },
+  {
+    path: "controls.ToggleRow",
+    props: {
+      label: "text",
+      description: "text",
+      checked: "boolean",
+      disabled: "boolean",
+      onChange: "function",
+    },
+  },
+  {
+    path: "controls.SliderRow",
+    props: {
+      label: "text",
+      description: "text",
+      icon: "node",
+      value: "number",
+      min: "number",
+      max: "number",
+      step: "number",
+      disabled: "boolean",
+      onChange: "function",
+    },
+  },
+  {
+    path: "controls.TextInput",
+    props: { value: "text", placeholder: "text", className: "text", onChange: "function" },
+  },
+  { path: "page.ControlGroup", props: { title: "text", children: "node" } },
+  { path: "text.RichText", props: { text: "text" } },
+]);
+
+const ALONE_BUILD: VerifiedBuild = Object.freeze({ build: "1795567705" });
+const ON_ALONE_BUILD: readonly VerifiedBuild[] = Object.freeze([ALONE_BUILD]);
+
+// The builds on which each member is verified as this reader finds it. A member without one is
+// searched and reported, never handed out.
+export const READ_ALONE: Readonly<Record<string, readonly VerifiedBuild[]>> = Object.freeze({
+  "focus.FocusTarget": Object.freeze([ES_BUILD, ALONE_BUILD]),
+  "controls.ActionButton": ON_ALONE_BUILD,
+  "controls.ToggleRow": ON_ALONE_BUILD,
+  "controls.SliderRow": ON_ALONE_BUILD,
+  "controls.TextInput": ON_ALONE_BUILD,
+});
+
+// The builds whose button enumeration holds the recorded codes.
+export const CODES_BUILDS: readonly VerifiedBuild[] = ON_ES_BUILD;

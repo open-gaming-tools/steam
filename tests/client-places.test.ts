@@ -1,0 +1,445 @@
+import * as React from "react";
+import { describe, expect, it, vi } from "vitest";
+import { type ClientPlaces, PLACES_READ_ALONE, placesOver } from "../src/client-places";
+import { type CriteriaRecord, validateCriteriaRecord } from "../src/criteria";
+import { GAME_MENU_RECORD, menuPartsOf, topLevelListOf } from "../src/game-menu";
+import { memoizedListOf, indexMounted } from "../src/mounted";
+import { PANEL_ROOT_RECORD, panelChain, readPanel } from "../src/quick-access";
+import { hookStates, rootContainersOf } from "../src/tree";
+import {
+  BUILD,
+  agentOf,
+  gameMenu,
+  mountClient,
+  pluginRoot,
+  quickAccessPanel,
+  scopeOver,
+} from "./stand-in";
+
+const h = React.createElement;
+
+const VERIFIED = [{ build: BUILD }];
+const verified = (record: CriteriaRecord): CriteriaRecord => ({
+  ...record,
+  verified: VERIFIED,
+  groups: record.groups.map((group) => ({ ...group, verified: VERIFIED })),
+});
+const RECORDS = { quickAccess: verified(PANEL_ROOT_RECORD), gameMenu: verified(GAME_MENU_RECORD) };
+
+const reader = (deps: Partial<Parameters<typeof placesOver>[0]> = {}): ClientPlaces =>
+  placesOver({ scope: scopeOver(), records: RECORDS, ...deps });
+
+const lineOf = (places: ClientPlaces, name: "quickAccess" | "gameMenu") => {
+  const line = places.report().places.find((place) => place.name === name);
+  if (!line) throw new Error(`no place ${name}`);
+  return line;
+};
+
+const mainWidth = (width: number) =>
+  Object.defineProperty(window, "innerWidth", { value: width, configurable: true });
+
+describe("the places reader", () => {
+  it("reads nothing until asked and joins a request to the read under way", async () => {
+    const panel = quickAccessPanel();
+    const menu = gameMenu();
+    mountClient([panel.draw(), menu.draw()]);
+    const places = reader();
+    expect(places.report().places.map((place) => place.reason)).toEqual(["not-read", "not-read"]);
+    expect(places.quickAccess).toBeNull();
+
+    const [one, two] = await Promise.all([places.read(), places.read()]);
+    expect(one).toBe(two);
+    expect(places.report().reads).toBe(1);
+    await places.read();
+    expect(places.report().reads).toBe(1);
+  });
+
+  it("writes nothing and leaves no global, listener or timer of its own", async () => {
+    const panel = quickAccessPanel();
+    const menu = gameMenu();
+    mountClient([panel.draw(), menu.draw()]);
+    const globals = Object.getOwnPropertyNames(globalThis).sort();
+    const nodes = document.querySelectorAll("*").length;
+    const prototype = Object.getOwnPropertyNames(menu.AppMenu.prototype).join();
+    const listen = vi.spyOn(EventTarget.prototype, "addEventListener");
+    const timer = vi.spyOn(globalThis, "setTimeout");
+    const scope = scopeOver();
+
+    const places = reader({ scope });
+    await places.read();
+    places.quickAccess?.measure();
+    places.gameMenu?.topLevelOf(menu.listOf());
+
+    expect(places.quickAccess).not.toBeNull();
+    expect(places.gameMenu).not.toBeNull();
+    expect(Object.getOwnPropertyNames(globalThis).sort()).toEqual(globals);
+    expect(document.querySelectorAll("*").length).toBe(nodes);
+    expect(Object.getOwnPropertyNames(menu.AppMenu.prototype).join()).toBe(prototype);
+    expect(listen).not.toHaveBeenCalled();
+    // Each later task is one of the scheduler it was given.
+    expect(timer).toHaveBeenCalledTimes(scope.scheduled());
+    listen.mockRestore();
+    timer.mockRestore();
+  });
+
+  it("leaves what a long read did not reach for the next, and reads no tree as none", async () => {
+    mountClient([quickAccessPanel().draw(), gameMenu().draw()]);
+    let clock = 0;
+    const slow = reader({ scope: scopeOver(undefined, () => (clock += 1_500)) });
+    await slow.read();
+    expect(lineOf(slow, "gameMenu")).toMatchObject({ reason: "not-reached", readsLeft: 9 });
+
+    const empty = document.implementation.createHTMLDocument("empty");
+    const bare = reader({ scope: { ...scopeOver(), document: empty } });
+    await bare.read();
+    expect(bare.report().places.map((place) => place.reason)).toEqual(["no-tree", "no-tree"]);
+  });
+
+  it("searches a place never verified alone, and hands out neither it nor its value", async () => {
+    mountClient([quickAccessPanel().draw(), gameMenu().draw()]);
+    const unverified = reader({
+      records: { quickAccess: { ...PANEL_ROOT_RECORD, verified: [] }, gameMenu: GAME_MENU_RECORD },
+    });
+    await unverified.read();
+    expect(unverified.quickAccess).toBeNull();
+    expect(unverified.gameMenu).toBeNull();
+    expect(lineOf(unverified, "quickAccess")).toMatchObject({ reason: "unverified", readsLeft: 0 });
+    expect(lineOf(unverified, "gameMenu")).toMatchObject({ reason: "unverified", readsLeft: 0 });
+
+    // As published: the box read alone on a build that runs ES modules, no game menu yet.
+    const published = placesOver({ scope: scopeOver() });
+    await published.read();
+    expect(published.quickAccess).not.toBeNull();
+    expect(lineOf(published, "quickAccess").verifiedBuilds).toEqual(["1795048523"]);
+    expect(lineOf(published, "gameMenu")).toMatchObject({ reason: "unverified" });
+    expect(PLACES_READ_ALONE.gameMenu).toEqual([]);
+    expect(validateCriteriaRecord(PANEL_ROOT_RECORD)).toEqual([]);
+    expect(validateCriteriaRecord(GAME_MENU_RECORD)).toEqual([]);
+  });
+
+  it("finds a place once the client mounts it, within nine searches", async () => {
+    const panel = quickAccessPanel();
+    const menu = gameMenu();
+    const mounted = mountClient(null);
+    const scope = scopeOver();
+    const places = reader({ scope });
+    await places.read();
+    expect(lineOf(places, "quickAccess")).toMatchObject({ reason: "not-found", readsLeft: 8 });
+
+    mounted.render([panel.draw()]);
+    await places.read();
+    expect(places.quickAccess).not.toBeNull();
+    for (let i = 0; i < 12; i++) await places.read();
+    expect(lineOf(places, "gameMenu")).toMatchObject({ reason: "not-found", readsLeft: 0 });
+    const before = scope.scheduled();
+    mounted.render([panel.draw(), menu.draw()]);
+    await places.read();
+    expect(places.gameMenu).toBeNull();
+    expect(scope.scheduled()).toBe(before);
+  });
+
+  it("reports counts and kinds on a named and an unnamed build", async () => {
+    mountClient([
+      quickAccessPanel().draw(),
+      gameMenu().draw({ appId: 918_273_645, listApp: 546_372_819 }),
+    ]);
+    const named = reader();
+    const text = JSON.stringify(await named.read());
+    expect(named.report()).toMatchObject({ build: BUILD, unnamedBuild: false, reads: 1 });
+    expect(named.report().records).toBeGreaterThan(60);
+    for (const word of ["play", "properties", "manage", "tabs", "918273645", "546372819"])
+      expect(text).not.toContain(word);
+
+    const other = reader({ scope: scopeOver(agentOf("1")) });
+    await other.read();
+    expect(other.report()).toMatchObject({ build: "1", unnamedBuild: true });
+    const none = reader({ scope: scopeOver(agentOf(null)) });
+    await none.read();
+    expect(none.report()).toMatchObject({ build: null, unnamedBuild: true });
+  });
+
+  it("tells each subscriber once per change, beside one that throws", async () => {
+    const panel = quickAccessPanel();
+    const mounted = mountClient(panel.draw());
+    const places = reader();
+    const told = vi.fn();
+    places.subscribe(() => {
+      throw new Error("a subscriber's own");
+    });
+    const remove = places.subscribe(told);
+    await places.read();
+    expect(told).toHaveBeenCalledTimes(1);
+    await places.read();
+    expect(told).toHaveBeenCalledTimes(1);
+    mounted.render(null);
+    await places.read();
+    expect(told).toHaveBeenCalledTimes(2);
+    remove();
+    mounted.render(panel.draw());
+    await places.read();
+    expect(told).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("the Quick Access box", () => {
+  it("tells the panel's root from a root whose tab list has other inputs", async () => {
+    const one = quickAccessPanel();
+    const mounted = mountClient(one.draw());
+    const places = reader();
+    await places.read();
+    expect(places.quickAccess?.element()?.className).toBe("box");
+
+    mounted.render(quickAccessPanel().draw({ inputs: 11 }));
+    const eleven = reader();
+    await eleven.read();
+    expect(lineOf(eleven, "quickAccess")).toMatchObject({ reason: "not-found" });
+
+    const two = quickAccessPanel();
+    mounted.render([one.draw(), h(React.Fragment, { key: "second" }, two.draw())]);
+    const both = reader();
+    await both.read();
+    expect(lineOf(both, "quickAccess")).toMatchObject({
+      reason: "several-candidates",
+      detail: "2 candidates",
+    });
+  });
+
+  it("reads the box above the portal and refuses a root it cannot reach one from", async () => {
+    const panel = quickAccessPanel();
+    const mounted = mountClient(panel.draw({ portal: false }));
+    const nowhere = reader();
+    await nowhere.read();
+    expect(lineOf(nowhere, "quickAccess")).toMatchObject({
+      reason: "confirmation-failed",
+      detail: "no portal above the panel's root",
+    });
+
+    mounted.render(panel.draw({ layer: false }));
+    const bare = reader();
+    await bare.read();
+    expect(lineOf(bare, "quickAccess")).toMatchObject({ reason: "confirmation-failed" });
+
+    mounted.render(panel.draw());
+    const places = reader();
+    await places.read();
+    expect(places.quickAccess?.panelDocument()).toBe(panel.panelDocument);
+  });
+
+  it("measures the box narrow, then wide, shown or not, and nothing once it is gone", async () => {
+    const panel = quickAccessPanel();
+    const mounted = mountClient(panel.draw());
+    mainWidth(1_280);
+    const places = reader();
+    await places.read();
+    const box = places.quickAccess;
+    const element = box?.element();
+    if (!box || !element) throw new Error("no box");
+    const panelWindow = panel.panelDocument.defaultView as Window;
+    const size = { width: panelWindow.innerWidth, height: panelWindow.innerHeight };
+
+    panel.place(element, 932);
+    expect(box.measure()).toEqual({ shown: true, wide: false, narrow: 348, window: size });
+    panel.place(element, 426);
+    expect(box.measure()).toEqual({ shown: true, wide: true, narrow: null, window: size });
+    mounted.render(panel.draw({ shown: false }));
+    expect(box.measure()?.shown).toBe(false);
+    mounted.render(null);
+    expect(box.element()).toBeNull();
+    expect(box.measure()).toBeNull();
+    expect(box.panelDocument()).toBeNull();
+  });
+
+  it("follows a remounted root to a new place", async () => {
+    const panel = quickAccessPanel();
+    const mounted = mountClient(panel.draw({ key: "first" }));
+    const places = reader();
+    const told = vi.fn();
+    places.subscribe(told);
+    await places.read();
+    const first = places.quickAccess;
+
+    mounted.render(panel.draw({ key: "second" }));
+    expect(first?.element()).toBeNull();
+    await places.read();
+    expect(places.quickAccess).not.toBe(first);
+    expect(places.quickAccess?.element()?.className).toBe("box");
+    expect(told).toHaveBeenCalledTimes(2);
+  });
+
+  it("reads the box the same when another party's function draws the root", async () => {
+    const panel = quickAccessPanel();
+    mountClient(panel.draw({ party: true }));
+    const places = reader();
+    await places.read();
+    expect(places.quickAccess?.element()?.className).toBe("box");
+  });
+
+  it("gives a host's own read the same box and measure", async () => {
+    const panel = quickAccessPanel();
+    mountClient(panel.draw());
+    mainWidth(1_280);
+    const places = reader();
+    await places.read();
+    const roots = rootContainersOf(document).map((root) => root.record);
+    const root = indexMounted(roots, 10_000).records.find(
+      (record) => memoizedListOf(record, 12, { hookStates }) !== null,
+    );
+    const chain = panelChain(root, 0);
+    if (typeof chain === "string" || !chain.host) throw new Error("no chain");
+    expect(chain.host).toBe(places.quickAccess?.element());
+    panel.place(chain.host, 932);
+    expect(readPanel(chain.host, panel.panelDocument)).toMatchObject({ wide: false, narrow: 348 });
+    expect(places.quickAccess?.measure()).toMatchObject({ wide: false, narrow: 348 });
+  });
+});
+
+describe("the game menu", () => {
+  it("finds the menu's parts only while one shows, never inside a plugin's root", async () => {
+    const menu = gameMenu();
+    const mounted = mountClient(pluginRoot(menu.draw()));
+    const places = reader();
+    await places.read();
+    expect(lineOf(places, "gameMenu")).toMatchObject({ reason: "not-found" });
+
+    mounted.render([menu.page(), menu.draw()]);
+    await places.read();
+    expect(places.gameMenu).toMatchObject({
+      menu: menu.AppMenu,
+      entry: menu.MenuEntry,
+      submenu: menu.Submenu,
+    });
+
+    mounted.render([menu.draw({}, "one"), menu.draw({ appId: 9 }, "two")]);
+    const one = reader();
+    await one.read();
+    expect(one.gameMenu?.menu).toBe(menu.AppMenu);
+
+    class TwinMenu extends menu.AppMenu {}
+    mounted.render([
+      menu.draw(),
+      h(TwinMenu, { key: "twin", overview: { appid: 9 }, list: menu.listOf({ appId: 9 }) }),
+    ]);
+    const two = reader();
+    await two.read();
+    expect(lineOf(two, "gameMenu")).toMatchObject({
+      reason: "several-candidates",
+      detail: "2 candidates",
+    });
+  });
+
+  it("leaves out a list that names another app or gives no single entry and submenu", async () => {
+    const menu = gameMenu();
+    const mounted = mountClient(menu.draw({ listApp: 401 }));
+    const cases: [Parameters<typeof menu.draw>[0], string][] = [
+      [{ listApp: 401 }, "the list names another app"],
+      [{ otherEntries: true }, "2 entry types and 1 submenu types"],
+      [{ submenu: false }, "1 entry types and 0 submenu types"],
+      [{ ownEntry: true }, "2 entry types and 1 submenu types"],
+    ];
+    for (const [options, detail] of cases) {
+      mounted.render(menu.draw(options));
+      const places = reader();
+      await places.read();
+      expect(lineOf(places, "gameMenu")).toMatchObject({ reason: "not-found" });
+      expect(lineOf(places, "gameMenu").detail).toContain(detail);
+    }
+    mounted.render(menu.draw({ ownEntry: true }));
+    const told = reader({ ownElement: menu.own });
+    await told.read();
+    expect(told.gameMenu?.entry).toBe(menu.MenuEntry);
+  });
+
+  it("keeps the parts found after the menu closes", async () => {
+    const menu = gameMenu();
+    const mounted = mountClient(menu.draw());
+    const places = reader();
+    await places.read();
+    const found = places.gameMenu;
+    mounted.render(null);
+    await places.read();
+    expect(places.gameMenu).toBe(found);
+    expect(lineOf(places, "gameMenu")).toMatchObject({ found: true, readsLeft: 0 });
+  });
+});
+
+describe("the top-level list check", () => {
+  const menu = gameMenu();
+  const parts = { entry: menu.MenuEntry, submenu: menu.Submenu };
+  const entries = (count: number) =>
+    Array.from({ length: count }, (_, i) => h(menu.MenuEntry, { key: `pad${i}` }, "pad"));
+
+  it("finds each list with its app, the caller's own elements left out", () => {
+    const list = menu.listOf();
+    expect(topLevelListOf(list, parts)).toEqual({ list, appId: 400 });
+    const shortcut = menu.listOf({ appId: 4_241_608_999 });
+    expect(topLevelListOf(shortcut, parts)?.appId).toBe(4_241_608_999);
+    const withOwn = [
+      ...menu.listOf(),
+      h(menu.OwnEntry, { key: "own:entry", overview: { appid: 7 } }),
+    ];
+    expect(topLevelListOf(withOwn, parts)).toBeNull();
+    expect(topLevelListOf(withOwn, parts, undefined, menu.own)?.appId).toBe(400);
+
+    // Four own elements, so 60 and 61 more make 64 and 65.
+    expect(topLevelListOf([...list, ...entries(60)], parts)).not.toBeNull();
+    expect(topLevelListOf([...list, ...entries(61)], parts)).toBeNull();
+    const ownPadding = entries(70).map((entry) => ({ ...entry, key: "own:entry" }));
+    expect(topLevelListOf([...list, ...ownPadding], parts, undefined, menu.own)).not.toBeNull();
+  });
+
+  it("names no app from two apps, none, or values that are no app id", () => {
+    const carrier = (rgApps: unknown[]) => h(menu.AppList, { key: "carrier", rgApps });
+    const base = [
+      h(menu.MenuEntry, { key: "e" }, "e"),
+      h(menu.Submenu, { key: "s", label: "s" }, []),
+    ];
+    expect(topLevelListOf([...base, carrier([{ appid: 1 }, { appid: 2 }])], parts)).toBeNull();
+    expect(topLevelListOf(base, parts)).toBeNull();
+    for (const appid of [0, 2 ** 32, 1.5, "400"])
+      expect(topLevelListOf([...base, carrier([{ appid }])], parts)).toBeNull();
+    const loose = [
+      ...base,
+      h(menu.AppList, { key: "id", rgApps: [], appid: 400, app: { appid: 400 } }),
+    ];
+    expect(topLevelListOf(loose, parts)).toBeNull();
+    expect(
+      topLevelListOf([...base, carrier([{ appid: 400 }]), carrier([{ appid: 9 }])], parts),
+    ).toBeNull();
+  });
+
+  it("answers the first array that passes, through a body's container", () => {
+    const list = menu.listOf();
+    const body = h("div", null, [list, h("span", { key: "label" }), false]);
+    expect(topLevelListOf(body, parts)?.list).toBe(list);
+    expect(topLevelListOf([list], parts)?.list).toBe(list);
+    const submenuList = [
+      h(menu.MenuEntry, { key: "m1" }, "one"),
+      h(menu.AppList, { key: "a", rgApps: [{ appid: 400 }] }),
+    ];
+    expect(topLevelListOf(submenuList, parts)).toBeNull();
+    expect(topLevelListOf(list, { entry: menu.MenuEntry, submenu: menu.MenuEntry })).toBeNull();
+  });
+
+  it("never throws, finishes on props that hold themselves and changes nothing", () => {
+    const throwing = Object.defineProperty(
+      { $$typeof: Symbol.for("react.transitional.element") },
+      "type",
+      {
+        get() {
+          throw new Error("read");
+        },
+      },
+    );
+    expect(topLevelListOf([...menu.listOf(), throwing], parts)).toBeNull();
+    expect(menuPartsOf([throwing])).toBe("the list could not be read");
+
+    const looping: unknown[] = [];
+    looping.push(h("div", { key: "loop", items: looping }));
+    expect(topLevelListOf(looping, parts)).toBeNull();
+
+    const list = Object.freeze(menu.listOf());
+    expect(topLevelListOf(list, parts)?.list).toBe(list);
+    for (const value of [undefined, null, "text", 400, {}, [], [null, false]])
+      expect(topLevelListOf(value, parts)).toBeNull();
+  });
+});

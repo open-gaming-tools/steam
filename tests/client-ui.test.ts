@@ -1,0 +1,404 @@
+import * as React from "react";
+import { describe, expect, it, vi } from "vitest";
+import { RECORDED_CODES } from "../src/button-codes";
+import { type ClientUi, PLUGIN_ATTRIBUTE, readerOver } from "../src/client-ui";
+import { MEMBER_RECORDS } from "../src/members";
+import {
+  BUILD,
+  FocusTarget,
+  Plain,
+  Shell,
+  agentOf,
+  clientRows,
+  lookalikes,
+  mountClient,
+  pluginRoot,
+  repeated,
+  scopeOver,
+  verifiedRecords,
+} from "./stand-in";
+
+const h = React.createElement;
+
+const reader = (options: Partial<Parameters<typeof readerOver>[0]> = {}): ClientUi =>
+  readerOver({ react: React, scope: scopeOver(), records: verifiedRecords(), ...options });
+
+const lineOf = (client: ClientUi, path: string) => {
+  const line = client.report().members.find((member) => member.path === path);
+  if (!line) throw new Error(`no member ${path}`);
+  return line;
+};
+
+const found = (client: ClientUi) =>
+  client
+    .report()
+    .members.filter((member) => member.found)
+    .map((member) => member.path);
+
+const EVERY_MEMBER = [
+  "focus.FocusTarget",
+  "focus.buttonCodes",
+  "choice.PickerRow",
+  "controls.ActionButton",
+  "controls.ToggleRow",
+  "controls.SliderRow",
+  "controls.TextInput",
+  "page.ControlGroup",
+  "text.RichText",
+];
+
+describe("the reader", () => {
+  it("reads nothing until asked", () => {
+    mountClient(clientRows().all);
+    const client = reader();
+    expect(client.map).toEqual({ reportFailure: expect.any(Function) });
+    expect(client.report().reads).toBe(0);
+    expect(client.report().members.every((member) => member.reason === "not-read")).toBe(true);
+  });
+
+  it("finds each member from its mounted type and passes its wrappers over", async () => {
+    const rows = clientRows();
+    mountClient(rows.all);
+    const client = reader();
+    const report = await client.read();
+
+    expect(found(client)).toEqual(EVERY_MEMBER);
+    expect(client.map.focus?.FocusTarget).toBe(FocusTarget);
+    expect(client.map.controls).toEqual({
+      ActionButton: rows.ActionButton,
+      ToggleRow: rows.ToggleRow,
+      SliderRow: rows.SliderRow,
+      TextInput: rows.TextInput,
+    });
+    expect(client.map.choice?.PickerRow).toBe(rows.PickerRow);
+    expect(client.map.text?.RichText).toBe(rows.RichText);
+    expect(client.map.page?.ControlGroup).toBe(rows.ControlGroup);
+    expect(lineOf(client, "controls.SliderRow").detail).toContain("2 of 3 types that passed");
+    expect(lineOf(client, "controls.ActionButton").detail).toContain("1 of 2 types that passed");
+    // The picker row was rendered with what its window provides.
+    expect(rows.touched).toEqual([]);
+    expect(report).toMatchObject({
+      build: BUILD,
+      unnamedBuild: false,
+      clientsReact: true,
+      reads: 1,
+    });
+    expect(report.reactVersion).toBe(React.version);
+    expect(report.records).toBeGreaterThan(200);
+  });
+
+  it("hands out frozen families, the same map until a member changes", async () => {
+    const rows = clientRows();
+    const mounted = mountClient([rows.places.toggle]);
+    const client = reader();
+    await client.read();
+    const first = client.map;
+
+    expect(Object.isFrozen(first)).toBe(true);
+    expect(Object.isFrozen(first.controls)).toBe(true);
+    expect(Object.keys(first).sort()).toEqual(["controls", "focus", "reportFailure"]);
+    await client.read();
+    expect(client.map).toBe(first);
+
+    mounted.render([rows.places.toggle, rows.places.input]);
+    await client.read();
+    expect(client.map).not.toBe(first);
+    expect(client.map.controls?.ToggleRow).toBe(first.controls?.ToggleRow);
+    expect(client.map.controls?.TextInput).toBe(rows.TextInput);
+  });
+
+  it("never enters a plugin's root", async () => {
+    const rows = clientRows();
+    const own = lookalikes();
+    // The plugin draws its own rows and one of the client's inside its root.
+    const plugin = pluginRoot(...own.all, h(rows.ToggleRow, { checked: true, onChange() {} }));
+    const mounted = mountClient(plugin);
+    const client = reader();
+    const report = await client.read();
+
+    expect(found(client)).toEqual(["focus.FocusTarget", "focus.buttonCodes"]);
+    expect(lineOf(client, "controls.ToggleRow").reason).toBe("not-found");
+    expect(lineOf(client, "controls.SliderRow").reason).toBe("not-found");
+    // The same drawing with no attribute on its root is read whole.
+    const open = mountClient(h("div", null, ...own.all), 0);
+    const whole = await reader().read();
+    expect(whole.records - report.records).toBeGreaterThan(own.all.length);
+    open.render(null);
+
+    mounted.render([plugin, ...rows.all]);
+    await client.read();
+    expect(client.map.controls?.ToggleRow).toBe(rows.ToggleRow);
+    expect(client.map.controls?.SliderRow).toBe(rows.SliderRow);
+    expect(client.map.controls?.TextInput).toBe(rows.TextInput);
+  });
+
+  it("leaves a member out when two types pass and neither draws the other", async () => {
+    const rows = clientRows();
+    const own = lookalikes();
+    mountClient([...rows.all, ...own.all]);
+    const client = reader();
+    await client.read();
+
+    for (const path of ["controls.ToggleRow", "controls.SliderRow", "controls.TextInput"]) {
+      expect(lineOf(client, path)).toMatchObject({ found: false, reason: "several-candidates" });
+      expect(lineOf(client, path).detail).toContain("2 candidates");
+    }
+    expect(client.map.controls).toEqual({ ActionButton: rows.ActionButton });
+  });
+
+  it("leaves a member out when its output no longer shows a relied prop", async () => {
+    const rows = clientRows({ toggleDrops: "description" });
+    const unstable = clientRows({ sliderUnstable: true });
+    mountClient([rows.places.toggle, ...unstable.places.sliders]);
+    const client = reader();
+    await client.read();
+
+    expect(lineOf(client, "controls.ToggleRow")).toMatchObject({
+      found: false,
+      reason: "confirmation-failed",
+    });
+    expect(lineOf(client, "controls.ToggleRow").detail).toContain("description");
+    expect(lineOf(client, "controls.SliderRow").detail).toContain(
+      "two renders of the same props differ",
+    );
+  });
+
+  it("hands out the members verified as this reader finds them and searches the others without handing them out", async () => {
+    const rows = clientRows();
+    mountClient(rows.all);
+    const client = readerOver({ react: React, scope: scopeOver() });
+    await client.read();
+
+    // As the package holds them: the members verified as this reader finds them.
+    expect(found(client)).toEqual([
+      "focus.FocusTarget",
+      "focus.buttonCodes",
+      "controls.ActionButton",
+      "controls.ToggleRow",
+      "controls.SliderRow",
+      "controls.TextInput",
+    ]);
+    expect(lineOf(client, "controls.SliderRow").verifiedBuilds).toEqual(["1795567705"]);
+    const picker = lineOf(client, "choice.PickerRow");
+    expect(picker).toMatchObject({ reason: "unverified", readsLeft: 0, verifiedBuilds: [] });
+    expect(picker.detail).toContain("1 of 2 types that passed");
+    expect(lineOf(client, "text.RichText").reason).toBe("unverified");
+    await client.read();
+    expect(client.report().reads).toBe(1);
+  });
+
+  it("finds a member once the client mounts its place, within nine searches", async () => {
+    const rows = clientRows();
+    const mounted = mountClient([rows.places.toggle]);
+    const scope = scopeOver();
+    const client = reader({ scope });
+    const changes = vi.fn();
+    client.subscribe(changes);
+
+    await client.read();
+    expect(lineOf(client, "controls.SliderRow")).toMatchObject({
+      reason: "not-found",
+      readsLeft: 8,
+    });
+    expect(changes).toHaveBeenCalledTimes(1);
+
+    mounted.render([rows.places.toggle, ...rows.places.sliders]);
+    await client.read();
+    expect(client.map.controls?.SliderRow).toBe(rows.SliderRow);
+    expect(changes).toHaveBeenCalledTimes(2);
+
+    for (let i = 0; i < 12; i++) await client.read();
+    expect(lineOf(client, "text.RichText")).toMatchObject({ reason: "not-found", readsLeft: 0 });
+    // The first read and eight later ones, then none.
+    expect(client.report().reads).toBe(9);
+    const before = scope.scheduled();
+    await client.read();
+    expect(scope.scheduled()).toBe(before);
+    expect(changes).toHaveBeenCalledTimes(2);
+  });
+
+  it("joins a request to the read under way", async () => {
+    mountClient(clientRows().all);
+    const client = reader();
+    const [one, two] = await Promise.all([client.read(), client.read()]);
+    expect(one).toBe(two);
+    expect(client.report().reads).toBe(1);
+  });
+
+  it("keeps an empty map with a React that is not the client's", async () => {
+    mountClient(clientRows().all);
+    class Component {}
+    const copy = { ...React, Component, PureComponent: class extends Component {} };
+    for (const react of [copy, {}]) {
+      const client = reader({ react });
+      const report = await client.read();
+      expect(Object.keys(client.map)).toEqual(["reportFailure"]);
+      expect(report.clientsReact).toBe(false);
+      expect(lineOf(client, "focus.FocusTarget").reason).toBe("not-clients-react");
+      expect(lineOf(client, "focus.buttonCodes").reason).toBe("not-clients-react");
+      expect(lineOf(client, "controls.ToggleRow").readsLeft).toBe(0);
+    }
+  });
+
+  it("finds the focus target only while enough of it is mounted", async () => {
+    mountClient([...repeated(Plain, 60, "plain")], 12);
+    const client = reader();
+    await client.read();
+    expect(lineOf(client, "focus.FocusTarget")).toMatchObject({
+      found: false,
+      reason: "not-found",
+      detail: expect.stringContaining("12 of the 40 asked"),
+    });
+  });
+
+  it("hands the recorded button codes out only on a build its record names", async () => {
+    mountClient(null);
+    const named = reader();
+    await named.read();
+    expect(named.map.focus?.buttonCodes).toEqual(RECORDED_CODES);
+    expect(Object.isFrozen(named.map.focus?.buttonCodes)).toBe(true);
+    expect(named.map.focus?.buttonCodes).not.toBe(RECORDED_CODES);
+
+    for (const build of ["1899999999", null]) {
+      const other = reader({ scope: scopeOver(agentOf(build)) });
+      const report = await other.read();
+      expect(lineOf(other, "focus.buttonCodes")).toMatchObject({
+        found: false,
+        reason: "unconfirmed-build",
+        readsLeft: 0,
+      });
+      expect(report).toMatchObject({ build, unnamedBuild: true });
+      // The components are read on a build no record names.
+      expect(other.map.focus?.FocusTarget).toBe(FocusTarget);
+    }
+  });
+
+  it("names every member of the table, withheld ones with their reason", async () => {
+    mountClient(null);
+    const client = reader();
+    const report = await client.read();
+    expect(report.members).toHaveLength(MEMBER_RECORDS.length + 1);
+    const withheld = report.members.filter((member) => member.reason === "withheld");
+    expect(withheld.map((member) => member.path)).toEqual([
+      "focus.moveTo",
+      "dialogs.DialogFrame",
+      "dialogs.ConfirmPrompt",
+      "choice.ActionMenu",
+      "choice.ActionMenuItem",
+      "choice.Picker",
+      "controls.LabeledRow",
+      "page.ContentArea",
+      "page.TabStrip",
+      "feedback.LoadingIndicator",
+      "dialogs.open",
+      "choice.openMenu",
+    ]);
+    for (const member of withheld) {
+      expect(member.detail).toMatch(/\w/);
+      expect(member.readsLeft).toBe(0);
+    }
+  });
+
+  it("takes a member reported failed off the map for good", async () => {
+    const rows = clientRows();
+    mountClient(rows.all);
+    const client = reader();
+    await client.read();
+    const before = client.map;
+    const told: string[] = [];
+    client.subscribe(() => {
+      throw new Error("a subscriber's own");
+    });
+    client.subscribe(() => told.push("told"));
+
+    const detail = `TypeError: ${"x".repeat(200)}\n    at render (client.js:1:1)`;
+    before.reportFailure("controls.ToggleRow", detail);
+    expect(client.map).not.toBe(before);
+    expect(client.map.controls?.ToggleRow).toBeUndefined();
+    expect(client.map.controls?.SliderRow).toBe(rows.SliderRow);
+    const line = lineOf(client, "controls.ToggleRow");
+    expect(line).toMatchObject({ found: false, reason: "failed", readsLeft: 0 });
+    expect(line.detail).toHaveLength(120);
+    expect(told).toEqual(["told"]);
+
+    const after = client.map;
+    client.map.reportFailure("controls.ToggleRow", "again");
+    client.map.reportFailure("controls.Unknown", "nothing");
+    client.map.reportFailure("focus.buttonCodes", "data, no component");
+    (client.map.reportFailure as (path: string, detail: unknown) => void)("text.RichText", 7);
+    expect(lineOf(client, "text.RichText")).toMatchObject({ reason: "failed" });
+    expect(lineOf(client, "text.RichText").detail).toBeUndefined();
+    expect(client.map.focus?.buttonCodes).toBe(after.focus?.buttonCodes);
+    await client.read();
+    expect(client.map.controls?.ToggleRow).toBeUndefined();
+  });
+
+  it("leaves what a long read did not reach for the next, and reads no tree as none", async () => {
+    mountClient(clientRows().all);
+    let clock = 0;
+    // Every look at the clock is half a second later.
+    const slow = reader({ scope: scopeOver(undefined, () => (clock += 500)) });
+    const report = await slow.read();
+    const left = report.members.filter((member) => member.reason === "not-reached");
+    expect(left.length).toBeGreaterThan(0);
+    expect(left.every((member) => member.readsLeft > 0)).toBe(true);
+
+    const empty = document.implementation.createHTMLDocument("empty");
+    const bare = reader({ scope: { ...scopeOver(), document: empty } });
+    await bare.read();
+    expect(lineOf(bare, "focus.FocusTarget")).toMatchObject({ reason: "no-tree", readsLeft: 9 });
+    expect(Object.keys(bare.map)).toEqual(["reportFailure"]);
+  });
+
+  it("writes nothing, leaves no global, listener or element", async () => {
+    const rows = clientRows();
+    mountClient(rows.all);
+    const globals = Object.getOwnPropertyNames(globalThis).sort();
+    const nodes = document.querySelectorAll("*").length;
+    const listen = vi.spyOn(EventTarget.prototype, "addEventListener");
+    const prototypes = [rows.ToggleRow, Shell].map((type) =>
+      Object.getOwnPropertyNames(type.prototype).join(),
+    );
+    const functions = [rows.SliderRow, rows.PickerRow, rows.RichText, FocusTarget].map((fn) =>
+      Object.getOwnPropertyNames(fn).join(),
+    );
+    // The object that holds React's dispatcher slot, and what each slot holds by identity.
+    const internals = Object.entries(React).find(([name]) => name.startsWith("__"))?.[1] as Record<
+      string,
+      unknown
+    >;
+    const slots = Object.entries(internals).filter(([, held]) => typeof held === "object");
+
+    const client = reader();
+    await client.read();
+    await client.read();
+
+    expect(found(client)).toEqual(EVERY_MEMBER);
+    expect(Object.getOwnPropertyNames(globalThis).sort()).toEqual(globals);
+    expect(document.querySelectorAll("*").length).toBe(nodes);
+    expect(listen).not.toHaveBeenCalled();
+    expect(
+      [rows.ToggleRow, Shell].map((type) => Object.getOwnPropertyNames(type.prototype).join()),
+    ).toEqual(prototypes);
+    expect(
+      [rows.SliderRow, rows.PickerRow, rows.RichText, FocusTarget].map((fn) =>
+        Object.getOwnPropertyNames(fn).join(),
+      ),
+    ).toEqual(functions);
+    for (const [name, held] of slots) expect(internals[name]).toBe(held);
+    listen.mockRestore();
+  });
+
+  it("reports counts and kinds, never a name or a text of the tree", async () => {
+    const rows = clientRows();
+    mountClient([...rows.all, ...lookalikes().all]);
+    const client = reader();
+    const text = JSON.stringify(await client.read());
+    for (const name of ["QuickToggle", "BrightnessRow", "OwnSlider", "notes", "press", "group"])
+      expect(text).not.toContain(name);
+  });
+
+  it("knows the attribute the plugin root carries", () => {
+    expect(PLUGIN_ATTRIBUTE).toBe("data-sh-plugin");
+  });
+});

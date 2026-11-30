@@ -1,0 +1,65 @@
+import { type ClientPlaces, placesOver } from "./client-places";
+import { type ClientUi, readerOver } from "./client-ui";
+import type { OwnElement } from "./game-menu";
+import { contextScope } from "./scope";
+
+export type {
+  AbsentReason,
+  ClientUi,
+  ClientUiMap,
+  ClientUiReport,
+  MemberReport,
+} from "./client-ui";
+export type { ButtonCodes, ButtonName } from "./button-codes";
+export type {
+  ClientPlaces,
+  ClientPlacesReport,
+  GameMenu,
+  PlaceName,
+  PlaceReason,
+  PlaceReport,
+  QuickAccessBox,
+  QuickAccessMeasure,
+} from "./client-places";
+export type { MenuList, OwnElement } from "./game-menu";
+
+export interface ClientUiOptions {
+  /**
+   * The React you draw with. It has to be the client's own, the one the client's plugins draw with:
+   * with any other copy the map stays empty.
+   */
+  readonly react: unknown;
+  /** The document of the client's shared context; the global one by default. */
+  readonly document?: Document;
+  /** A clock in milliseconds; `performance.now` by default. */
+  readonly now?: () => number;
+  /** Runs a task after the current one; a zero timeout by default. */
+  readonly later?: (task: () => void) => void;
+}
+
+/**
+ * Makes a reader of the client's own UI components. Nothing is read until you call `read`; `map`
+ * then holds the members found.
+ */
+export function createClientUi(options: ClientUiOptions): ClientUi {
+  return readerOver({ react: options.react, scope: contextScope(options) });
+}
+
+export interface ClientPlacesOptions {
+  /** The document of the client's shared context; the global one by default. */
+  readonly document?: Document;
+  /** A clock in milliseconds; `performance.now` by default. */
+  readonly now?: () => number;
+  /** Runs a task after the current one; a zero timeout by default. */
+  readonly later?: (task: () => void) => void;
+  /** Tells the elements you put in a game menu's list yourself, so they are not counted. */
+  readonly ownElement?: OwnElement;
+}
+
+/**
+ * Makes a reader of where the client holds the Quick Access panel's window and the parts of its
+ * game menu. Nothing is read until you call `read`.
+ */
+export function createClientPlaces(options: ClientPlacesOptions = {}): ClientPlaces {
+  return placesOver({ scope: contextScope(options), ownElement: options.ownElement });
+}
