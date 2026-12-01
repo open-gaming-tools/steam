@@ -235,9 +235,11 @@ export function lookalikes() {
   };
 }
 
-// A plugin's root: one element carrying the plugin attribute.
+// A plugin's root: one element carrying the test's own mark, and the rule that tells it.
 export const pluginRoot = (...children: Children[]) =>
-  h("div", { className: "plugin-root", "data-sh-plugin": "org.example.plugin" }, ...children);
+  h("div", { "data-test-plugin": "org.example.plugin" }, ...children);
+
+export const isPluginRoot = (element: Element) => element.hasAttribute("data-test-plugin");
 
 export interface Mounted {
   readonly container: HTMLElement;
@@ -289,7 +291,7 @@ const VERIFIED: readonly VerifiedBuild[] = [{ build: BUILD }];
 // holds them.
 export const verifiedRecords = (...except: string[]): CriteriaRecord[] =>
   MEMBER_RECORDS.map((record) => {
-    const path = record.capability.slice("component-map.".length);
+    const path = record.capability;
     if (record.withheld !== undefined) return record;
     if (except.includes(path)) return { ...record, verified: [] };
     return {

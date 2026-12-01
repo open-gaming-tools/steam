@@ -7,7 +7,7 @@ export {
   buttonCodesFrom,
 } from "./button-codes";
 export { PLACES_READ_ALONE, type PlacesDeps, placesOver } from "./client-places";
-export { PLUGIN_ATTRIBUTE, type ReaderDeps, outsidePlugins, readerOver } from "./client-ui";
+export { type PluginRoot, type ReaderDeps, outsideRoots, readerOver } from "./client-ui";
 export {
   type ConfirmationContext,
   type ConfirmationResult,
@@ -23,11 +23,11 @@ export {
   type CriteriaGroup,
   type CriteriaRecord,
   type Criterion,
+  type CustomConfirmation,
+  type CustomCriterion,
+  type CustomCriterionKeys,
   type EvaluationContext,
   type GroupResult,
-  type HostConfirmation,
-  type HostCriterion,
-  type HostCriterionKeys,
   type Outcome,
   type PropKind,
   type RecordKind,
@@ -84,7 +84,7 @@ export {
   readProperty,
   renderSlot,
 } from "./inspect";
-export { CODES_BUILDS, MEMBER, MEMBER_RECORDS, READ_ALONE, RELIED_PROPS } from "./members";
+export { CODES_BUILDS, MEMBER_RECORDS, READ_ALONE, RELIED_PROPS } from "./members";
 export {
   type MountedIndex,
   ancestorsOf,

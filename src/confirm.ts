@@ -2,8 +2,8 @@
 import {
   type Candidate,
   type CriteriaRecord,
+  type CustomConfirmation,
   type EvaluationContext,
-  type HostConfirmation,
   criterionPasses,
   elementsIn,
   isElement,
@@ -16,11 +16,10 @@ import { containerRecordOf, recordOf, typesOf, walk } from "./tree";
 // The kind of value a relied prop takes; `node` is anything React draws.
 export type ReliedKind = "text" | "number" | "boolean" | "function" | "node" | "list";
 
-// One row of the member table, as the confirmation reads it: the member's path and the
-// props its current revision relies on.
+// One row of the member table, as the confirmation reads it: the member's path and the props a
+// caller relies on it taking.
 export interface ReliedMember {
   readonly path: string;
-  readonly revision?: number;
   readonly props?: Readonly<Record<string, ReliedKind>>;
 }
 
@@ -30,8 +29,8 @@ export interface ConfirmationContext extends EvaluationContext {
   // The root records the client's own tree hangs from.
   readonly mainRoots: readonly unknown[];
   readonly treeWalkLimit: number;
-  // Makes a host confirmation; without it every one fails.
-  confirm?(how: HostConfirmation, candidate: Candidate): ConfirmationResult;
+  // Makes a custom confirmation; without it every one fails.
+  confirm?(how: CustomConfirmation, candidate: Candidate): ConfirmationResult;
 }
 
 export interface ConfirmationResult {
@@ -282,7 +281,7 @@ type Confirmer = (
   ctx: ConfirmationContext,
 ) => ConfirmationResult;
 
-type CoreConfirmation = Exclude<CriteriaRecord["confirm"], HostConfirmation>;
+type CoreConfirmation = Exclude<CriteriaRecord["confirm"], CustomConfirmation>;
 
 const CONFIRMERS: Readonly<Record<CoreConfirmation["by"], Confirmer>> = {
   "react-marker": (_how, candidate, ctx) => reactMarkerConfirms(candidate, ctx),
@@ -321,7 +320,7 @@ export function confirm(
   ctx: ConfirmationContext,
 ): ConfirmationResult {
   const how = record.confirm;
-  if (how.by === "host")
+  if (how.by === "custom")
     return ctx.confirm?.(how, candidate) ?? { ok: false, name: how.name, notes: [] };
   const confirmer = CONFIRMERS[how.by];
   return confirmer ? confirmer(how, candidate, ctx) : { ok: false, name: "unknown", notes: [] };

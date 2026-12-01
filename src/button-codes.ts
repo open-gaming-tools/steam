@@ -1,5 +1,5 @@
-// The client's own names for the physical controls, kept as they are; `OK`,
-// `CANCEL`, `SECONDARY` and `OPTIONS` are A, B, X and Y.
+// The client's own names for the physical controls, kept as they are; `OK`, `CANCEL`, `SECONDARY`
+// and `OPTIONS` are A, B, X and Y.
 export type ButtonName =
   | "OK"
   | "CANCEL"

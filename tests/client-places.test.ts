@@ -10,6 +10,7 @@ import {
   BUILD,
   agentOf,
   gameMenu,
+  isPluginRoot,
   mountClient,
   pluginRoot,
   quickAccessPanel,
@@ -27,7 +28,7 @@ const verified = (record: CriteriaRecord): CriteriaRecord => ({
 const RECORDS = { quickAccess: verified(PANEL_ROOT_RECORD), gameMenu: verified(GAME_MENU_RECORD) };
 
 const reader = (deps: Partial<Parameters<typeof placesOver>[0]> = {}): ClientPlaces =>
-  placesOver({ scope: scopeOver(), records: RECORDS, ...deps });
+  placesOver({ scope: scopeOver(), records: RECORDS, pluginRoot: isPluginRoot, ...deps });
 
 const lineOf = (places: ClientPlaces, name: "quickAccess" | "gameMenu") => {
   const line = places.report().places.find((place) => place.name === name);

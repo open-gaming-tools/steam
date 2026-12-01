@@ -1,0 +1,22 @@
+name: Release
+
+# Keep this file as .github/workflows/release.yml: the package's trusted publisher on npmjs.com
+# names it.
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    permissions:
+      contents: write
+      id-token: write
+    uses: open-gaming-tools/.github/.github/workflows/release-npm.yml@main

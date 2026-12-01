@@ -1,8 +1,8 @@
 import * as React from "react";
 import { describe, expect, it, vi } from "vitest";
 import { RECORDED_CODES } from "../src/button-codes";
-import { type ClientUi, PLUGIN_ATTRIBUTE, readerOver } from "../src/client-ui";
-import { MEMBER_RECORDS } from "../src/members";
+import { type ClientUi, readerOver } from "../src/client-ui";
+import { MEMBER_RECORDS, RELIED_PROPS } from "../src/members";
 import {
   BUILD,
   FocusTarget,
@@ -10,6 +10,7 @@ import {
   Shell,
   agentOf,
   clientRows,
+  isPluginRoot,
   lookalikes,
   mountClient,
   pluginRoot,
@@ -21,7 +22,13 @@ import {
 const h = React.createElement;
 
 const reader = (options: Partial<Parameters<typeof readerOver>[0]> = {}): ClientUi =>
-  readerOver({ react: React, scope: scopeOver(), records: verifiedRecords(), ...options });
+  readerOver({
+    react: React,
+    scope: scopeOver(),
+    records: verifiedRecords(),
+    pluginRoot: isPluginRoot,
+    ...options,
+  });
 
 const lineOf = (client: ClientUi, path: string) => {
   const line = client.report().members.find((member) => member.path === path);
@@ -113,23 +120,39 @@ describe("the reader", () => {
     // The plugin draws its own rows and one of the client's inside its root.
     const plugin = pluginRoot(...own.all, h(rows.ToggleRow, { checked: true, onChange() {} }));
     const mounted = mountClient(plugin);
-    const client = reader();
-    const report = await client.read();
+    const asked: unknown[] = [];
+    const rule = (element: Element) => {
+      asked.push(element);
+      return isPluginRoot(element);
+    };
+    const client = reader({ pluginRoot: rule });
+    await client.read();
 
     expect(found(client)).toEqual(["focus.FocusTarget", "focus.buttonCodes"]);
     expect(lineOf(client, "controls.ToggleRow").reason).toBe("not-found");
     expect(lineOf(client, "controls.SliderRow").reason).toBe("not-found");
-    // The same drawing with no attribute on its root is read whole.
-    const open = mountClient(h("div", null, ...own.all), 0);
-    const whole = await reader().read();
-    expect(whole.records - report.records).toBeGreaterThan(own.all.length);
-    open.render(null);
+    expect(asked.length).toBeGreaterThan(0);
+    expect(asked.every((element) => element instanceof Element)).toBe(true);
 
     mounted.render([plugin, ...rows.all]);
     await client.read();
     expect(client.map.controls?.ToggleRow).toBe(rows.ToggleRow);
     expect(client.map.controls?.SliderRow).toBe(rows.SliderRow);
     expect(client.map.controls?.TextInput).toBe(rows.TextInput);
+  });
+
+  it("reads every element as the client's without a plugin-root rule", async () => {
+    const own = lookalikes();
+    mountClient(pluginRoot(...own.all));
+    const ruled = reader();
+    const open = reader({ pluginRoot: undefined });
+    const left = await ruled.read();
+    const whole = await open.read();
+
+    expect(whole.records - left.records).toBeGreaterThan(own.all.length);
+    expect(lineOf(ruled, "controls.ToggleRow").reason).toBe("not-found");
+    // The plugin's own toggle is a candidate now, and its output is what refuses it.
+    expect(lineOf(open, "controls.ToggleRow").reason).toBe("confirmation-failed");
   });
 
   it("leaves a member out when two types pass and neither draws the other", async () => {
@@ -299,6 +322,13 @@ describe("the reader", () => {
     }
   });
 
+  it("holds the relied props of every component confirmed by them", () => {
+    const confirmed = MEMBER_RECORDS.flatMap((record) =>
+      record.confirm.by === "relied-props" ? [record.confirm.member] : [],
+    );
+    expect(RELIED_PROPS.map((row) => row.path)).toEqual(confirmed);
+  });
+
   it("takes a member reported failed off the map for good", async () => {
     const rows = clientRows();
     mountClient(rows.all);
@@ -396,9 +426,5 @@ describe("the reader", () => {
     const text = JSON.stringify(await client.read());
     for (const name of ["QuickToggle", "BrightnessRow", "OwnSlider", "notes", "press", "group"])
       expect(text).not.toContain(name);
-  });
-
-  it("knows the attribute the plugin root carries", () => {
-    expect(PLUGIN_ATTRIBUTE).toBe("data-sh-plugin");
   });
 });

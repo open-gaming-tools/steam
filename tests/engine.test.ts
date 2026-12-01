@@ -115,8 +115,8 @@ describe("the engine", () => {
     for (const real of MEMBER_RECORDS) expect(validateCriteriaRecord(real)).toHaveLength(0);
   });
 
-  it("takes a host's criterion only with the keys the host names for it", () => {
-    const tied = record({ groups: [group("client", { is: "host", name: "tied", by: "scope" })] });
+  it("takes a custom criterion only with the keys its caller names for it", () => {
+    const tied = record({ groups: [group("client", { is: "custom", name: "tied", by: "scope" })] });
     expect(validateCriteriaRecord(tied)).toEqual([expect.stringContaining("unknown criterion")]);
     expect(validateCriteriaRecord(tied, { tied: ["by"] })).toHaveLength(0);
     expect(validateCriteriaRecord(tied, { tied: [] })).toEqual([
@@ -182,29 +182,29 @@ describe("the engine", () => {
     expect(never).toMatchObject({ outcome: { reason: "unverified" }, confirmation: { ok: true } });
   });
 
-  it("asks the reader's host for what only the host knows", async () => {
+  it("asks the caller for what only the caller knows", async () => {
     const mine = (_props: unknown) => null;
     const theirs = (_props: unknown) => null;
     const tied = record({
       groups: [
-        { ...group("client", { is: "host", name: "tied" }), essential: true },
+        { ...group("client", { is: "custom", name: "tied" }), essential: true },
         group("kind", { is: "kind", oneOf: ["function"] }),
       ],
     });
     const judge = (_criterion: unknown, read: Candidate) => read.value === mine;
     const found = await settle(tied, [mine, theirs], contextOver({ judge }));
     expect(found.outcome).toMatchObject({ state: "found", candidate: { value: mine } });
-    // With no host to answer, nothing passes.
+    // With no caller to answer, nothing passes.
     expect((await settle(tied, [mine, theirs])).outcome).toMatchObject({ reason: "not-found" });
-    const confirmed = { ...tied, confirm: { by: "host", name: "seen" } } as CriteriaRecord;
+    const confirmed = { ...tied, confirm: { by: "custom", name: "seen" } } as CriteriaRecord;
     expect((await settle(confirmed, [mine], contextOver({ judge }))).outcome).toMatchObject({
       reason: "confirmation-failed",
       detail: "seen",
     });
-    const confirm = () => ({ ok: true, name: "seen", notes: ["seen by the host"] });
+    const confirm = () => ({ ok: true, name: "seen", notes: ["seen by the caller"] });
     expect(await settle(confirmed, [mine], contextOver({ judge, confirm }))).toMatchObject({
       outcome: { state: "found" },
-      notes: ["seen by the host"],
+      notes: ["seen by the caller"],
     });
   });
 

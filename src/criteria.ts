@@ -58,9 +58,9 @@ export type RecordKind = ValueKind | "host";
 
 export type PropKind = "text" | "element" | "function" | "number" | "boolean" | "object" | "list";
 
-// A criterion the reader's host judges, under a name of the host's own.
-export interface HostCriterion {
-  readonly is: "host";
+// A criterion the reader's caller judges, under a name of its own.
+export interface CustomCriterion {
+  readonly is: "custom";
   readonly name: string;
   readonly [key: string]: unknown;
 }
@@ -174,7 +174,7 @@ export type Criterion =
       readonly id: string;
       readonly apps: string;
     }
-  | HostCriterion;
+  | CustomCriterion;
 
 export interface CriteriaGroup {
   readonly name: string;
@@ -184,9 +184,9 @@ export interface CriteriaGroup {
   readonly essential?: boolean;
 }
 
-// A confirmation the reader's host makes, under a name of the host's own.
-export interface HostConfirmation {
-  readonly by: "host";
+// A confirmation the reader's caller makes, under a name of its own.
+export interface CustomConfirmation {
+  readonly by: "custom";
   readonly name: string;
   readonly [key: string]: unknown;
 }
@@ -212,7 +212,7 @@ export type Confirmation =
     }
   | { readonly by: "kind-and-place" }
   | { readonly by: "mounted" }
-  | HostConfirmation;
+  | CustomConfirmation;
 
 export interface CriteriaRecord {
   readonly capability: string;
@@ -246,7 +246,7 @@ export interface CriteriaRecord {
   readonly innermost?: boolean;
 }
 
-type CoreCriterion = Exclude<Criterion, HostCriterion>;
+type CoreCriterion = Exclude<Criterion, CustomCriterion>;
 
 const CRITERION_KEYS: Readonly<Record<CoreCriterion["is"], readonly string[]>> = {
   kind: ["oneOf"],
@@ -278,50 +278,74 @@ const CRITERION_KEYS: Readonly<Record<CoreCriterion["is"], readonly string[]>> =
   "menu-list": ["overview", "id", "apps"],
 };
 
-// The keys each host criterion may carry besides its name; a host gives its own when it validates.
-export type HostCriterionKeys = Readonly<Record<string, readonly string[]>>;
+// The keys each custom criterion may carry besides its name; the caller gives them when it
+// validates.
+export type CustomCriterionKeys = Readonly<Record<string, readonly string[]>>;
 
 function criterionProblems(
   criterion: Criterion,
   library: boolean,
-  hostKeys: HostCriterionKeys,
+  customKeys: CustomCriterionKeys,
 ): string[] {
-  const host = criterion.is === "host";
-  const name = host ? criterion.name : criterion.is;
-  const allowed = host ? hostKeys[criterion.name] : CRITERION_KEYS[criterion.is];
+  const custom = criterion.is === "custom";
+  const name = custom ? criterion.name : criterion.is;
+  const allowed = custom ? customKeys[criterion.name] : CRITERION_KEYS[criterion.is];
   if (!allowed) return [`unknown criterion: ${String(name)}`];
   const problems = Object.keys(criterion)
-    .filter((key) => key !== "is" && !(host && key === "name") && !allowed.includes(key))
+    .filter((key) => key !== "is" && !(custom && key === "name") && !allowed.includes(key))
     .map((key) => `criterion ${name} carries a key the rules forbid: ${key}`);
   if (criterion.is === "members" && !library)
     problems.push("members name an API; only a public library's record may");
   return problems;
 }
 
+// The rules on the record's groups as a whole, each a problem while its test holds.
+function groupsProblems(record: CriteriaRecord): string[] {
+  const { groups, required } = record;
+  const essential = groups.filter((group) => group.essential).length;
+  const rules: [boolean, string][] = [
+    [groups.length === 0, "the record has no criteria group"],
+    [
+      required < 1 || required > groups.length,
+      `required ${required} is outside 1 to ${groups.length}`,
+    ],
+    [essential > required, `${essential} essential groups are more than the ${required} required`],
+    [
+      record.target === "member" && record.of === undefined,
+      "a member record names no capability whose members it reads",
+    ],
+  ];
+  return rules.filter(([broken]) => broken).map(([, problem]) => problem);
+}
+
+function groupProblems(
+  group: CriteriaGroup,
+  record: CriteriaRecord,
+  customKeys: CustomCriterionKeys,
+): string[] {
+  const empty = group.criteria.length === 0 ? [`group ${group.name} has no criterion`] : [];
+  return [
+    ...empty,
+    ...group.criteria.flatMap((criterion) =>
+      criterionProblems(criterion, record.library === true, customKeys),
+    ),
+  ];
+}
+
 export function validateCriteriaRecord(
   record: CriteriaRecord,
-  hostKeys: HostCriterionKeys = {},
+  customKeys: CustomCriterionKeys = {},
 ): readonly string[] {
   if (record.withheld !== undefined)
     return record.withheld.trim() === "" ? ["a withheld record names no reason"] : [];
-  const problems: string[] = [];
-  if (record.groups.length === 0) problems.push("the record has no criteria group");
-  if (record.required < 1 || record.required > record.groups.length)
-    problems.push(`required ${record.required} is outside 1 to ${record.groups.length}`);
-  const essential = record.groups.filter((group) => group.essential).length;
-  if (essential > record.required)
-    problems.push(`${essential} essential groups are more than the ${record.required} required`);
-  if (record.target === "member" && record.of === undefined)
-    problems.push("a member record names no capability whose members it reads");
   const confirmCriteria = record.confirm.by === "criteria" ? record.confirm.criteria : [];
-  for (const criterion of confirmCriteria)
-    problems.push(...criterionProblems(criterion, record.library === true, hostKeys));
-  for (const group of record.groups) {
-    if (group.criteria.length === 0) problems.push(`group ${group.name} has no criterion`);
-    for (const criterion of group.criteria)
-      problems.push(...criterionProblems(criterion, record.library === true, hostKeys));
-  }
-  return problems;
+  return [
+    ...groupsProblems(record),
+    ...confirmCriteria.flatMap((criterion) =>
+      criterionProblems(criterion, record.library === true, customKeys),
+    ),
+    ...record.groups.flatMap((group) => groupProblems(group, record, customKeys)),
+  ];
 }
 
 export interface Candidate {
@@ -346,8 +370,8 @@ export interface EvaluationContext {
   classOf(document: Document | null): string | null;
   hookStates(record: unknown): readonly unknown[];
   mounted(): MountedIndex;
-  // Judges a host criterion; without it every one fails.
-  judge?(criterion: HostCriterion, candidate: Candidate): boolean;
+  // Judges a custom criterion; without it every one fails.
+  judge?(criterion: CustomCriterion, candidate: Candidate): boolean;
   // The elements the caller put in a game menu's list itself.
   ownElement?(element: unknown): boolean;
 }
@@ -612,7 +636,7 @@ export function criterionPasses(
   candidate: Candidate,
   ctx: EvaluationContext,
 ): boolean {
-  if (criterion.is === "host") return ctx.judge?.(criterion, candidate) === true;
+  if (criterion.is === "custom") return ctx.judge?.(criterion, candidate) === true;
   if (criterion.is === "render") return false;
   const judge = JUDGES[criterion.is] as Judge<typeof criterion.is> | undefined;
   return judge ? judge(criterion as never, candidate, ctx) : false;

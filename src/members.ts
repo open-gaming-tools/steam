@@ -1,10 +1,7 @@
-// The records of the component map's members, as data: the ones found among the mounted types,
-// and for the others why none is searched.
+// The member table: the records of the client's components the package names, each under its
+// path, as data; the ones found among the mounted types and for the others why none is searched.
 import type { ReliedMember } from "./confirm";
 import type { CriteriaGroup, CriteriaRecord, Criterion, VerifiedBuild } from "./criteria";
-
-// A member's record is named by its path in the map after this.
-export const MEMBER = "component-map.";
 
 const UNVERIFIED: readonly VerifiedBuild[] = Object.freeze([]);
 
@@ -27,7 +24,7 @@ const verifiedGroup = (
 
 // A member the facts cannot support yet: kept, so it stays named, and never searched.
 const withheld = (path: string, reason: string): CriteriaRecord => ({
-  capability: `${MEMBER}${path}`,
+  capability: path,
   target: "mounted-type",
   groups: [],
   required: 0,
@@ -40,14 +37,14 @@ const withheld = (path: string, reason: string): CriteriaRecord => ({
 // A range whose numbers no other prop of a slider row would hold.
 const RANGE = Object.freeze({ min: 1.25, max: 91.75, step: 0.25, value: 41.5 });
 
-// In the table's order, by family. Each component is taken from the mounted types,
-// once the client has drawn a place that holds it; a reader ties it to the client by its own
-// means before it hands it out.
+// In the table's order, by family. Each component is taken from the mounted types, once the client
+// has drawn a place that holds it; a reader ties it to the client by its own means before it hands
+// it out.
 export const MEMBER_RECORDS: readonly CriteriaRecord[] = Object.freeze<CriteriaRecord[]>([
   {
     // The client's focus target: a provider of its navigation node, then the component that draws
     // its element, below every record.
-    capability: `${MEMBER}focus.FocusTarget`,
+    capability: "focus.FocusTarget",
     target: "mounted-type",
     optional: true,
     groups: [
@@ -90,7 +87,7 @@ export const MEMBER_RECORDS: readonly CriteriaRecord[] = Object.freeze<CriteriaR
     // own pages draw around it receive its props too and are passed over as its wrappers. It
     // reads flags its window provides and complains on the client's console without them, so its
     // render stands in for the mounted record.
-    capability: `${MEMBER}choice.PickerRow`,
+    capability: "choice.PickerRow",
     target: "mounted-type",
     mountsLater: true,
     needs: ["react"],
@@ -116,7 +113,7 @@ export const MEMBER_RECORDS: readonly CriteriaRecord[] = Object.freeze<CriteriaR
     // A forward ref whose records hand their click handler and children to the forward ref below
     // them, unchanged. The row that draws it passes them on the same way and is passed over as
     // its wrapper.
-    capability: `${MEMBER}controls.ActionButton`,
+    capability: "controls.ActionButton",
     target: "mounted-type",
     mountsLater: true,
     needs: ["react"],
@@ -141,7 +138,7 @@ export const MEMBER_RECORDS: readonly CriteriaRecord[] = Object.freeze<CriteriaR
   ),
   {
     // The client's own toggles draw it and are functions, so it is the one class that passes.
-    capability: `${MEMBER}controls.ToggleRow`,
+    capability: "controls.ToggleRow",
     target: "mounted-type",
     mountsLater: true,
     needs: ["react"],
@@ -167,7 +164,7 @@ export const MEMBER_RECORDS: readonly CriteriaRecord[] = Object.freeze<CriteriaR
   {
     // The client's own rows that draw it as their first record pass these groups too, and are
     // passed over as its wrappers.
-    capability: `${MEMBER}controls.SliderRow`,
+    capability: "controls.SliderRow",
     target: "mounted-type",
     mountsLater: true,
     needs: ["react"],
@@ -191,7 +188,7 @@ export const MEMBER_RECORDS: readonly CriteriaRecord[] = Object.freeze<CriteriaR
   },
   {
     // The forward ref given a text and a change callback whose render is the input element itself.
-    capability: `${MEMBER}controls.TextInput`,
+    capability: "controls.TextInput",
     target: "mounted-type",
     mountsLater: true,
     needs: ["react"],
@@ -217,7 +214,7 @@ export const MEMBER_RECORDS: readonly CriteriaRecord[] = Object.freeze<CriteriaR
     // The function given a title whose render keeps the title and the child it was given. The
     // client mounts other functions given a title, and a mounted type is a component React
     // already drew, so the few left are rendered. The record is not verified on any build yet.
-    capability: `${MEMBER}page.ControlGroup`,
+    capability: "page.ControlGroup",
     target: "mounted-type",
     mountsLater: true,
     needs: ["react"],
@@ -250,7 +247,7 @@ export const MEMBER_RECORDS: readonly CriteriaRecord[] = Object.freeze<CriteriaR
   {
     // The function given a text whose first record below is a tag's component drawing its host
     // element. Found while a news item or an update's notes show.
-    capability: `${MEMBER}text.RichText`,
+    capability: "text.RichText",
     target: "mounted-type",
     mountsLater: true,
     needs: ["react"],
@@ -273,8 +270,8 @@ export const MEMBER_RECORDS: readonly CriteriaRecord[] = Object.freeze<CriteriaR
   withheld("choice.openMenu", "no read-only confirmation of an opener is known yet"),
 ]);
 
-// The props each component's current revision relies on, as the member table names
-// them: the client's own props, which a plugin drawing the component raw passes.
+// The props a caller relies on each component taking: the client's own props, which a plugin
+// drawing the component passes.
 export const RELIED_PROPS: readonly ReliedMember[] = Object.freeze<ReliedMember[]>([
   {
     path: "choice.PickerRow",

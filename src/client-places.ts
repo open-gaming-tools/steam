@@ -2,7 +2,7 @@
 // shows, the parts of its game menu, and hands out reads of them. It reads when asked and changes
 // nothing in the client, not even for a render.
 import { clientBuildOf } from "./build";
-import { BUSY_MS, RECORDS_LIMIT, TOTAL_MS, outsidePlugins } from "./client-ui";
+import { BUSY_MS, type PluginRoot, RECORDS_LIMIT, TOTAL_MS, outsideRoots } from "./client-ui";
 import type { ConfirmationContext } from "./confirm";
 import type { CriteriaRecord, VerifiedBuild } from "./criteria";
 import {
@@ -120,6 +120,7 @@ export interface ClientPlaces {
 
 export interface PlacesDeps {
   readonly scope: ClientScope;
+  readonly pluginRoot?: PluginRoot;
   readonly ownElement?: OwnElement;
   readonly records?: { readonly quickAccess: CriteriaRecord; readonly gameMenu: CriteriaRecord };
 }
@@ -196,6 +197,7 @@ function menuOver(menu: unknown, parts: MenuParts, own?: OwnElement): GameMenu {
 
 export function placesOver(deps: PlacesDeps): ClientPlaces {
   const { scope, ownElement } = deps;
+  const outsidePlugins = outsideRoots(deps.pluginRoot);
   const records = deps.records ?? {
     quickAccess: { ...PANEL_ROOT_RECORD, verified: PLACES_READ_ALONE.quickAccess },
     gameMenu: { ...GAME_MENU_RECORD, verified: PLACES_READ_ALONE.gameMenu },

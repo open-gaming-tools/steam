@@ -1,13 +1,13 @@
-// The reader: finds the client's own UI components among the mounted types and keeps them in a map, by
-// family. It reads when asked and hands out nothing it could not tie to the client. Its one write
-// there is React's hooks dispatcher slot while a simulated render confirms a component, given back as
-// found.
+// The reader: finds the client's own UI components among the mounted types and keeps them in a
+// map, by family. It reads when asked and hands out nothing it could not tie to the client. Its one
+// write there is React's hooks dispatcher slot while a simulated render confirms a component, given
+// back as found.
 import { clientBuildOf } from "./build";
 import { type ButtonCodes, RECORDED_CODES } from "./button-codes";
 import { type ConfirmationContext, type ReliedMember, clientsReact } from "./confirm";
 import type { CriteriaRecord, VerifiedBuild } from "./criteria";
 import { isNodeLike, readProperty } from "./inspect";
-import { CODES_BUILDS, MEMBER, MEMBER_RECORDS, READ_ALONE, RELIED_PROPS } from "./members";
+import { CODES_BUILDS, MEMBER_RECORDS, READ_ALONE, RELIED_PROPS } from "./members";
 import { type MountedIndex, dataProvidedAbove, indexMounted } from "./mounted";
 import { LATER_READS, mountedTypes, settleRecord } from "./resolve";
 import type { ClientScope } from "./scope";
@@ -63,7 +63,8 @@ export interface ClientUiReport {
 }
 
 /**
- * The members found, by family. An absent member is left out: draw your own piece in its place.
+ * The members found, by family. An absent member is left out: draw your own piece in its place. Each
+ * component takes the client's own props.
  */
 export interface ClientUiMap {
   readonly focus?: { readonly FocusTarget?: unknown; readonly buttonCodes?: ButtonCodes };
@@ -76,7 +77,7 @@ export interface ClientUiMap {
   };
   readonly page?: { readonly ControlGroup?: unknown };
   readonly text?: { readonly RichText?: unknown };
-  /** Takes a component that threw while it was drawn off the map. */
+  /** Takes a component that threw while it was drawn off the map; call it once that draw is over. */
   readonly reportFailure: (path: string, detail: string) => void;
 }
 
@@ -94,17 +95,18 @@ export interface ClientUi {
   subscribe(listener: () => void): () => void;
 }
 
+/** Tells the element a plugin's drawing hangs from: nothing below it is taken as the client's. */
+export type PluginRoot = (element: Element) => boolean;
+
 export interface ReaderDeps {
   // The React the caller draws with.
   readonly react: unknown;
   readonly scope: ClientScope;
+  readonly pluginRoot?: PluginRoot;
   readonly records?: readonly CriteriaRecord[];
   readonly relied?: readonly ReliedMember[];
   readonly codesBuilds?: readonly VerifiedBuild[];
 }
-
-// The attribute a plugin's root carries: everything below it is a plugin's drawing.
-export const PLUGIN_ATTRIBUTE = "data-sh-plugin";
 
 export const RECORDS_LIMIT = 10_000;
 export const BUSY_MS = 8;
@@ -137,45 +139,54 @@ interface Member {
   searches: number;
 }
 
-const pathOf = (record: CriteriaRecord) => record.capability.slice(MEMBER.length);
-
 // The package's records as it holds them: each verified only on the builds `READ_ALONE` names
 // for it.
 const readAlone = (record: CriteriaRecord): CriteriaRecord => ({
   ...record,
-  verified: READ_ALONE[pathOf(record)] ?? [],
+  verified: READ_ALONE[record.capability] ?? [],
 });
 
-export function outsidePlugins(record: unknown): boolean {
-  const node = (record as { stateNode?: unknown } | null)?.stateNode;
-  if (!isNodeLike(node)) return true;
-  const element = node as Partial<Element>;
-  return typeof element.hasAttribute !== "function" || !element.hasAttribute(PLUGIN_ATTRIBUTE);
+const ELEMENT_NODE = 1;
+
+// The index's filter: a record whose element the rule takes as a plugin's root is left out, with
+// everything below it. With no rule nothing is.
+export function outsideRoots(pluginRoot?: PluginRoot): (record: unknown) => boolean {
+  if (!pluginRoot) return () => true;
+  return (record) => {
+    const node = (record as { stateNode?: unknown } | null)?.stateNode;
+    return !isNodeLike(node) || node.nodeType !== ELEMENT_NODE || !pluginRoot(node as Element);
+  };
 }
 
-export function readerOver(deps: ReaderDeps): ClientUi {
-  const { react, scope } = deps;
-  const codesBuilds = deps.codesBuilds ?? CODES_BUILDS;
-  const records = deps.records ?? MEMBER_RECORDS.map(readAlone);
-  const absent = (path: string, record: CriteriaRecord | null): Member => ({
-    path,
-    record,
-    found: false,
-    value: undefined,
-    reason: "not-read",
-    detail: undefined,
-    durationMs: 0,
-    searches: 0,
-  });
-  // In the table's order: the codes close the focus family.
+const absent = (path: string, record: CriteriaRecord | null): Member => ({
+  path,
+  record,
+  found: false,
+  value: undefined,
+  reason: "not-read",
+  detail: undefined,
+  durationMs: 0,
+  searches: 0,
+});
+
+// In the table's order: the codes close the focus family.
+function membersOf(records: readonly CriteriaRecord[]): Member[] {
   const members: Member[] = [];
   for (const record of records) {
-    const path = pathOf(record);
+    const path = record.capability;
     if (!path.startsWith("focus.") && members.at(-1)?.path.startsWith("focus."))
       members.push(absent(CODES, null));
     members.push(absent(path, record));
   }
   if (!members.some((member) => member.path === CODES)) members.push(absent(CODES, null));
+  return members;
+}
+
+export function readerOver(deps: ReaderDeps): ClientUi {
+  const { react, scope } = deps;
+  const codesBuilds = deps.codesBuilds ?? CODES_BUILDS;
+  const members = membersOf(deps.records ?? MEMBER_RECORDS.map(readAlone));
+  const outsidePlugins = outsideRoots(deps.pluginRoot);
 
   const listeners = new Set<() => void>();
   let running: Promise<ClientUiReport> | null = null;

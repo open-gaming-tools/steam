@@ -1,5 +1,5 @@
 import { type ClientPlaces, placesOver } from "./client-places";
-import { type ClientUi, readerOver } from "./client-ui";
+import { type ClientUi, type PluginRoot, readerOver } from "./client-ui";
 import type { OwnElement } from "./game-menu";
 import { contextScope } from "./scope";
 
@@ -9,6 +9,7 @@ export type {
   ClientUiMap,
   ClientUiReport,
   MemberReport,
+  PluginRoot,
 } from "./client-ui";
 export type { ButtonCodes, ButtonName } from "./button-codes";
 export type {
@@ -29,6 +30,11 @@ export interface ClientUiOptions {
    * with any other copy the map stays empty.
    */
   readonly react: unknown;
+  /**
+   * Tells the element your drawing hangs from, so your own components are never taken for the
+   * client's. Without it every element counts as the client's.
+   */
+  readonly pluginRoot?: PluginRoot;
   /** The document of the client's shared context; the global one by default. */
   readonly document?: Document;
   /** A clock in milliseconds; `performance.now` by default. */
@@ -38,11 +44,15 @@ export interface ClientUiOptions {
 }
 
 /**
- * Makes a reader of the client's own UI components. Nothing is read until you call `read`; `map`
- * then holds the members found.
+ * Makes a reader of the client's own UI components. Nothing is read until you call `read`; then
+ * draw each member found in `map`, or your own piece where it is absent.
  */
 export function createClientUi(options: ClientUiOptions): ClientUi {
-  return readerOver({ react: options.react, scope: contextScope(options) });
+  return readerOver({
+    react: options.react,
+    scope: contextScope(options),
+    pluginRoot: options.pluginRoot,
+  });
 }
 
 export interface ClientPlacesOptions {
@@ -52,6 +62,8 @@ export interface ClientPlacesOptions {
   readonly now?: () => number;
   /** Runs a task after the current one; a zero timeout by default. */
   readonly later?: (task: () => void) => void;
+  /** Tells the element your drawing hangs from, so nothing you draw is taken for the client's. */
+  readonly pluginRoot?: PluginRoot;
   /** Tells the elements you put in a game menu's list yourself, so they are not counted. */
   readonly ownElement?: OwnElement;
 }
@@ -61,5 +73,9 @@ export interface ClientPlacesOptions {
  * game menu. Nothing is read until you call `read`.
  */
 export function createClientPlaces(options: ClientPlacesOptions = {}): ClientPlaces {
-  return placesOver({ scope: contextScope(options), ownElement: options.ownElement });
+  return placesOver({
+    scope: contextScope(options),
+    pluginRoot: options.pluginRoot,
+    ownElement: options.ownElement,
+  });
 }

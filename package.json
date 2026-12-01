@@ -1,7 +1,7 @@
 {
   "name": "@open-gaming-tools/steam",
   "version": "0.1.0",
-  "description": "Finds the Steam client's own UI components, its Quick Access panel's box and its game menu's parts by reading the React tree it has mounted.",
+  "description": "Finds the Steam client's own UI components, its Quick Access panel's box and its game menu's parts by reading the React tree the client has mounted, for any plugin that draws in the client.",
   "type": "module",
   "main": "./dist/index.cjs",
   "module": "./dist/index.js",
@@ -52,6 +52,7 @@
   "keywords": [
     "steam",
     "steam-deck",
+    "steam-client",
     "react",
     "ui"
   ],

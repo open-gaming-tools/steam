@@ -1,14 +1,13 @@
 # @open-gaming-tools/steam
 
-Finds the Steam client's own UI components by reading the React tree the client has mounted, and
-hands them out in a map by family, so a plugin gets the client's rows and the gamepad's focus
-wherever it runs. It also finds where the client holds the Quick Access panel and the parts of its
-game menu.
+Finds the Steam client's own UI components by reading the React tree the client has mounted, so a
+plugin that draws in the client can use the client's rows and the gamepad's focus. It also finds
+where the client holds the Quick Access panel and the parts of its game menu.
 
 It replaces no function and adds no global or listener. To confirm a component it runs it once
 outside the client's tree; while that lasts it puts its own dispatcher in React's hooks slot, and
 gives the slot back as it found it. Apart from that it only reads. A component it cannot tie to the
-client is left out, with the reason, and you draw your own piece in that place.
+client is left out, with the reason, and you draw your own piece in its place.
 
 It needs a client build whose interface runs as ES modules.
 
@@ -26,26 +25,41 @@ No runtime dependency. You bring the React you draw with, which has to be the cl
 import { createClientUi } from "@open-gaming-tools/steam";
 import * as React from "react";
 
-const client = createClientUi({ react: React });
+// Your panel draws inside an element you mark, so the reader never takes your rows for the client's.
+const client = createClientUi({
+  react: React,
+  pluginRoot: (element) => element.hasAttribute("data-my-plugin"),
+});
 
-type RowProps = { label: string; checked: boolean; onChange: (on: boolean) => void };
-
-function Panel() {
-  // The same object until the map changes; `read` looks again each time the panel mounts.
-  const map = React.useSyncExternalStore(client.subscribe, () => client.map);
+// The same object until the map changes; `read` looks again each time a panel mounts.
+function useClientMap() {
   React.useEffect(() => void client.read(), []);
-  const Row = map.controls?.ToggleRow as React.ComponentType<RowProps> | undefined;
-  // The reader never takes what you draw below `data-sh-plugin` for the client's.
+  return React.useSyncExternalStore(client.subscribe, () => client.map);
+}
+
+type RowProps = {
+  label: string;
+  value: number;
+  min: number;
+  max: number;
+  step: number;
+  onChange: (value: number) => void;
+};
+
+function VolumeRow({ value, onChange }: { value: number; onChange: (value: number) => void }) {
+  const Row = useClientMap().controls?.SliderRow as React.ComponentType<RowProps> | undefined;
   return (
-    <div data-sh-plugin="">
-      {Row && <Row label="Show hidden games" checked={false} onChange={() => {}} />}
+    <div data-my-plugin="">
+      {Row && <Row label="Volume" value={value} min={0} max={100} step={5} onChange={onChange} />}
     </div>
   );
 }
 ```
 
-`client.map` is the same object until a member joins or leaves, and every member is optional: draw
-a piece of your own where a member is absent.
+`client.map` holds the members found by family, and is the same object until a member joins or
+leaves. Every member is optional: check it before drawing, and draw a row of your own where the
+client has none. Each component takes the client's own props; `RELIED_PROPS`, in the engine entry,
+lists the ones the reader confirms for it.
 
 ## What it reads
 
@@ -56,27 +70,30 @@ times each, and never by itself.
 | Member | Found |
 |---|---|
 | `focus.FocusTarget` | at the first read |
-| `focus.buttonCodes` | on a client build its record names |
+| `focus.buttonCodes` | on a client build its record names, under the client's names (`OK`, `CANCEL`, `DIR_UP`…) |
 | `controls.ToggleRow`, `controls.SliderRow`, `controls.ActionButton`, `controls.TextInput` | once the client has drawn one, as in the Quick Access panel's tabs |
 | `choice.PickerRow`, `text.RichText` | searched once a page that draws one has shown; not handed out yet |
 | `page.ControlGroup` | not on the builds read so far |
 
-The other members the package names are withheld: it holds no way to them that
-reading alone confirms. `dialogs.open`, `choice.openMenu` and `focus.moveTo` act on the client and
-stay out until a call of the client's own is confirmed for each.
+The other members the package names are withheld: it holds no way to them that reading alone
+confirms. `dialogs.open`, `choice.openMenu` and `focus.moveTo` act on the client and stay out until a
+call of the client's own is confirmed for each.
 
 ## Only the client's own
 
 No script can tell where a function was defined, so a mounted type is taken as the client's only
 when all of this holds:
 
-- it has records outside every plugin root (an element carrying `data-sh-plugin`), so nothing a
-  plugin draws is a candidate;
+- it has records outside every plugin root, the elements your `pluginRoot` rule accepts, so nothing
+  you draw is a candidate;
 - those records have the shape, the props and the place its record names, as verified on a client
   build;
 - it is the only type left once the client's own rows that draw it are passed over;
 - a render outside the client's tree, with the client's React, shows the props the member relies
   on.
+
+Without `pluginRoot` every element counts as the client's: a row of your own that takes the client's
+props is then a candidate too, and the member may be left out because two types passed.
 
 A member whose record was never verified is searched and reported, never handed out.
 
@@ -93,8 +110,8 @@ Reasons: `not-read`, `not-found`, `several-candidates`, `confirmation-failed`, `
 `unconfirmed-build`, `not-clients-react`, `no-tree`, `withheld`, `failed`, `not-reached`. A detail
 carries counts and kinds only.
 
-Call `map.reportFailure(path, detail)` when a member throws while it is drawn; the member then
-leaves the map for the life of the reader.
+When a member throws while you draw it, call `map.reportFailure(path, detail)` once that draw is
+over, from your error boundary; the member then leaves the map for the life of the reader.
 
 ## Places
 
@@ -105,7 +122,10 @@ shows, the parts of the client's game menu. It renders nothing and needs no Reac
 ```ts
 import { createClientPlaces } from "@open-gaming-tools/steam";
 
-const places = createClientPlaces({ ownElement: (element) => isMine(element) });
+const places = createClientPlaces({
+  pluginRoot: (element) => element.hasAttribute("data-my-plugin"),
+  ownElement: (element) => isMyEntry(element),
+});
 await places.read();
 
 const box = places.quickAccess?.measure(); // shown, wide, the narrow width, the panel window's size
@@ -123,8 +143,9 @@ menu is not handed out yet on any build, as its reading is not verified on one, 
 
 `@open-gaming-tools/steam/engine` exports what the readers are built from: the reads of a value's
 shape, the index of the mounted tree, the criteria records with their validation and evaluation,
-the simulated render, the member records and the places' records and reads. A host composes a wider
-port from them. A plugin has no use for it, and it makes no stability promise before 1.0.
+the simulated render, the member table and the places' records and reads. A host that reaches more
+of the client than the tree composes a wider port from them. A plugin has no use for it, and it
+makes no stability promise before 1.0.
 
 ## Development
 
