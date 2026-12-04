@@ -1,3 +1,5 @@
+import type { ClientScope } from "./scope";
+
 export interface TimerDeps {
   readonly now: () => number;
   readonly later: () => Promise<void>;
@@ -27,6 +29,8 @@ export const CHECK_EVERY = 250;
 // Fewer for the candidates it judges, which cost more each.
 export const JUDGED_EVERY = 50;
 
+export const BUSY_MS = 8;
+
 // The timer of a read that began at `started`: by default, now.
 export function timerFrom(deps: TimerDeps, started = deps.now()): Timer {
   let began = started;
@@ -38,6 +42,17 @@ export function timerFrom(deps: TimerDeps, started = deps.now()): Timer {
     },
   };
 }
+
+// The timer of a read that began at `started`, on the scope's clock and scheduler.
+export const timerOf = (scope: ClientScope, started: number): Timer =>
+  timerFrom(
+    {
+      now: scope.now,
+      busyMs: BUSY_MS,
+      later: () => new Promise<void>((resolve) => scope.later(resolve)),
+    },
+    started,
+  );
 
 export async function perform<T>(work: Work<T>, timer: Timer): Promise<T> {
   let point = work.next();

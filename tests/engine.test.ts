@@ -14,7 +14,7 @@ import {
 import { kindOf } from "../src/inspect";
 import { MEMBER_RECORDS } from "../src/members";
 import { type MountedIndex, dataProvidedAbove, indexTimed, indexMounted } from "../src/mounted";
-import { settleRecord } from "../src/resolve";
+import { settleRecord, settling } from "../src/resolve";
 import { dispatcherSlotOf, simulateRender } from "../src/simulate";
 import { hookStates, recordOf, rootContainersOf, startWalk, walk, walkOn } from "../src/tree";
 import { type Work, perform, timerFrom } from "../src/work";
@@ -65,12 +65,7 @@ function contextOver(extra: Partial<ConfirmationContext> = {}): ConfirmationCont
 }
 
 const settle = (read: CriteriaRecord, pool: unknown[], ctx = contextOver()) =>
-  settleRecord(read, pool.map(candidate), ctx, {
-    now,
-    busyMs: 8,
-    later: () => Promise.resolve(),
-    describe: true,
-  });
+  settleRecord(read, pool.map(candidate), ctx, { now, describe: true });
 
 // The judgings (j) and the times the timer acts (l) while 600 candidates that no criterion accepts
 // are settled, on a caller's timer that began at `started` or on one that starts with the call.
@@ -80,14 +75,10 @@ async function traceOf(now: () => number, started?: number): Promise<string> {
     trace.push("j");
     return false;
   };
-  const timing = { now, busyMs: 8, later: async () => void trace.push("l") };
+  const timer = timerFrom({ now, busyMs: 8, later: async () => void trace.push("l") }, started);
   const refused = record({ groups: [group("client", { is: "custom", name: "tied" })] });
   const pool = Array.from({ length: 600 }, () => candidate(() => null));
-  await settleRecord(refused, pool, contextOver({ judge }), {
-    ...timing,
-    describe: false,
-    timer: started === undefined ? undefined : timerFrom(timing, started),
-  });
+  await perform(settling(refused, pool, contextOver({ judge }), { describe: false }), timer);
   return trace.join("");
 }
 
@@ -381,12 +372,12 @@ describe("the engine", () => {
     const pool = Array.from({ length: 600 }, () => ({ ...candidate(() => null), records: [] }));
     let clock = 0;
     let acted = 0;
-    const settled = await settleRecord(often, pool, contextOver(), {
+    const timer = timerFrom({
       now: () => (clock += 10),
       busyMs: 8,
       later: async () => void acted++,
-      describe: false,
     });
+    const settled = await perform(settling(often, pool, contextOver(), { describe: false }), timer);
     expect(settled.outcome).toMatchObject({ reason: "not-found", detail: "0 of the 40 asked" });
     // Twelve checks while the candidates are judged, one at the resolving, twelve while they are
     // counted.

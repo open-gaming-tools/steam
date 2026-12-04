@@ -14,7 +14,6 @@ import {
   outsideRoots,
   rootsOf,
   tell,
-  timerOf,
 } from "./client-ui";
 import type { ConfirmationContext } from "./confirm";
 import type { Candidate, CriteriaRecord, Outcome, VerifiedBuild } from "./criteria";
@@ -46,7 +45,7 @@ import {
 import { LATER_READS, type Resolution, listRecords, listTypes, settling } from "./resolve";
 import type { ClientScope } from "./scope";
 import { hookStates } from "./tree";
-import { type Work, perform } from "./work";
+import { type Work, perform, timerOf } from "./work";
 
 /** Why a place is not handed out. */
 export type PlaceReason =

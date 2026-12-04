@@ -19,8 +19,9 @@ import {
 } from "./criteria";
 import { functionMarkers, innerOf, kindOf, parameterCountOf } from "./inspect";
 import { type MountedIndex, mountedCount, receivedProps, wrappersAmong } from "./mounted";
+import { contextScope } from "./scope";
 import { hasAlternate, typesOf } from "./tree";
-import { JUDGED_EVERY, type Timer, type Work, mapChecked, perform, timerFrom } from "./work";
+import { JUDGED_EVERY, type Work, mapChecked, perform, timerOf } from "./work";
 
 // A record's cheap evaluation leaves more candidates than this: several, without any render.
 const RENDER_CAP = 32;
@@ -32,11 +33,6 @@ export const LATER_READS = 8;
 
 export interface ResolveOptions {
   readonly now: () => number;
-  // The longest the resolver keeps the client busy at once.
-  readonly busyMs: number;
-  readonly later: () => Promise<void>;
-  // The timer the caller's read is on; without it one starts with the call.
-  readonly timer?: Timer;
   // Says what was left when a record resolves to nothing, as a diagnosis wants.
   readonly describe: boolean;
   // Stands in for the record's own confirmation.
@@ -54,9 +50,6 @@ const unavailable = (reason: SearchReason, detail?: string): Outcome => ({
   reason,
   detail,
 });
-
-// The caller's timer, or one that starts with the call.
-const timerFor = (options: ResolveOptions): Timer => options.timer ?? timerFrom(options);
 
 const typeCandidate = (index: MountedIndex, type: unknown): Candidate => ({
   value: type,
@@ -344,12 +337,13 @@ export function* settling(
   return { outcome, confirmation, notes };
 }
 
-// The same, on a caller's timer.
+// The same, on the package's own timing.
 export function settleRecord(
   record: CriteriaRecord,
   pool: readonly Candidate[],
   ctx: ConfirmationContext,
   options: ResolveOptions,
 ): Promise<Resolution> {
-  return perform(settling(record, pool, ctx, options), timerFor(options));
+  const timer = timerOf(contextScope({ now: options.now }), options.now());
+  return perform(settling(record, pool, ctx, options), timer);
 }

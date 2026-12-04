@@ -13,7 +13,7 @@ import { LATER_READS, listTypes, settling } from "./resolve";
 import type { ClientScope } from "./scope";
 import { type DispatcherSlot, dispatcherSlotOf, simulateRender } from "./simulate";
 import { hookStates, rootContainersOf } from "./tree";
-import { type Timer, type Work, perform, timerFrom } from "./work";
+import { type Work, perform, timerOf } from "./work";
 
 /** Why a member is not on the map. */
 export type AbsentReason =
@@ -110,7 +110,6 @@ export interface ReaderDeps {
 }
 
 export const RECORDS_LIMIT = 10_000;
-export const BUSY_MS = 8;
 export const TOTAL_MS = 2_000;
 const RENDER_MS = 5;
 const SEARCHES = 1 + LATER_READS;
@@ -209,17 +208,6 @@ export interface Reading {
 interface MembersReading extends Reading {
   types?: readonly Candidate[];
 }
-
-// The timer of a read that began at `started`, on the reader's clock and scheduler.
-export const timerOf = (scope: ClientScope, started: number): Timer =>
-  timerFrom(
-    {
-      now: scope.now,
-      busyMs: BUSY_MS,
-      later: () => new Promise<void>((resolve) => scope.later(resolve)),
-    },
-    started,
-  );
 
 export const rootsOf = (scope: ClientScope): unknown[] =>
   scope.document ? rootContainersOf(scope.document).map((root) => root.record) : [];
