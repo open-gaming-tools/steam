@@ -22,6 +22,12 @@ export type {
   QuickAccessBox,
   QuickAccessMeasure,
 } from "./client-places";
+export type {
+  QuickAccessTabMiss,
+  QuickAccessTabName,
+  QuickAccessTabRows,
+  QuickAccessTabs,
+} from "./quick-access-tabs";
 export type { MenuList, OwnElement } from "./game-menu";
 
 export interface ClientUiOptions {
@@ -69,8 +75,8 @@ export interface ClientPlacesOptions {
 }
 
 /**
- * Makes a reader of where the client holds the Quick Access panel's window and the parts of its
- * game menu. Nothing is read until you call `read`.
+ * Makes a reader of where the client holds the Quick Access panel's window and its own tabs, and
+ * the parts of its game menu. Nothing is read until you call `read`.
  */
 export function createClientPlaces(options: ClientPlacesOptions = {}): ClientPlaces {
   return placesOver({

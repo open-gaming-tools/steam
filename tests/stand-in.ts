@@ -1,7 +1,7 @@
 // A stand-in for what the client mounts, built from the recorded shapes and nothing of the
 // client's: the focus target, the members' rows as a build that runs ES modules draws them,
 // the client's own rows around the generic ones, a plugin's root holding lookalikes, the Quick
-// Access panel under its box and an open game menu.
+// Access panel under its box, an open game menu, and a tree of plain records whose reads cost time.
 import * as React from "react";
 import { createPortal } from "react-dom";
 import { createRoot } from "react-dom/client";
@@ -63,6 +63,8 @@ export interface RowsOptions {
   readonly toggleDrops?: string;
   // The slider row draws something new at each render.
   readonly sliderUnstable?: boolean;
+  // Told each time one of the members renders.
+  readonly onRender?: () => void;
 }
 
 const without = (props: Props, name?: string): Props => {
@@ -74,6 +76,7 @@ export function clientRows(options: RowsOptions = {}) {
   // What the reader must never do: build a class or call a function it had no reason to run.
   const touched: string[] = [];
   let renders = 0;
+  const rendered = () => options.onRender?.();
 
   const LabeledRow = (props: Props) => h("div", { "data-field": "" }, props.children as Children);
 
@@ -82,6 +85,7 @@ export function clientRows(options: RowsOptions = {}) {
       return undefined;
     }
     render() {
+      rendered();
       return h(LabeledRow, without(this.props, options.toggleDrops));
     }
   }
@@ -94,8 +98,9 @@ export function clientRows(options: RowsOptions = {}) {
       return h("div", { role: "slider" });
     }
   }
-  const SliderRow = (props: Props) =>
-    h(
+  const SliderRow = (props: Props) => {
+    rendered();
+    return h(
       LabeledRow,
       {
         label: props.label,
@@ -112,6 +117,7 @@ export function clientRows(options: RowsOptions = {}) {
         onChange: props.onChange,
       }),
     );
+  };
   // Two of the client's own rows: given the range too, they draw the generic row first.
   const BrightnessRow = (props: Props) => h(SliderRow, { ...props, label: "one" });
   const VolumeRow = (props: Props) => h(SliderRow, { ...props, label: "two" });
@@ -124,6 +130,7 @@ export function clientRows(options: RowsOptions = {}) {
   // What a window tells the rows below it; the picker row complains when it reads none of it.
   const Window = React.createContext<Props>({});
   const PickerRow = (props: Props) => {
+    rendered();
     if (React.useContext(Window).wide === undefined) touched.push("a picker row outside a window");
     return h(
       LabeledRow,
@@ -140,35 +147,40 @@ export function clientRows(options: RowsOptions = {}) {
   const BaseButton = React.forwardRef<HTMLButtonElement, Props>((props, ref) =>
     h("button", { ...props, ref }),
   );
-  const ActionButton = React.forwardRef<HTMLButtonElement, Props>((props, ref) =>
-    h(
+  const ActionButton = React.forwardRef<HTMLButtonElement, Props>((props, ref) => {
+    rendered();
+    return h(
       BaseButton,
       { onClick: props.onClick, disabled: props.disabled, ref },
       props.children as Children,
-    ),
-  );
+    );
+  });
   const ButtonRow = React.forwardRef<HTMLButtonElement, Props>((props, ref) =>
     h(ActionButton, { onClick: props.onClick, ref }, props.children as Children),
   );
 
-  const TextInput = React.forwardRef<HTMLInputElement, Props>((props, ref) =>
-    h("input", {
+  const TextInput = React.forwardRef<HTMLInputElement, Props>((props, ref) => {
+    rendered();
+    return h("input", {
       value: props.value,
       placeholder: props.placeholder,
       className: `field ${String(props.className)}`,
       onChange: props.onChange,
       ref,
-    }),
-  );
+    });
+  });
 
   const Tag = (props: { children?: Children }) => h("p", null, props.children);
   const RichText = (props: Props) => {
+    rendered();
     const tagged = /^\[p\](.*)\[\/p\]$/.exec(String(props.text ?? ""));
     return tagged ? h(Tag, null, tagged[1]) : (props.text as Children);
   };
 
-  const ControlGroup = (props: Props) =>
-    h("div", null, h("div", null, props.title as Children), props.children as Children);
+  const ControlGroup = (props: Props) => {
+    rendered();
+    return h("div", null, h("div", null, props.title as Children), props.children as Children);
+  };
 
   const noop = () => undefined;
   const options3 = [
@@ -312,6 +324,38 @@ export interface PanelOptions {
   readonly layer?: boolean;
   readonly key?: string;
   readonly shown?: boolean;
+  // The tab keys the root's list holds, and those whose content is mounted.
+  readonly tabs?: readonly number[];
+  readonly mounted?: readonly number[];
+  // The performance tab draws no level control.
+  readonly noLevel?: boolean;
+}
+
+export interface RootProps {
+  readonly visible: boolean;
+  readonly inputs: number;
+  readonly tabs: readonly number[];
+  readonly mounted: readonly number[];
+  readonly level: boolean;
+}
+
+// A tab's content as the panel's container draws it: a wrapper with the tab panel role, then the
+// rows in one element. The performance tab's rows: the battery, the level control, the button to
+// the other view, a heading and a slider of its own.
+function TabContent(props: { tabKey: number; level: boolean }) {
+  const row = (key: string, ...children: Children[]) => h("div", { key }, ...children);
+  const slider = () => h("div", { role: "slider" });
+  const rows =
+    props.tabKey === 5
+      ? [
+          row("battery", "b"),
+          props.level ? row("level", slider()) : row("level", "l"),
+          row("view", h("button", null, "v")),
+          row("heading", "h"),
+          row("limit", slider()),
+        ]
+      : [row("one", "1"), row("two", "2"), row("three", "3")];
+  return h("div", { role: "tabpanel" }, h("div", null, h("div", null, rows)));
 }
 
 // The Quick Access panel as the client draws it: the box drawn by a view beside a portal into the
@@ -323,13 +367,18 @@ export function quickAccessPanel() {
   const panelDocument = frame.contentDocument as Document;
   onTestFinished(() => frame.remove());
 
-  function PanelRoot(props: { visible: boolean; inputs: number }) {
+  function PanelRoot(props: RootProps) {
     const inputs = Array.from({ length: props.inputs }, (_, i) => i);
-    // biome-ignore lint/correctness/useExhaustiveDependencies: the list is memoized over its inputs as the client's is
-    const tabs = React.useMemo(() => [{ key: 0 }, { key: 5 }], inputs);
-    return h("div", { className: "tabs" }, String(tabs.length));
+    // The list is memoized over its inputs as the client's is.
+    const tabs = React.useMemo(() => props.tabs.map((key) => ({ key })), inputs);
+    return h(
+      "div",
+      { className: "tabs" },
+      h("div", { role: "tablist" }, ...tabs.map((tab) => h("button", { key: tab.key }))),
+      ...props.mounted.map((key) => h(TabContent, { key, tabKey: key, level: props.level })),
+    );
   }
-  const PartyRoot = (props: { visible: boolean; inputs: number }) => PanelRoot(props);
+  const PartyRoot = (props: RootProps) => PanelRoot(props);
   const PortalContext = React.createContext<object | null>(null);
   const View = (props: { portal: boolean; children?: Children }) => [
     h("div", { key: "box", className: "box" }),
@@ -344,25 +393,39 @@ export function quickAccessPanel() {
   const Layer = (props: { children?: Children }) =>
     h("div", { className: "layer" }, props.children);
 
-  const draw = (options: PanelOptions = {}) => {
+  const draw = ({
+    inputs = 12,
+    party = false,
+    portal = true,
+    layer = true,
+    key = "root",
+    shown = true,
+    tabs = [0, 5],
+    mounted = [],
+    noLevel = false,
+  }: PanelOptions = {}) => {
     const view = h(
       View,
-      { portal: options.portal ?? true },
-      h(options.party ? PartyRoot : PanelRoot, {
-        key: options.key ?? "root",
-        visible: options.shown ?? true,
-        inputs: options.inputs ?? 12,
+      { portal },
+      h(party ? PartyRoot : PanelRoot, {
+        key,
+        visible: shown,
+        inputs,
+        tabs,
+        mounted,
+        level: !noLevel,
       }),
     );
-    return h(options.layer === false ? React.Fragment : Layer, { key: "layer" }, view);
+    return h(layer ? Layer : React.Fragment, { key: "layer" }, view);
   };
+  const lay = (box: Element, rect: Partial<DOMRect>) =>
+    Object.defineProperty(box, "getBoundingClientRect", { configurable: true, value: () => rect });
   // The box lies `left` pixels into the main window, as wide as the panel's window.
   const place = (box: Element, left: number) =>
-    Object.defineProperty(box, "getBoundingClientRect", {
-      configurable: true,
-      value: () => ({ left, right: left + 854, width: 854 }),
-    });
-  return { draw, panelDocument, place, PanelRoot, PartyRoot };
+    lay(box, { left, right: left + 854, width: 854, height: 454 });
+  // Out of layout, as while the panel is closed, the box has no size.
+  const hide = (box: Element) => lay(box, { left: 0, right: 0, width: 0, height: 0 });
+  return { draw, panelDocument, place, hide, PanelRoot, PartyRoot };
 }
 
 export interface MenuOptions {
@@ -403,24 +466,27 @@ export function gameMenu() {
   }
   const ownKey = "own:entry";
 
-  const listOf = (options: MenuOptions = {}): React.ReactNode[] => {
-    const appid = options.listApp ?? options.appId ?? 400;
-    return [
-      h(MenuEntry, { key: "play" }, "play"),
-      options.submenu === false
-        ? null
-        : h(Submenu, { key: "manage", label: "manage" }, [h(MenuEntry, { key: "m1" }, "one")]),
-      h(AppList, { key: "add", rgApps: [{ appid }] }),
-      options.otherEntries ? h(OtherEntry, { key: "other" }, "other") : false,
-      options.ownEntry ? h(OwnEntry, { key: ownKey }, "own") : false,
-      h(
-        React.Fragment,
-        { key: "end" },
-        h("hr", null),
-        h(MenuEntry, { key: "properties" }, "properties"),
-      ),
-    ];
-  };
+  const listOf = ({
+    appId = 400,
+    listApp = appId,
+    submenu = true,
+    otherEntries = false,
+    ownEntry = false,
+  }: MenuOptions = {}): React.ReactNode[] => [
+    h(MenuEntry, { key: "play" }, "play"),
+    submenu
+      ? h(Submenu, { key: "manage", label: "manage" }, [h(MenuEntry, { key: "m1" }, "one")])
+      : null,
+    h(AppList, { key: "add", rgApps: [{ appid: listApp }] }),
+    otherEntries && h(OtherEntry, { key: "other" }, "other"),
+    ownEntry && h(OwnEntry, { key: ownKey }, "own"),
+    h(
+      React.Fragment,
+      { key: "end" },
+      h("hr", null),
+      h(MenuEntry, { key: "properties" }, "properties"),
+    ),
+  ];
 
   class AppMenu extends React.Component<{ overview: { appid: number }; list: React.ReactNode[] }> {
     render() {
@@ -439,4 +505,129 @@ export function gameMenu() {
   const page = (appid = 400) => h(AppPage, { key: "page", overview: { appid } });
   const own = (element: unknown) => (element as { key?: unknown }).key === ownKey;
   return { draw, page, listOf, own, AppMenu, MenuEntry, Submenu, AppList, MenuBody, OwnEntry };
+}
+
+// A clock only the test moves: by hand, and by what a read of a plain record costs.
+export interface TestClock {
+  at: number;
+  tickMs: number;
+}
+
+const PLAIN_RECORDS = 6_000;
+const PLAIN_TYPES = 300;
+const BELOW_EACH = 10;
+
+// A tree of 6,000 plain records under a root container of its own, ten below each, a third of
+// them of a class. Every read of a record moves the clock on, so the work of a read shows on the
+// clock it is given; each record holds `hooks` hooks, each as costly to read as a record. The last
+// record memoizes the panel's tab list, below a portal and the element that holds the box.
+export function plainTree(clock: TestClock, hooks = 0) {
+  const costed = (fields: Props): Props =>
+    new Proxy<Props>(fields, {
+      get(target, key, receiver) {
+        clock.at += clock.tickMs;
+        return Reflect.get(target, key, receiver);
+      },
+    });
+  const record = (fields: Props = {}): Props =>
+    costed({
+      child: null,
+      sibling: null,
+      return: null,
+      alternate: null,
+      stateNode: null,
+      memoizedProps: {},
+      memoizedState: null,
+      type: null,
+      elementType: null,
+      ...fields,
+    });
+  const hooked = (): Props | null => {
+    let next: Props | null = null;
+    for (let i = 0; i < hooks; i++) next = costed({ memoizedState: i, next });
+    return next;
+  };
+  const below = (parent: Props, child: Props, previous?: Props) => {
+    child.return = parent;
+    if (previous) previous.sibling = child;
+    else parent.child = child;
+  };
+
+  const types = Array.from({ length: PLAIN_TYPES }, (_, i) =>
+    i % 3 === 0 ? class extends Shell {} : () => i,
+  );
+  const plain = Array.from({ length: PLAIN_RECORDS - 5 }, (_, i) => {
+    const type = types[i % PLAIN_TYPES];
+    return record({ type, elementType: type, memoizedState: hooked() });
+  });
+  for (let i = 1; i < plain.length; i++) {
+    const parent = Math.floor((i - 1) / BELOW_EACH);
+    below(plain[parent], plain[i], i % BELOW_EACH === 1 ? undefined : plain[i - 1]);
+  }
+
+  const container = document.createElement("div");
+  const layer = container.appendChild(document.createElement("div"));
+  const box = layer.appendChild(document.createElement("div"));
+  document.body.appendChild(container);
+  onTestFinished(() => container.remove());
+  const panel = document.implementation.createHTMLDocument("panel");
+
+  const root = plain[0];
+  const layerRecord = record({ stateNode: layer });
+  const view = record();
+  const context = record();
+  const portal = record({ stateNode: { containerInfo: panel.body } });
+  const panelRoot = record({
+    memoizedState: { memoizedState: [[{ key: 0 }], Array.from({ length: 12 })], next: null },
+  });
+  below(root, layerRecord, plain[BELOW_EACH]);
+  below(layerRecord, view);
+  below(view, context);
+  below(context, portal);
+  below(portal, panelRoot);
+  const tree = { containerInfo: container, current: root };
+  root.stateNode = tree;
+  Object.assign(container, { tree });
+
+  // The first record below the root, and the last one a walk reaches.
+  return { box, first: plain[1], last: panelRoot };
+}
+
+// What a caller goes on to do once its call for a read returned: 20 ms of the task that asked,
+// and 20 more in a task it queues.
+export function workOn(clock: TestClock): void {
+  clock.at += 20;
+  queueMicrotask(() => {
+    clock.at += 20;
+  });
+}
+
+export interface NotingScope extends ClientScope {
+  // How long the read kept the client busy each time: from the start, or from the task it went on
+  // in, to the next task it asked for, or to now.
+  busy(): number[];
+}
+
+// What the client takes between two tasks of a read.
+const GAP_MS = 50;
+
+// A scope on the test's clock. Its scheduler notes the clock as each task is asked for, and runs
+// it once the client has taken its time, which counts against no task of the read.
+export function notingScope(clock: TestClock): NotingScope {
+  const busy: number[] = [];
+  let since = clock.at;
+  return {
+    document,
+    userAgent: USER_AGENT,
+    now: () => clock.at,
+    later: (task) => {
+      busy.push(clock.at - since);
+      setTimeout(() => {
+        clock.at += GAP_MS;
+        since = clock.at;
+        task();
+      }, 0);
+    },
+    busy: () => [...busy, clock.at - since],
+  };
 }

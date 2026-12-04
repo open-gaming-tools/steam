@@ -12,9 +12,12 @@ import {
   gameMenu,
   isPluginRoot,
   mountClient,
+  notingScope,
+  plainTree,
   pluginRoot,
   quickAccessPanel,
   scopeOver,
+  workOn,
 } from "./stand-in";
 
 const h = React.createElement;
@@ -39,13 +42,23 @@ const lineOf = (places: ClientPlaces, name: "quickAccess" | "gameMenu") => {
 const mainWidth = (width: number) =>
   Object.defineProperty(window, "innerWidth", { value: width, configurable: true });
 
+const resize = (view: Window, width: number, height: number) =>
+  Object.defineProperties(view, {
+    innerWidth: { value: width, configurable: true },
+    innerHeight: { value: height, configurable: true },
+  });
+
 describe("the places reader", () => {
   it("reads nothing until asked and joins a request to the read under way", async () => {
     const panel = quickAccessPanel();
     const menu = gameMenu();
     mountClient([panel.draw(), menu.draw()]);
     const places = reader();
-    expect(places.report().places.map((place) => place.reason)).toEqual(["not-read", "not-read"]);
+    expect(places.report().places.map((place) => place.reason)).toEqual([
+      "not-read",
+      "not-read",
+      "not-read",
+    ]);
     expect(places.quickAccess).toBeNull();
 
     const [one, two] = await Promise.all([places.read(), places.read()]);
@@ -93,13 +106,20 @@ describe("the places reader", () => {
     const empty = document.implementation.createHTMLDocument("empty");
     const bare = reader({ scope: { ...scopeOver(), document: empty } });
     await bare.read();
-    expect(bare.report().places.map((place) => place.reason)).toEqual(["no-tree", "no-tree"]);
+    expect(bare.report().places.map((place) => place.reason)).toEqual([
+      "no-tree",
+      "no-tree",
+      "no-tree",
+    ]);
   });
 
   it("searches a place never verified alone, and hands out neither it nor its value", async () => {
     mountClient([quickAccessPanel().draw(), gameMenu().draw()]);
     const unverified = reader({
-      records: { quickAccess: { ...PANEL_ROOT_RECORD, verified: [] }, gameMenu: GAME_MENU_RECORD },
+      records: {
+        quickAccess: { ...PANEL_ROOT_RECORD, verified: [] },
+        gameMenu: { ...GAME_MENU_RECORD, verified: [] },
+      },
     });
     await unverified.read();
     expect(unverified.quickAccess).toBeNull();
@@ -107,13 +127,14 @@ describe("the places reader", () => {
     expect(lineOf(unverified, "quickAccess")).toMatchObject({ reason: "unverified", readsLeft: 0 });
     expect(lineOf(unverified, "gameMenu")).toMatchObject({ reason: "unverified", readsLeft: 0 });
 
-    // As published: the box read alone on a build that runs ES modules, no game menu yet.
+    // As published: both read alone on builds that run ES modules.
     const published = placesOver({ scope: scopeOver() });
     await published.read();
     expect(published.quickAccess).not.toBeNull();
-    expect(lineOf(published, "quickAccess").verifiedBuilds).toEqual(["1795048523"]);
-    expect(lineOf(published, "gameMenu")).toMatchObject({ reason: "unverified" });
-    expect(PLACES_READ_ALONE.gameMenu).toEqual([]);
+    expect(published.gameMenu).not.toBeNull();
+    expect(lineOf(published, "quickAccess").verifiedBuilds).toEqual(["1795048523", "1795567705"]);
+    expect(lineOf(published, "gameMenu").verifiedBuilds).toEqual(["1795567705"]);
+    expect(PLACES_READ_ALONE.gameMenu).toEqual([{ build: "1795567705" }]);
     expect(validateCriteriaRecord(PANEL_ROOT_RECORD)).toEqual([]);
     expect(validateCriteriaRecord(GAME_MENU_RECORD)).toEqual([]);
   });
@@ -179,6 +200,87 @@ describe("the places reader", () => {
     mounted.render(panel.draw());
     await places.read();
     expect(told).toHaveBeenCalledTimes(2);
+  });
+
+  it("keeps the client busy no more than 8 ms at once, counting none of the client's time", async () => {
+    const clock = { at: 0, tickMs: 0.0005 };
+    const tree = plainTree(clock);
+    const scope = notingScope(clock);
+    const places = reader({ scope });
+    await places.read();
+    const busy = scope.busy();
+    const work = busy.reduce((total, spell) => total + spell, 0);
+    expect(places.quickAccess?.element()).toBe(tree.box);
+    expect(lineOf(places, "gameMenu")).toMatchObject({ reason: "not-found" });
+    expect(Math.max(...busy)).toBeLessThanOrEqual(8);
+    // A later task before each of the three places, and one for every 6 ms of work at most.
+    expect(busy.length - 1).toBeLessThanOrEqual(3 + Math.floor(work / 6));
+
+    clock.tickMs = 0;
+    const still = notingScope(clock);
+    const same = reader({ scope: still });
+    await same.read();
+    expect(still.busy()).toHaveLength(4);
+    expect(same.quickAccess?.element()).toBe(tree.box);
+    expect(lineOf(same, "gameMenu")).toMatchObject({ reason: "not-found" });
+  });
+
+  it("keeps to 8 ms at once where 250 records cost 5 ms to judge", async () => {
+    const clock = { at: 0, tickMs: 0.0005 };
+    // Twenty hooks on each record: the panel root's record is judged by its hooks.
+    const tree = plainTree(clock, 20);
+    const scope = notingScope(clock);
+    const places = reader({ scope });
+    await places.read();
+    expect(places.quickAccess?.element()).toBe(tree.box);
+    expect(Math.max(...scope.busy())).toBeLessThanOrEqual(8);
+  });
+
+  it("does not count what the asking task does once the call returns", async () => {
+    const clock = { at: 0, tickMs: 0.0005 };
+    // A first root container indexed in the asking task, then the tree that costs.
+    mountClient(null);
+    const tree = plainTree(clock);
+    const busyOf = async (afterAsking: () => void) => {
+      const scope = notingScope(clock);
+      const places = reader({ scope });
+      const reading = places.read();
+      // The asking task's share is over when the call returns.
+      const first = scope.busy()[0];
+      afterAsking();
+      await reading;
+      expect(scope.busy()[0]).toBe(first);
+      expect(places.quickAccess?.element()).toBe(tree.box);
+      // Each share is a whole number of the clock's ticks, so four decimals tell them apart.
+      return scope.busy().map((spell) => spell.toFixed(4));
+    };
+    const idle = await busyOf(() => undefined);
+    expect(await busyOf(() => workOn(clock))).toEqual(idle);
+  });
+
+  it("goes on in a later task before each part of a search once 6 ms are gone", async () => {
+    mountClient(quickAccessPanel().draw(), 0);
+    // Every look at the clock is 6 ms later, so every check finds the timer spent.
+    let clock = 0;
+    const boxAtLater: boolean[] = [];
+    const places = reader({
+      scope: {
+        ...scopeOver(undefined, () => (clock += 6)),
+        later: (task) => {
+          boxAtLater.push(places.quickAccess !== null);
+          setTimeout(task, 0);
+        },
+      },
+    });
+    await places.read();
+
+    // The index. The box: its search, the listing, the judging, the resolving, the confirming and
+    // the walk to the box. The game menu, not found: its search, the listing, the judging, the
+    // resolving and what its list fell short of. The tabs, never verified: the box's six, the last
+    // one reading nothing.
+    expect(boxAtLater).toHaveLength(1 + 6 + 5 + 6);
+    // The box is there only from the task the walk to it runs in.
+    expect(boxAtLater.indexOf(true)).toBe(1 + 6);
   });
 });
 
@@ -248,6 +350,26 @@ describe("the Quick Access box", () => {
     expect(box.element()).toBeNull();
     expect(box.measure()).toBeNull();
     expect(box.panelDocument()).toBeNull();
+  });
+
+  it("measures a closed panel as neither wide nor narrow", async () => {
+    const panel = quickAccessPanel();
+    mountClient(panel.draw({ shown: false }));
+    mainWidth(1_280);
+    const places = reader();
+    await places.read();
+    const box = places.quickAccess;
+    const element = box?.element();
+    if (!box || !element) throw new Error("no box");
+    const panelWindow = panel.panelDocument.defaultView as Window;
+    const closed = { shown: false, wide: false, narrow: null };
+
+    panel.hide(element);
+    // The panel's window before its first opening, then from that opening on.
+    resize(panelWindow, 1, 1);
+    expect(box.measure()).toEqual({ ...closed, window: { width: 1, height: 1 } });
+    resize(panelWindow, 854, 454);
+    expect(box.measure()).toEqual({ ...closed, window: { width: 854, height: 454 } });
   });
 
   it("follows a remounted root to a new place", async () => {
@@ -419,6 +541,19 @@ describe("the top-level list check", () => {
     ];
     expect(topLevelListOf(submenuList, parts)).toBeNull();
     expect(topLevelListOf(list, { entry: menu.MenuEntry, submenu: menu.MenuEntry })).toBeNull();
+  });
+
+  it("answers a menu's list before a submenu's list that would pass alone", () => {
+    // Another party's submenu may hold submenus of its own.
+    const inner = [
+      h(menu.MenuEntry, { key: "deep" }, "deep"),
+      h(menu.Submenu, { key: "deeper", label: "deeper" }, []),
+      h(menu.AppList, { key: "apps", rgApps: [{ appid: 400 }] }),
+    ];
+    expect(topLevelListOf(inner, parts)?.list).toBe(inner);
+    const list = [h(menu.Submenu, { key: "party", label: "party" }, inner), ...menu.listOf()];
+    expect(topLevelListOf(list, parts)?.list).toBe(list);
+    expect(topLevelListOf(h("div", null, list), parts)?.list).toBe(list);
   });
 
   it("never throws, finishes on props that hold themselves and changes nothing", () => {

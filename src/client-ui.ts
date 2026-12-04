@@ -5,14 +5,15 @@
 import { clientBuildOf } from "./build";
 import { type ButtonCodes, RECORDED_CODES } from "./button-codes";
 import { type ConfirmationContext, type ReliedMember, clientsReact } from "./confirm";
-import type { CriteriaRecord, VerifiedBuild } from "./criteria";
-import { isNodeLike, readProperty } from "./inspect";
+import type { Candidate, CriteriaRecord, Outcome, VerifiedBuild } from "./criteria";
+import { isElementNode, readProperty } from "./inspect";
 import { CODES_BUILDS, MEMBER_RECORDS, READ_ALONE, RELIED_PROPS } from "./members";
-import { type MountedIndex, dataProvidedAbove, indexMounted } from "./mounted";
-import { LATER_READS, mountedTypes, settleRecord } from "./resolve";
+import { type MountedIndex, dataProvidedAbove, indexing } from "./mounted";
+import { LATER_READS, listTypes, settling } from "./resolve";
 import type { ClientScope } from "./scope";
 import { type DispatcherSlot, dispatcherSlotOf, simulateRender } from "./simulate";
 import { hookStates, rootContainersOf } from "./tree";
+import { type Timer, type Work, perform, timerFrom } from "./work";
 
 /** Why a member is not on the map. */
 export type AbsentReason =
@@ -146,15 +147,13 @@ const readAlone = (record: CriteriaRecord): CriteriaRecord => ({
   verified: READ_ALONE[record.capability] ?? [],
 });
 
-const ELEMENT_NODE = 1;
-
 // The index's filter: a record whose element the rule takes as a plugin's root is left out, with
 // everything below it. With no rule nothing is.
 export function outsideRoots(pluginRoot?: PluginRoot): (record: unknown) => boolean {
   if (!pluginRoot) return () => true;
   return (record) => {
     const node = (record as { stateNode?: unknown } | null)?.stateNode;
-    return !isNodeLike(node) || node.nodeType !== ELEMENT_NODE || !pluginRoot(node as Element);
+    return !isElementNode(node) || !pluginRoot(node);
   };
 }
 
@@ -182,215 +181,326 @@ function membersOf(records: readonly CriteriaRecord[]): Member[] {
   return members;
 }
 
-export function readerOver(deps: ReaderDeps): ClientUi {
-  const { react, scope } = deps;
-  const codesBuilds = deps.codesBuilds ?? CODES_BUILDS;
-  const members = membersOf(deps.records ?? MEMBER_RECORDS.map(readAlone));
-  const outsidePlugins = outsideRoots(deps.pluginRoot);
+// What a reader keeps between reads.
+interface ReadState {
+  readonly react: unknown;
+  readonly scope: ClientScope;
+  readonly members: readonly Member[];
+  readonly relied: readonly ReliedMember[];
+  readonly codesBuilds: readonly VerifiedBuild[];
+  readonly outsidePlugins: (record: unknown) => boolean;
+  reads: number;
+  indexed: number;
+  lastMs: number;
+  // Whether the React given passed as the client's, and the dispatcher slot found in it then.
+  clients: boolean;
+  slot: DispatcherSlot | null;
+  codes: ButtonCodes | null;
+}
 
-  const listeners = new Set<() => void>();
-  let running: Promise<ClientUiReport> | null = null;
-  let reads = 0;
-  let indexed = 0;
-  let lastMs = 0;
-  let clients = false;
-  let slot: DispatcherSlot | null = null;
-  let codes: ButtonCodes | null = null;
+// One read's index of the tree, the context its criteria are judged in and when it began.
+export interface Reading {
+  readonly index: MountedIndex;
+  readonly ctx: ConfirmationContext;
+  readonly started: number;
+}
 
-  const leave = (member: Member, reason: AbsentReason, detail?: string): void => {
-    member.found = false;
-    member.value = undefined;
-    member.reason = reason;
-    member.detail = detail === "" ? undefined : detail;
-  };
-  const wanted = (member: Member): boolean =>
-    !member.found && OPEN.has(member.reason) && member.searches < SEARCHES;
+// A read of the members lists the mounted types once, at its first search.
+interface MembersReading extends Reading {
+  types?: readonly Candidate[];
+}
 
-  const reportFailure = (path: string, detail: string): void => {
-    const member = members.find((held) => held.path === path);
-    if (!member?.found || member.record === null) return;
-    const line = typeof detail === "string" ? (detail.split(/[\r\n]/, 1)[0] ?? "") : "";
-    leave(member, "failed", line.slice(0, DETAIL_LIMIT));
-    publish();
-  };
+// The timer of a read that began at `started`, on the reader's clock and scheduler.
+export const timerOf = (scope: ClientScope, started: number): Timer =>
+  timerFrom(
+    {
+      now: scope.now,
+      busyMs: BUSY_MS,
+      later: () => new Promise<void>((resolve) => scope.later(resolve)),
+    },
+    started,
+  );
 
-  const mapOf = (): ClientUiMap => {
-    const families: Record<string, Record<string, unknown>> = {};
-    for (const member of members) {
-      if (!member.found) continue;
-      const [family, name] = member.path.split(".") as [string, string];
-      (families[family] ??= {})[name] = member.value;
-    }
-    for (const family of Object.values(families)) Object.freeze(family);
-    return Object.freeze({ ...families, reportFailure });
-  };
-  let map = mapOf();
+export const rootsOf = (scope: ClientScope): unknown[] =>
+  scope.document ? rootContainersOf(scope.document).map((root) => root.record) : [];
 
-  function publish(): void {
-    map = mapOf();
-    for (const listener of [...listeners]) {
-      try {
-        listener();
-      } catch {
-        // A subscriber's error stays its own.
-      }
+// The class a criterion names a document by: the shared context's, or another window's.
+export function classOfDocument(document: Document | null, shared: Document | null): string | null {
+  if (document === null) return null;
+  return document === shared ? "shared" : "other";
+}
+
+export function tell(listeners: ReadonlySet<() => void>): void {
+  for (const listener of [...listeners]) {
+    try {
+      listener();
+    } catch {
+      // A subscriber's error stays its own.
     }
   }
+}
 
-  const later = () => new Promise<void>((resolve) => scope.later(resolve));
+// What an absent outcome says in its report line: its detail or its count, then the notes.
+export function absentDetail(
+  outcome: Extract<Outcome, { state: "unavailable" }>,
+  ...notes: readonly (string | undefined)[]
+): string {
+  const counted = outcome.count === undefined ? undefined : `${outcome.count} candidates`;
+  return [outcome.detail ?? counted, ...notes].filter(Boolean).join("; ");
+}
 
-  const contextOver = (index: MountedIndex, roots: readonly unknown[]): ConfirmationContext => ({
+export const buildsOf = (verified: readonly VerifiedBuild[]): string[] =>
+  [...new Set(verified.map((entry) => entry.build))].sort();
+
+export const isUnnamedBuild = (
+  build: string | null,
+  lines: readonly { readonly verifiedBuilds: readonly string[] }[],
+): boolean => build === null || !lines.some((line) => line.verifiedBuilds.includes(build));
+
+function leave(member: Member, reason: AbsentReason, detail?: string): void {
+  member.found = false;
+  member.value = undefined;
+  member.reason = reason;
+  member.detail = detail === "" ? undefined : detail;
+}
+
+function leaveAll(members: readonly Member[], reason: AbsentReason, detail?: string): void {
+  for (const member of members) leave(member, reason, detail);
+}
+
+function hold(member: Member, value: unknown, notes: readonly string[]): void {
+  member.found = true;
+  member.value = value;
+  member.detail = notes.join("; ") || undefined;
+}
+
+const wanted = (member: Member): boolean =>
+  !member.found && OPEN.has(member.reason) && member.searches < SEARCHES;
+
+// The first line of a failure's detail, cut short; nothing when the detail is no text.
+function firstLine(detail: unknown): string {
+  if (typeof detail !== "string") return "";
+  return (detail.split(/[\r\n]/, 1)[0] ?? "").slice(0, DETAIL_LIMIT);
+}
+
+// The members found, as a frozen object per family.
+function familiesOf(members: readonly Member[]): Record<string, Readonly<Record<string, unknown>>> {
+  const families: Record<string, Record<string, unknown>> = {};
+  for (const member of members.filter((held) => held.found)) {
+    const [family, name] = member.path.split(".") as [string, string];
+    (families[family] ??= {})[name] = member.value;
+  }
+  for (const family of Object.values(families)) Object.freeze(family);
+  return families;
+}
+
+// A simulated render within the reader's limit; one standing in for a mounted record reads the
+// data its place provides.
+function renderFor(
+  state: ReadState,
+  component: unknown,
+  props: Record<string, unknown>,
+  standsFor: unknown,
+): { ok: true; output: unknown } | { ok: false } {
+  const result = simulateRender(component, props, {
+    now: state.scope.now,
+    renderMs: RENDER_MS,
+    slot: state.slot,
+    provided: standsFor ? (context) => dataProvidedAbove(standsFor, context) : undefined,
+  });
+  return result.ok ? { ok: true, output: result.output } : { ok: false };
+}
+
+function contextOver(
+  state: ReadState,
+  index: MountedIndex,
+  roots: readonly unknown[],
+): ConfirmationContext {
+  const { react, scope, members } = state;
+  return {
     valueOf: (capability) => {
       if (capability === "react") return react;
       return members.find((member) => member.found && member.path === capability)?.value;
     },
-    render: (component, props, standsFor) => {
-      const result = simulateRender(component, props, {
-        now: scope.now,
-        renderMs: RENDER_MS,
-        slot,
-        provided: standsFor ? (context) => dataProvidedAbove(standsFor, context) : undefined,
-      });
-      return result.ok ? { ok: true, output: result.output } : { ok: false };
-    },
+    render: (component, props, standsFor) => renderFor(state, component, props, standsFor),
     makeElement: () =>
       (react as { createElement?: (type: string, props: object) => unknown }).createElement?.(
         "span",
         { "data-sample": "element" },
       ) ?? null,
-    classOf: (document) => {
-      if (document === null) return null;
-      return document === scope.document ? "shared" : "other";
-    },
+    classOf: (document) => classOfDocument(document, scope.document),
     hookStates,
     mounted: () => index,
-    members: deps.relied ?? RELIED_PROPS,
+    members: state.relied,
     mainRoots: roots,
     treeWalkLimit: RECORDS_LIMIT,
-  });
+  };
+}
 
-  async function search(
-    member: Member,
-    record: CriteriaRecord,
-    index: MountedIndex,
-    ctx: ConfirmationContext,
-  ): Promise<boolean> {
-    const began = scope.now();
-    member.searches++;
-    const missing = (record.needs ?? []).find((need) => ctx.valueOf(need) == null);
-    if (missing !== undefined) {
-      leave(member, "not-found", `needs ${missing}`);
-      return false;
-    }
-    const { outcome, notes } = await settleRecord(record, mountedTypes(index), ctx, {
-      now: scope.now,
-      busyMs: BUSY_MS,
-      later,
-      describe: false,
-    });
-    member.durationMs = scope.now() - began;
-    if (outcome.state === "unavailable") {
-      const counted = outcome.count === undefined ? undefined : `${outcome.count} candidates`;
-      leave(
-        member,
-        outcome.reason,
-        [outcome.detail ?? counted, ...notes].filter(Boolean).join("; "),
-      );
-      return false;
-    }
-    member.found = true;
-    member.value = outcome.candidate.value;
-    member.detail = notes.join("; ") || undefined;
-    return true;
+// The recorded codes, on a build whose enumeration was read holding them.
+function readCodes(state: ReadState, member: Member): boolean {
+  const build = clientBuildOf(state.scope.userAgent);
+  if (!state.codesBuilds.some((verified) => verified.build === build)) {
+    leave(member, "unconfirmed-build");
+    return false;
   }
+  state.codes ??= Object.freeze({ ...RECORDED_CODES });
+  member.found = true;
+  member.value = state.codes;
+  return true;
+}
 
-  // The recorded codes, on a build whose enumeration was read holding them.
-  function readCodes(member: Member): boolean {
-    const build = clientBuildOf(scope.userAgent);
-    if (!codesBuilds.some((verified) => verified.build === build)) {
-      leave(member, "unconfirmed-build");
-      return false;
-    }
-    codes ??= Object.freeze({ ...RECORDED_CODES });
-    member.found = true;
-    member.value = codes;
-    return true;
+function* search(
+  state: ReadState,
+  member: Member,
+  record: CriteriaRecord,
+  reading: MembersReading,
+): Work<boolean> {
+  const { scope } = state;
+  const { ctx } = reading;
+  const began = scope.now();
+  member.searches++;
+  const missing = (record.needs ?? []).find((need) => ctx.valueOf(need) == null);
+  if (missing !== undefined) {
+    leave(member, "not-found", `needs ${missing}`);
+    return false;
   }
+  reading.types ??= yield* listTypes(reading.index);
+  const { outcome, notes } = yield* settling(record, reading.types, ctx, { describe: false });
+  member.durationMs = scope.now() - began;
+  if (outcome.state === "unavailable") {
+    leave(member, outcome.reason, absentDetail(outcome, ...notes));
+    return false;
+  }
+  hold(member, outcome.candidate.value, notes);
+  return true;
+}
 
-  async function readOnce(): Promise<boolean> {
-    const started = scope.now();
-    const open = members.filter(wanted);
-    const roots = scope.document ? rootContainersOf(scope.document).map((root) => root.record) : [];
-    if (roots.length === 0) {
-      for (const member of open) leave(member, "no-tree");
-      return false;
-    }
-    const index = indexMounted(roots, RECORDS_LIMIT, outsidePlugins);
-    indexed = index.records.length;
-    if (!clients) {
-      const judged = clientsReact(react, roots, RECORDS_LIMIT);
-      if (!judged.ok) {
-        for (const member of open) leave(member, "not-clients-react", judged.notes.join("; "));
-        return false;
-      }
-      clients = true;
-      slot = dispatcherSlotOf(react as object).slot;
-    }
-    const ctx = contextOver(index, roots);
-    let changed = false;
-    for (const member of open) {
-      const record = member.record;
-      if (record === null) changed = readCodes(member) || changed;
-      else if (record.withheld !== undefined) leave(member, "withheld", record.withheld);
-      else if (scope.now() - started > TOTAL_MS) leave(member, "not-reached");
-      else {
-        await later();
-        changed = (await search(member, record, index, ctx)) || changed;
-      }
-    }
-    return changed;
+function* readMember(state: ReadState, member: Member, reading: MembersReading): Work<boolean> {
+  const record = member.record;
+  if (record === null) return readCodes(state, member);
+  if (record.withheld !== undefined) leave(member, "withheld", record.withheld);
+  else if (state.scope.now() - reading.started > TOTAL_MS) leave(member, "not-reached");
+  else {
+    yield "fresh";
+    return yield* search(state, member, record, reading);
+  }
+  return false;
+}
+
+// Why the React given is not the client's, or null once it passed; its dispatcher slot is found
+// when it passes.
+function* refusedReact(state: ReadState, roots: readonly unknown[]): Work<string | null> {
+  if (state.clients) return null;
+  yield "check";
+  const judged = clientsReact(state.react, roots, RECORDS_LIMIT);
+  if (!judged.ok) return judged.notes.join("; ");
+  state.clients = true;
+  state.slot = dispatcherSlotOf(state.react as object).slot;
+  return null;
+}
+
+// One read, which began at `started`.
+function* readOnce(state: ReadState, started: number): Work<boolean> {
+  const open = state.members.filter(wanted);
+  const roots = rootsOf(state.scope);
+  if (roots.length === 0) {
+    leaveAll(open, "no-tree");
+    return false;
+  }
+  const index = yield* indexing(roots, RECORDS_LIMIT, state.outsidePlugins);
+  state.indexed = index.records.length;
+  const refused = yield* refusedReact(state, roots);
+  if (refused !== null) {
+    leaveAll(open, "not-clients-react", refused);
+    return false;
+  }
+  const ctx = contextOver(state, index, roots);
+  const reading: MembersReading = { index, ctx, started };
+  let changed = false;
+  for (const member of open) changed = (yield* readMember(state, member, reading)) || changed;
+  return changed;
+}
+
+function memberLine(member: Member, codesBuilds: readonly VerifiedBuild[]): MemberReport {
+  const verified = member.record === null ? codesBuilds : member.record.verified;
+  return {
+    path: member.path,
+    found: member.found,
+    ...(member.found ? {} : { reason: member.reason }),
+    ...(member.detail === undefined ? {} : { detail: member.detail }),
+    durationMs: member.durationMs,
+    verifiedBuilds: buildsOf(verified),
+    readsLeft: wanted(member) ? SEARCHES - member.searches : 0,
+  };
+}
+
+function reactVersionOf(react: unknown): string | null {
+  if (typeof react !== "object" || react === null) return null;
+  const version = readProperty(react, "version");
+  return version.ok && typeof version.value === "string" ? version.value : null;
+}
+
+function reportOf(state: ReadState): ClientUiReport {
+  const build = clientBuildOf(state.scope.userAgent);
+  const reactVersion = reactVersionOf(state.react);
+  const lines = state.members.map((member) => memberLine(member, state.codesBuilds));
+  return {
+    build,
+    unnamedBuild: isUnnamedBuild(build, lines),
+    reactVersion,
+    clientsReact: state.clients,
+    reads: state.reads,
+    records: state.indexed,
+    durationMs: state.lastMs,
+    members: lines,
+  };
+}
+
+export function readerOver(deps: ReaderDeps): ClientUi {
+  const state: ReadState = {
+    react: deps.react,
+    scope: deps.scope,
+    members: membersOf(deps.records ?? MEMBER_RECORDS.map(readAlone)),
+    relied: deps.relied ?? RELIED_PROPS,
+    codesBuilds: deps.codesBuilds ?? CODES_BUILDS,
+    outsidePlugins: outsideRoots(deps.pluginRoot),
+    reads: 0,
+    indexed: 0,
+    lastMs: 0,
+    clients: false,
+    slot: null,
+    codes: null,
+  };
+  const listeners = new Set<() => void>();
+  let running: Promise<ClientUiReport> | null = null;
+
+  const reportFailure = (path: string, detail: string): void => {
+    const member = state.members.find((held) => held.path === path);
+    if (!member?.found || member.record === null) return;
+    leave(member, "failed", firstLine(detail));
+    publish();
+  };
+  const mapOf = (): ClientUiMap => Object.freeze({ ...familiesOf(state.members), reportFailure });
+  let map = mapOf();
+
+  function publish(): void {
+    map = mapOf();
+    tell(listeners);
   }
 
   async function read(): Promise<ClientUiReport> {
-    const started = scope.now();
-    reads++;
+    const started = state.scope.now();
+    state.reads++;
     let changed = false;
     try {
-      changed = await readOnce();
+      changed = await perform(readOnce(state, started), timerOf(state.scope, started));
     } catch {
       // A read never throws: what it had not settled stays as it was.
     }
-    lastMs = scope.now() - started;
+    state.lastMs = state.scope.now() - started;
     if (changed) publish();
-    return report();
-  }
-
-  function report(): ClientUiReport {
-    const build = clientBuildOf(scope.userAgent);
-    const version =
-      typeof react === "object" && react !== null ? readProperty(react, "version") : null;
-    const lines = members.map((member): MemberReport => {
-      const verified = member.record === null ? codesBuilds : member.record.verified;
-      return {
-        path: member.path,
-        found: member.found,
-        ...(member.found ? {} : { reason: member.reason }),
-        ...(member.detail === undefined ? {} : { detail: member.detail }),
-        durationMs: member.durationMs,
-        verifiedBuilds: [...new Set(verified.map((entry) => entry.build))].sort(),
-        readsLeft: wanted(member) ? SEARCHES - member.searches : 0,
-      };
-    });
-    return {
-      build,
-      unnamedBuild: build === null || !lines.some((line) => line.verifiedBuilds.includes(build)),
-      reactVersion: version?.ok && typeof version.value === "string" ? version.value : null,
-      clientsReact: clients,
-      reads,
-      records: indexed,
-      durationMs: lastMs,
-      members: lines,
-    };
+    return reportOf(state);
   }
 
   return {
@@ -399,13 +509,13 @@ export function readerOver(deps: ReaderDeps): ClientUi {
     },
     read: () => {
       if (running) return running;
-      if (!members.some(wanted)) return Promise.resolve(report());
+      if (!state.members.some(wanted)) return Promise.resolve(reportOf(state));
       running = read().finally(() => {
         running = null;
       });
       return running;
     },
-    report,
+    report: () => reportOf(state),
     subscribe: (listener) => {
       listeners.add(listener);
       return () => {

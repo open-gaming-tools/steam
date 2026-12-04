@@ -2,8 +2,9 @@
 // draws into, the records of each component type) and the criteria that judge where a record
 // sits. Reads only.
 import type { Candidate, Criterion, EvaluationContext, PropKind, RecordKind } from "./criteria";
-import { isElement, isNodeLike, isPlainObject, kindOf } from "./inspect";
-import { typesOf, walk } from "./tree";
+import { isElement, isNodeLike, isObjectOrFunction, isPlainObject, kindOf } from "./inspect";
+import { startWalk, typesOf, walk, walkOn } from "./tree";
+import { CHECK_EVERY, type Timer, type Work, perform } from "./work";
 
 interface RecordLike {
   readonly return?: unknown;
@@ -32,43 +33,39 @@ function containerOf(record: unknown): Node | null {
   return isNodeLike(container) ? container : null;
 }
 
-// `within` leaves a record out of the index, with everything below it.
-export function indexMounted(
-  roots: readonly unknown[],
-  limit: number,
-  within: (record: unknown) => boolean = () => true,
-): MountedIndex {
-  const records: unknown[] = [];
-  const documents = new Map<unknown, Document | null>();
-  const byType = new Map<unknown, unknown[]>();
-  const add = (type: unknown, record: unknown) => {
-    if ((typeof type !== "function" && typeof type !== "object") || type === null) return;
-    const list = byType.get(type);
-    if (list) list.push(record);
-    else byType.set(type, [record]);
-  };
-  let left = limit;
-  for (const root of roots) {
-    if (left <= 0) break;
-    left -= walk(
-      root,
-      (record) => {
-        if (!within(record)) return undefined;
-        records.push(record);
-        const container = containerOf(record);
-        // A record rendered again can point at the other record of its parent's pair.
-        const parent = (record as RecordLike).return as RecordLike | null | undefined;
-        const inherited = documents.get(parent) ?? documents.get(parent?.alternate) ?? null;
-        documents.set(record, container ? container.ownerDocument : inherited);
-        const { declared, resolved } = typesOf(record);
-        add(declared, record);
-        if (resolved !== declared) add(resolved, record);
-        return undefined;
-      },
-      left,
-      within,
-    );
-  }
+interface IndexParts {
+  readonly records: unknown[];
+  readonly documents: Map<unknown, Document | null>;
+  readonly byType: Map<unknown, unknown[]>;
+}
+
+function addByType(byType: Map<unknown, unknown[]>, type: unknown, record: unknown): void {
+  if (!isObjectOrFunction(type)) return;
+  const list = byType.get(type);
+  if (list) list.push(record);
+  else byType.set(type, [record]);
+}
+
+// The document a record draws into: its own container's, or the one its parent draws into.
+function documentOfRecord(parts: IndexParts, record: unknown): Document | null {
+  const container = containerOf(record);
+  // A record rendered again can point at the other record of its parent's pair.
+  const parent = (record as RecordLike).return as RecordLike | null | undefined;
+  const inherited = parts.documents.get(parent) ?? parts.documents.get(parent?.alternate) ?? null;
+  return container ? container.ownerDocument : inherited;
+}
+
+function indexRecord(parts: IndexParts, record: unknown): void {
+  parts.records.push(record);
+  parts.documents.set(record, documentOfRecord(parts, record));
+  const { declared, resolved } = typesOf(record);
+  addByType(parts.byType, declared, record);
+  if (resolved !== declared) addByType(parts.byType, resolved, record);
+}
+
+const emptyParts = (): IndexParts => ({ records: [], documents: new Map(), byType: new Map() });
+
+function indexOver({ records, documents, byType }: IndexParts): MountedIndex {
   return {
     records,
     recordsOf: (type) => byType.get(type) ?? [],
@@ -76,6 +73,77 @@ export function indexMounted(
     documentOf: (record) => documents.get(record) ?? null,
     isPortal: (record) => containerOf(record) !== null && (record as RecordLike).return != null,
   };
+}
+
+// `within` leaves a record out of the index, with everything below it.
+export function indexMounted(
+  roots: readonly unknown[],
+  limit: number,
+  within: (record: unknown) => boolean = () => true,
+): MountedIndex {
+  const parts = emptyParts();
+  const visit = (record: unknown) => {
+    if (within(record)) indexRecord(parts, record);
+    return undefined;
+  };
+  let left = limit;
+  for (const root of roots) {
+    if (left <= 0) break;
+    left -= walk(root, visit, left, within);
+  }
+  return indexOver(parts);
+}
+
+// Indexes a record the walk reaches for the first time and answers whether the walk goes below
+// it. The client may render while the index is built, and a record reached again stays as it was.
+function indexOnce(
+  parts: IndexParts,
+  record: unknown,
+  within: (record: unknown) => boolean,
+): boolean {
+  if (parts.documents.has(record) || !within(record)) return false;
+  indexRecord(parts, record);
+  return true;
+}
+
+// Indexes the records below one root and answers how many the walk visited.
+function* indexBelow(
+  root: unknown,
+  parts: IndexParts,
+  limit: number,
+  within: (record: unknown) => boolean,
+): Work<number> {
+  const walking = startWalk(root);
+  const visit = (record: unknown) => indexOnce(parts, record, within);
+  let visited = 0;
+  while (walking?.next && visited < limit) {
+    yield "check";
+    visited += walkOn(walking, Math.min(CHECK_EVERY, limit - visited), visit);
+  }
+  return visited;
+}
+
+// The same index as a read's work: one root after the other, and the walk below each goes on
+// from the record it reached.
+export function* indexing(
+  roots: readonly unknown[],
+  limit: number,
+  within: (record: unknown) => boolean,
+): Work<MountedIndex> {
+  const parts = emptyParts();
+  let left = limit;
+  for (const root of roots) left -= yield* indexBelow(root, parts, left, within);
+  return indexOver(parts);
+}
+
+// That index, built on a caller's timer.
+export function indexTimed(
+  roots: readonly unknown[],
+  limit: number,
+  within: (record: unknown) => boolean,
+  timer: Timer,
+): Promise<MountedIndex> {
+  return perform(indexing(roots, limit, within), timer);
 }
 
 // The record's ancestors, nearest first, up to `depth` links.
@@ -99,21 +167,31 @@ const PROVIDER_DEPTH = 512;
 const isPrimitive = (value: unknown): boolean =>
   value === null || (typeof value !== "object" && typeof value !== "function");
 
-// What the nearest provider above a record gives a context, when that is data: a primitive, or a
-// plain object or an array of primitives. Anything else is one of the client's live objects,
-// which a simulated render must not reach.
-export function dataProvidedAbove(record: unknown, context: unknown): { value: unknown } | null {
+// Data a simulated render may read: a primitive, or a plain object or an array of primitives.
+const isData = (value: unknown): boolean =>
+  isPrimitive(value) ||
+  ((Array.isArray(value) || isPlainObject(value)) && Object.values(value).every(isPrimitive));
+
+// What a record gives as a provider of `context`: its value prop.
+function providedBy(record: unknown, context: unknown): { value: unknown } | null {
+  if (typesOf(record).resolved !== context) return null;
+  const props = propsOf(record);
+  return props && "value" in props ? { value: props.value } : null;
+}
+
+function providedAbove(record: unknown, context: unknown): { value: unknown } | null {
   for (const above of ancestorsOf(record, PROVIDER_DEPTH)) {
-    if (typesOf(above).resolved !== context) continue;
-    const props = propsOf(above);
-    if (!props || !("value" in props)) continue;
-    const { value } = props;
-    const data =
-      isPrimitive(value) ||
-      ((Array.isArray(value) || isPlainObject(value)) && Object.values(value).every(isPrimitive));
-    return data ? { value } : null;
+    const provided = providedBy(above, context);
+    if (provided) return provided;
   }
   return null;
+}
+
+// What the nearest provider above a record gives a context, when that is data. Anything else is
+// one of the client's live objects, which a simulated render must not reach.
+export function dataProvidedAbove(record: unknown, context: unknown): { value: unknown } | null {
+  const provided = providedAbove(record, context);
+  return provided && isData(provided.value) ? provided : null;
 }
 
 export function isOfType(record: unknown, type: unknown): boolean {
@@ -261,24 +339,31 @@ export function childOfPasses(
   return parent != null && above != null && sameRecord(above, parent);
 }
 
+// Whether a record below another capability's record holds the value as a prop; true when the
+// criterion names none.
+function heldBelow(capability: string | undefined, value: object, ctx: EvaluationContext): boolean {
+  if (capability === undefined) return true;
+  const root = ctx.valueOf(capability);
+  return root != null && inSubtree(root, (r) => holdsAsProp(r, value));
+}
+
+// Whether a record above another capability's record holds the value as a prop; true when the
+// criterion names none.
+function heldAbove(capability: string | undefined, value: object, ctx: EvaluationContext): boolean {
+  if (capability === undefined) return true;
+  const from = ctx.valueOf(capability);
+  return from != null && ancestorsOf(from, ANCESTOR_LIMIT).some((r) => holdsAsProp(r, value));
+}
+
 export function heldByPasses(
   criterion: Extract<Criterion, { is: "held-by" }>,
   candidate: Candidate,
   ctx: EvaluationContext,
 ): boolean {
   const value = candidate.value;
-  if (typeof value !== "function" && (typeof value !== "object" || value === null)) return false;
+  if (!isObjectOrFunction(value)) return false;
   if (criterion.below === undefined && criterion.above === undefined) return false;
-  if (criterion.below !== undefined) {
-    const root = ctx.valueOf(criterion.below);
-    if (root == null || !inSubtree(root, (r) => holdsAsProp(r, value))) return false;
-  }
-  if (criterion.above !== undefined) {
-    const from = ctx.valueOf(criterion.above);
-    if (from == null || !ancestorsOf(from, ANCESTOR_LIMIT).some((r) => holdsAsProp(r, value)))
-      return false;
-  }
-  return true;
+  return heldBelow(criterion.below, value, ctx) && heldAbove(criterion.above, value, ctx);
 }
 
 export function propsHoldPasses(
@@ -327,6 +412,16 @@ function valueKind(value: unknown): string {
   return typeof value === "string" ? "text" : typeof value;
 }
 
+// A prop's kind, and for a list of objects the names and kinds its first item holds.
+function receivedKind(value: unknown): string {
+  const [first] = Array.isArray(value) ? value : [];
+  if (!isPlainObject(first) || isElement(first)) return valueKind(value);
+  const held = Object.entries(first)
+    .slice(0, ITEM_KEYS)
+    .map(([key, item]) => `${key}: ${valueKind(item)}`);
+  return `list of {${held.join(", ")}}`;
+}
+
 // What a type's mounted records receive, by name and kind, and for a list of objects the names
 // and kinds its first item holds: never a value.
 export function receivedProps(records: readonly unknown[]): string {
@@ -334,15 +429,7 @@ export function receivedProps(records: readonly unknown[]): string {
   for (const record of records.slice(0, RECEIVED_RECORDS)) {
     for (const [name, value] of Object.entries(propsOf(record) ?? {})) {
       const seen = kinds.get(name) ?? new Set<string>();
-      const [first] = Array.isArray(value) ? value : [];
-      seen.add(
-        isPlainObject(first) && !isElement(first)
-          ? `list of {${Object.entries(first)
-              .slice(0, ITEM_KEYS)
-              .map(([key, held]) => `${key}: ${valueKind(held)}`)
-              .join(", ")}}`
-          : valueKind(value),
-      );
+      seen.add(receivedKind(value));
       kinds.set(name, seen);
     }
   }
@@ -353,48 +440,72 @@ export function receivedProps(records: readonly unknown[]): string {
     .join(", ");
 }
 
+type FirstBelow = Extract<Criterion, { is: "first-below" }>;
+
+// Whether the record below receives the same values for `same` and holds the props `holds` names.
+function belowReceives(
+  own: Record<string, unknown>,
+  given: Record<string, unknown>,
+  criterion: FirstBelow,
+): boolean {
+  return (
+    (criterion.same ?? []).every((name) => own[name] === given[name]) &&
+    (criterion.holds ?? []).every((name) => Object.prototype.hasOwnProperty.call(given, name))
+  );
+}
+
+function firstBelowMatches(record: unknown, criterion: FirstBelow): boolean {
+  const below = (record as RecordLike).child;
+  if (below == null || kindOfRecord(below) !== criterion.kind) return false;
+  const own = propsOf(record);
+  const given = propsOf(below);
+  if (own === null || given === null) return false;
+  return belowReceives(own, given, criterion);
+}
+
 // Each record's first record below: of the kind asked, receiving the same values for `same` and
 // holding the props `holds` names.
 export function firstBelowPasses(
-  criterion: Extract<Criterion, { is: "first-below" }>,
+  criterion: FirstBelow,
   candidate: Candidate,
   ctx: EvaluationContext,
 ): boolean {
   const records = recordsOfCandidate(candidate, ctx);
-  return (
-    records.length > 0 &&
-    records.every((record) => {
-      const below = (record as RecordLike).child;
-      if (below == null || kindOfRecord(below) !== criterion.kind) return false;
-      const own = propsOf(record);
-      const given = propsOf(below);
-      if (own === null || given === null) return false;
-      return (
-        (criterion.same ?? []).every((name) => own[name] === given[name]) &&
-        (criterion.holds ?? []).every((name) => Object.prototype.hasOwnProperty.call(given, name))
-      );
-    })
-  );
+  return records.length > 0 && records.every((record) => firstBelowMatches(record, criterion));
 }
 
 const WRAPPER_DEPTH = 3;
 const WRAPPER_RECORDS = 256;
 
-// Whether a record draws one of these types within a few records below.
-function drawsWithin(record: unknown, types: readonly unknown[]): boolean {
+function* childrenOf(level: readonly unknown[]): Generator<unknown> {
+  for (const parent of level) {
+    let child = (parent as RecordLike).child;
+    while (child != null) {
+      yield child;
+      child = (child as RecordLike).sibling;
+    }
+  }
+}
+
+// The records within a few levels below a record, level by level.
+function* recordsBelow(record: unknown): Generator<unknown> {
   let level: unknown[] = [record];
-  let seen = 0;
   for (let depth = 1; depth <= WRAPPER_DEPTH && level.length > 0; depth++) {
     const next: unknown[] = [];
-    for (const parent of level) {
-      let child = (parent as RecordLike).child;
-      while (child != null && seen++ < WRAPPER_RECORDS) {
-        if (types.some((type) => isOfType(child, type))) return true;
-        next.push(child);
-        child = (child as RecordLike).sibling;
-      }
+    for (const child of childrenOf(level)) {
+      yield child;
+      next.push(child);
     }
     level = next;
+  }
+}
+
+// Whether a record draws one of these types within a few records below.
+function drawsWithin(record: unknown, types: readonly unknown[]): boolean {
+  let left = WRAPPER_RECORDS;
+  for (const below of recordsBelow(record)) {
+    if (left-- === 0) return false;
+    if (types.some((type) => isOfType(below, type))) return true;
   }
   return false;
 }
@@ -431,17 +542,18 @@ export function nodeRefPasses(candidate: Candidate, ctx: EvaluationContext): boo
   );
 }
 
+function listsIn(list: readonly unknown[]): unknown[][] {
+  const lists: unknown[][] = [];
+  for (const item of list) if (Array.isArray(item)) lists.push(item);
+  return lists;
+}
+
 // A fragment's props are its children; any other record's arrays sit among its props' values.
 export function arraysIn(props: unknown): unknown[][] {
   if (Array.isArray(props)) return [props];
   if (typeof props !== "object" || props === null) return [];
-  const out: unknown[][] = [];
-  for (const value of Object.values(props)) {
-    if (!Array.isArray(value)) continue;
-    out.push(value);
-    for (const item of value) if (Array.isArray(item)) out.push(item);
-  }
-  return out;
+  const lists = Object.values(props).filter((value): value is unknown[] => Array.isArray(value));
+  return lists.flatMap((list) => [list, ...listsIn(list)]);
 }
 
 export function isKeyedList(list: unknown[], type: unknown, min: number, ofType: number): boolean {
@@ -491,6 +603,13 @@ export function keyedListPasses(
   );
 }
 
+// A memo hook's list: the value and the inputs it was computed over.
+function memoizedList(state: unknown, inputs: number): unknown[] | null {
+  if (!Array.isArray(state) || state.length !== 2) return null;
+  const [value, deps] = state as [unknown, unknown];
+  return Array.isArray(deps) && deps.length === inputs && Array.isArray(value) ? value : null;
+}
+
 // The list a record holds among its hooks, memoized over exactly this many inputs.
 export function memoizedListOf(
   record: unknown,
@@ -498,9 +617,8 @@ export function memoizedListOf(
   ctx: Pick<EvaluationContext, "hookStates">,
 ): unknown[] | null {
   for (const state of ctx.hookStates(record)) {
-    if (!Array.isArray(state) || state.length !== 2) continue;
-    const [value, deps] = state as [unknown, unknown];
-    if (Array.isArray(deps) && deps.length === inputs && Array.isArray(value)) return value;
+    const list = memoizedList(state, inputs);
+    if (list) return list;
   }
   return null;
 }

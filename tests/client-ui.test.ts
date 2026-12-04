@@ -13,10 +13,13 @@ import {
   isPluginRoot,
   lookalikes,
   mountClient,
+  notingScope,
+  plainTree,
   pluginRoot,
   repeated,
   scopeOver,
   verifiedRecords,
+  workOn,
 } from "./stand-in";
 
 const h = React.createElement;
@@ -53,6 +56,8 @@ const EVERY_MEMBER = [
   "page.ControlGroup",
   "text.RichText",
 ];
+// The codes are recorded data and no search.
+const SEARCHES = EVERY_MEMBER.length - 1;
 
 describe("the reader", () => {
   it("reads nothing until asked", () => {
@@ -378,6 +383,92 @@ describe("the reader", () => {
     await bare.read();
     expect(lineOf(bare, "focus.FocusTarget")).toMatchObject({ reason: "no-tree", readsLeft: 9 });
     expect(Object.keys(bare.map)).toEqual(["reportFailure"]);
+  });
+
+  it("finds every member, keeping the client busy no more than 8 ms at once", async () => {
+    const clock = { at: 0, tickMs: 0.0005 };
+    const rows = clientRows({ onRender: () => (clock.at += 0.4) });
+    mountClient(rows.all);
+    plainTree(clock);
+    const scope = notingScope(clock);
+    const client = reader({ scope });
+    await client.read();
+    const busy = scope.busy();
+    const work = busy.reduce((total, spell) => total + spell, 0);
+
+    expect(found(client)).toEqual(EVERY_MEMBER);
+    expect(Math.max(...busy)).toBeLessThanOrEqual(8);
+    // A later task before each search, and one for every 6 ms of work at most.
+    expect(busy.length - 1).toBeLessThanOrEqual(SEARCHES + Math.floor(work / 6));
+  });
+
+  it("does not count what the asking task does once the call returns", async () => {
+    const clock = { at: 0, tickMs: 0.0005 };
+    // The client's own root container is indexed in the asking task, then the tree that costs.
+    mountClient(clientRows({ onRender: () => (clock.at += 0.4) }).all);
+    plainTree(clock);
+    const busyOf = async (afterAsking: () => void) => {
+      const scope = notingScope(clock);
+      const client = reader({ scope });
+      const reading = client.read();
+      // The asking task's share is over when the call returns.
+      const first = scope.busy()[0];
+      afterAsking();
+      await reading;
+      expect(scope.busy()[0]).toBe(first);
+      expect(found(client)).toEqual(EVERY_MEMBER);
+      // Each share is a whole number of the clock's ticks, so four decimals tell them apart.
+      return scope.busy().map((spell) => spell.toFixed(4));
+    };
+    const idle = await busyOf(() => undefined);
+    expect(await busyOf(() => workOn(clock))).toEqual(idle);
+  });
+
+  it("goes on in a later task at each check once 6 ms are gone", async () => {
+    const events: string[] = [];
+    const rows = clientRows({ onRender: () => events.push("render") });
+    mountClient([rows.places.input], 0);
+    // React drew the input once to mount it.
+    events.length = 0;
+    // Every look at the clock is 6 ms later, so every check finds the timer spent.
+    let clock = 0;
+    const scope = {
+      ...scopeOver(undefined, () => (clock += 6)),
+      later: (task: () => void) => {
+        events.push("later");
+        setTimeout(task, 0);
+      },
+    };
+    const input = verifiedRecords().filter((record) => record.capability === "controls.TextInput");
+    const client = reader({ scope, records: input });
+    await client.read();
+
+    expect(client.map.controls?.TextInput).toBe(rows.TextInput);
+    // Before the index, the check of React, the search, the listing, the judging and the
+    // candidate's render; then before the resolving and before the confirmation.
+    expect(events).toEqual([...Array(6).fill("later"), "render", "later", "later", "render"]);
+  });
+
+  it("indexes a record once when the walk reaches it again in a later task", async () => {
+    const clock = { at: 0, tickMs: 0.0005 };
+    mountClient(clientRows().all);
+    const tree = plainTree(clock);
+    const whole = await reader({ scope: notingScope(clock) }).read();
+
+    // The client renders between two tasks of the read: the last record of the walk now leads
+    // back to one it went below long before.
+    const noting = notingScope(clock);
+    const scope = {
+      ...noting,
+      later: (task: () => void) => {
+        tree.last.sibling = tree.first;
+        noting.later(task);
+      },
+    };
+    const client = reader({ scope });
+    const report = await client.read();
+    expect(report.records).toBe(whole.records);
+    expect(found(client)).toEqual(EVERY_MEMBER);
   });
 
   it("writes nothing, leaves no global, listener or element", async () => {

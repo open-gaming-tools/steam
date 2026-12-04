@@ -20,11 +20,11 @@ import {
 import { functionMarkers, innerOf, kindOf, parameterCountOf } from "./inspect";
 import { type MountedIndex, mountedCount, receivedProps, wrappersAmong } from "./mounted";
 import { hasAlternate, typesOf } from "./tree";
+import { JUDGED_EVERY, type Timer, type Work, mapChecked, perform, timerFrom } from "./work";
 
 // A record's cheap evaluation leaves more candidates than this: several, without any render.
 const RENDER_CAP = 32;
 const OUTPUTS_DESCRIBED = 8;
-const JUDGED_EVERY = 2_000;
 
 // How often a reader looks again for a part the client mounts only once it shows its place: within
 // the first few tabs or pages the user opens, or not in this session.
@@ -35,6 +35,8 @@ export interface ResolveOptions {
   // The longest the resolver keeps the client busy at once.
   readonly busyMs: number;
   readonly later: () => Promise<void>;
+  // The timer the caller's read is on; without it one starts with the call.
+  readonly timer?: Timer;
   // Says what was left when a record resolves to nothing, as a diagnosis wants.
   readonly describe: boolean;
   // Stands in for the record's own confirmation.
@@ -53,23 +55,37 @@ const unavailable = (reason: SearchReason, detail?: string): Outcome => ({
   detail,
 });
 
+// The caller's timer, or one that starts with the call.
+const timerFor = (options: ResolveOptions): Timer => options.timer ?? timerFrom(options);
+
+const typeCandidate = (index: MountedIndex, type: unknown): Candidate => ({
+  value: type,
+  kind: kindOf(type),
+  records: index.recordsOf(type),
+});
+
+function recordCandidate(record: unknown): Candidate {
+  const { declared, resolved } = typesOf(record);
+  const type = declared ?? resolved;
+  return { value: type, kind: kindOf(type), record };
+}
+
 // The mounted types as candidates, each with its records.
 export function mountedTypes(index: MountedIndex): Candidate[] {
-  return index.types.map((type) => ({
-    value: type,
-    kind: kindOf(type),
-    records: index.recordsOf(type),
-  }));
+  return index.types.map((type) => typeCandidate(index, type));
 }
 
 // The mounted records as candidates, each counting by itself under its type.
 export function mountedRecords(index: MountedIndex): Candidate[] {
-  return index.records.map((record) => {
-    const { declared, resolved } = typesOf(record);
-    const type = declared ?? resolved;
-    return { value: type, kind: kindOf(type), record };
-  });
+  return index.records.map(recordCandidate);
 }
+
+// The same candidates, listed as a read's work.
+export const listTypes = (index: MountedIndex): Work<Candidate[]> =>
+  mapChecked(index.types, (type) => typeCandidate(index, type));
+
+export const listRecords = (index: MountedIndex): Work<Candidate[]> =>
+  mapChecked(index.records, recordCandidate);
 
 // A candidate's shape in a few words: its kind and parameters, and a class's own members.
 export function shapeOf(candidate: Candidate): string {
@@ -138,71 +154,128 @@ interface Evaluated {
   readonly left: readonly string[];
 }
 
-async function evaluate(
+type Provisional = { candidate: Candidate; partial: ReturnType<typeof evaluateCheap> };
+
+// The candidates that may still reach the required groups without any render.
+function* cheapPass(
   record: CriteriaRecord,
   pool: readonly Candidate[],
   ctx: ConfirmationContext,
-  options: ResolveOptions,
-): Promise<Evaluated> {
-  const provisional: { candidate: Candidate; partial: ReturnType<typeof evaluateCheap> }[] = [];
-  for (let at = 0; at < pool.length; at += JUDGED_EVERY) {
-    const since = options.now();
-    for (const candidate of pool.slice(at, at + JUDGED_EVERY)) {
-      const partial = evaluateCheap(record, candidate, ctx);
-      if (partial.passed.length + partial.deferred.length >= record.required)
-        provisional.push({ candidate, partial });
-    }
-    if (options.now() - since > options.busyMs) await options.later();
-  }
-  const deferred = provisional.some((p) => p.partial.deferred.length > 0);
-  if (deferred && provisional.length > (record.renders ?? RENDER_CAP))
-    return {
-      outcome: unavailable("several-candidates", `${provisional.length} before any render`),
-      passedOver: [],
-      left: options.describe
-        ? provisional
-            .slice(0, OUTPUTS_DESCRIBED)
-            .map(({ candidate }) => `a candidate left: ${detailOf(candidate, ctx)}`)
-        : [],
-    };
-  const judged = innermost(
-    record,
-    provisional.map((p) => ({
-      candidate: p.candidate,
-      groups: deferred
-        ? evaluateDeferred(record, p.candidate, ctx, p.partial)
-        : (p.partial as GroupResult),
-    })),
-    ctx,
+): Work<Provisional[]> {
+  const judged = yield* mapChecked(
+    pool,
+    (candidate) => ({ candidate, partial: evaluateCheap(record, candidate, ctx) }),
+    JUDGED_EVERY,
   );
+  return judged.filter(
+    ({ partial }) => partial.passed.length + partial.deferred.length >= record.required,
+  );
+}
+
+const renderCap = (record: CriteriaRecord): number => record.renders ?? RENDER_CAP;
+
+// More candidates left before any render than the record may render: several, with what was
+// left described when a diagnosis asks.
+function tooManyToRender(
+  provisional: readonly Provisional[],
+  ctx: ConfirmationContext,
+  describe: boolean,
+): Evaluated {
+  return {
+    outcome: unavailable("several-candidates", `${provisional.length} before any render`),
+    passedOver: [],
+    left: describe
+      ? provisional
+          .slice(0, OUTPUTS_DESCRIBED)
+          .map(({ candidate }) => `a candidate left: ${detailOf(candidate, ctx)}`)
+      : [],
+  };
+}
+
+// The groups each candidate left passes. When any is left for a render, each is judged by its
+// renders.
+function* renderPass(
+  record: CriteriaRecord,
+  provisional: readonly Provisional[],
+  deferred: boolean,
+  ctx: ConfirmationContext,
+): Work<Judged[]> {
+  if (!deferred) return provisional.map((p) => ({ candidate: p.candidate, groups: p.partial }));
+  const judged: Judged[] = [];
+  for (const { candidate, partial } of provisional) {
+    yield "check";
+    judged.push({ candidate, groups: evaluateDeferred(record, candidate, ctx, partial) });
+  }
+  return judged;
+}
+
+function* evaluate(
+  record: CriteriaRecord,
+  pool: readonly Candidate[],
+  ctx: ConfirmationContext,
+  describe: boolean,
+): Work<Evaluated> {
+  const provisional = yield* cheapPass(record, pool, ctx);
+  const deferred = provisional.some((p) => p.partial.deferred.length > 0);
+  if (deferred && provisional.length > renderCap(record))
+    return tooManyToRender(provisional, ctx, describe);
+  const rendered = yield* renderPass(record, provisional, deferred, ctx);
+  yield "check";
+  const judged = innermost(record, rendered, ctx);
   const outcome = resolveRecord(record, judged.results);
   const left =
-    options.describe && outcome.state === "unavailable" && deferred
+    describe && outcome.state === "unavailable" && deferred
       ? outputsOf(record, judged.results, ctx)
       : [];
   return { outcome, passedOver: judged.passedOver, left };
 }
 
+interface Shortfall {
+  readonly most: number;
+  readonly next: number;
+  readonly asked: number;
+}
+
 // For a record that asks for a minimum of mounted records, how close the best type came when
 // none is found.
-function shortfallOf(
+function* shortfallOf(
   record: CriteriaRecord,
+  pool: readonly Candidate[],
   ctx: ConfirmationContext,
-): { readonly most: number; readonly next: number; readonly asked: number } | null {
+): Work<Shortfall | null> {
   if (record.target !== "mounted-type") return null;
   const place = record.groups
     .flatMap((group) => group.criteria)
     .find((c): c is Extract<Criterion, { is: "mounted" }> => c.is === "mounted");
   if (!place?.min) return null;
+  const functions = pool.filter((candidate) => candidate.kind === "function");
+  const counts = yield* mapChecked(
+    functions,
+    (candidate) => mountedCount(place, candidate, ctx),
+    JUDGED_EVERY,
+  );
+  return { ...topTwo(counts), asked: place.min };
+}
+
+// The largest of these counts and the next one, zero when there are none.
+function topTwo(counts: readonly number[]): { most: number; next: number } {
   let most = 0;
   let next = 0;
-  for (const candidate of mountedTypes(ctx.mounted())) {
-    if (candidate.kind !== "function") continue;
-    const count = mountedCount(place, candidate, ctx);
+  for (const count of counts) {
     if (count > most) [most, next] = [count, most];
     else if (count > next) next = count;
   }
-  return { most, next, asked: place.min };
+  return { most, next };
+}
+
+// What a mounted record shows: a wrapper's resolved type, its alternate.
+function recordNotes(record: unknown): string[] {
+  const notes: string[] = [];
+  const types = typesOf(record);
+  if (types.declared !== types.resolved)
+    notes.push("the resolved type differs from the declared one (a wrapper)");
+  if (hasAlternate(record)) notes.push("the record has its alternate");
+  return notes;
 }
 
 // What the found value shows beyond its record: another party's marks on a function, what a
@@ -214,41 +287,46 @@ function notesOn(record: CriteriaRecord, candidate: Candidate, describe: boolean
     notes.push(`extra own properties on 1 of 1 functions: ${marks.length} in all`);
   if (describe && record.target === "mounted-type" && candidate.records)
     notes.push(`its mounted records receive ${receivedProps(candidate.records)}`);
-  if (record.target === "mounted" && candidate.record !== undefined) {
-    const types = typesOf(candidate.record);
-    if (types.declared !== types.resolved)
-      notes.push("the resolved type differs from the declared one (a wrapper)");
-    if (hasAlternate(candidate.record)) notes.push("the record has its alternate");
-  }
+  if (record.target === "mounted" && candidate.record !== undefined)
+    notes.push(...recordNotes(candidate.record));
   return notes;
+}
+
+// A record that found nothing: what was left, or for a record that asks for a minimum of
+// mounted records, how close the best type came.
+function nothingFound(
+  outcome: Extract<Outcome, { state: "unavailable" }>,
+  left: readonly string[],
+  shortfall: Shortfall | null,
+): Resolution {
+  if (shortfall === null) return { outcome, confirmation: null, notes: left };
+  // The count reaches the report's one line too.
+  return {
+    outcome:
+      outcome.detail !== undefined
+        ? outcome
+        : unavailable(outcome.reason, `${shortfall.most} of the ${shortfall.asked} asked`),
+    confirmation: null,
+    notes: [
+      `the most records of one function type in that place: ${shortfall.most} of the ${shortfall.asked} asked, the next ${shortfall.next}`,
+    ],
+  };
 }
 
 // Exactly one candidate that passes the record's groups and its confirmation is found; anything
 // else reads unavailable with the reason. A record never verified is searched all the same, so a
 // diagnosis counts its candidates, and reads `unverified`.
-export async function settleRecord(
+export function* settling(
   record: CriteriaRecord,
   pool: readonly Candidate[],
   ctx: ConfirmationContext,
-  options: ResolveOptions,
-): Promise<Resolution> {
-  const evaluated = await evaluate(record, pool, ctx, options);
+  options: Pick<ResolveOptions, "describe" | "confirmWith">,
+): Work<Resolution> {
+  const evaluated = yield* evaluate(record, pool, ctx, options.describe);
   const { outcome } = evaluated;
-  if (outcome.state === "unavailable") {
-    const shortfall = shortfallOf(record, ctx);
-    if (shortfall === null) return { outcome, confirmation: null, notes: evaluated.left };
-    // The count reaches the report's one line too.
-    return {
-      outcome:
-        outcome.detail !== undefined
-          ? outcome
-          : unavailable(outcome.reason, `${shortfall.most} of the ${shortfall.asked} asked`),
-      confirmation: null,
-      notes: [
-        `the most records of one function type in that place: ${shortfall.most} of the ${shortfall.asked} asked, the next ${shortfall.next}`,
-      ],
-    };
-  }
+  if (outcome.state === "unavailable")
+    return nothingFound(outcome, evaluated.left, yield* shortfallOf(record, pool, ctx));
+  yield "check";
   const confirmation = (options.confirmWith ?? confirm)(record, outcome.candidate, ctx);
   if (!confirmation.ok)
     return {
@@ -264,4 +342,14 @@ export async function settleRecord(
   if (record.verified.length === 0)
     return { outcome: unavailable("unverified"), confirmation, notes };
   return { outcome, confirmation, notes };
+}
+
+// The same, on a caller's timer.
+export function settleRecord(
+  record: CriteriaRecord,
+  pool: readonly Candidate[],
+  ctx: ConfirmationContext,
+  options: ResolveOptions,
+): Promise<Resolution> {
+  return perform(settling(record, pool, ctx, options), timerFor(options));
 }

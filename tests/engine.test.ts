@@ -13,11 +13,12 @@ import {
 } from "../src/criteria";
 import { kindOf } from "../src/inspect";
 import { MEMBER_RECORDS } from "../src/members";
-import { dataProvidedAbove, indexMounted } from "../src/mounted";
+import { type MountedIndex, dataProvidedAbove, indexTimed, indexMounted } from "../src/mounted";
 import { settleRecord } from "../src/resolve";
 import { dispatcherSlotOf, simulateRender } from "../src/simulate";
-import { hookStates, recordOf, rootContainersOf, walk } from "../src/tree";
-import { BUILD, FocusTarget, USER_AGENT, mountClient } from "./stand-in";
+import { hookStates, recordOf, rootContainersOf, startWalk, walk, walkOn } from "../src/tree";
+import { type Work, perform, timerFrom } from "../src/work";
+import { BUILD, FocusTarget, USER_AGENT, mountClient, quickAccessPanel, workOn } from "./stand-in";
 
 const h = React.createElement;
 const now = () => performance.now();
@@ -70,6 +71,25 @@ const settle = (read: CriteriaRecord, pool: unknown[], ctx = contextOver()) =>
     later: () => Promise.resolve(),
     describe: true,
   });
+
+// The judgings (j) and the times the timer acts (l) while 600 candidates that no criterion accepts
+// are settled, on a caller's timer that began at `started` or on one that starts with the call.
+async function traceOf(now: () => number, started?: number): Promise<string> {
+  const trace: string[] = [];
+  const judge = () => {
+    trace.push("j");
+    return false;
+  };
+  const timing = { now, busyMs: 8, later: async () => void trace.push("l") };
+  const refused = record({ groups: [group("client", { is: "custom", name: "tied" })] });
+  const pool = Array.from({ length: 600 }, () => candidate(() => null));
+  await settleRecord(refused, pool, contextOver({ judge }), {
+    ...timing,
+    describe: false,
+    timer: started === undefined ? undefined : timerFrom(timing, started),
+  });
+  return trace.join("");
+}
 
 function chain(count: number): Record<string, unknown> {
   const root: Record<string, unknown> = { child: null, sibling: null, return: null };
@@ -235,6 +255,20 @@ describe("the engine", () => {
     names.length = 0;
     walk(top, visit, 100, (r) => r !== a);
     expect(names).toEqual(["top", "a", "b"]);
+
+    // Two records at a time, the walk that goes on across calls takes the same way.
+    const inTwos = (enters: (record: unknown) => boolean) => {
+      names.length = 0;
+      const seen = (record: unknown) => {
+        visit(record);
+        return enters(record);
+      };
+      const walking = startWalk(top);
+      while (walking?.next) walkOn(walking, 2, seen);
+      return [...names];
+    };
+    expect(inTwos(() => true)).toEqual(["top", "a", "a-child", "b"]);
+    expect(inTwos((r) => r !== a)).toEqual(["top", "a", "b"]);
   });
 
   it("indexes the mounted records by type and reads a node's record", () => {
@@ -247,6 +281,116 @@ describe("the engine", () => {
     expect((recordOf(section) as { stateNode?: unknown }).stateNode).toBe(section);
     expect(index.documentOf(recordOf(section))).toBe(document);
     expect(indexMounted(roots, 3).records).toHaveLength(3);
+  });
+
+  it("builds on a timer the same index it builds at once", async () => {
+    const panel = quickAccessPanel();
+    mountClient(panel.draw(), 100);
+    const roots = rootContainersOf(document).map((root) => root.record);
+    const whole = indexMounted(roots, 10_000);
+    // Every look at the clock finds the timer spent, so it acts at every check.
+    let clock = 0;
+    let acted = 0;
+    const timer = timerFrom({
+      now: () => (clock += 10),
+      busyMs: 8,
+      later: async () => void acted++,
+    });
+    const timed = await indexTimed(roots, 10_000, () => true, timer);
+    const same = (ours: readonly unknown[], theirs: readonly unknown[]) =>
+      ours.length === theirs.length && ours.every((item, at) => item === theirs[at]);
+    const documents = (index: MountedIndex) => index.records.map(index.documentOf);
+
+    expect(acted).toBe(Math.ceil(whole.records.length / 250));
+    expect(same(timed.records, whole.records)).toBe(true);
+    expect(same(timed.types, whole.types)).toBe(true);
+    expect(same(documents(timed), documents(whole))).toBe(true);
+    expect(documents(timed)).toContain(panel.panelDocument);
+
+    // The bound counts across the roots: it ends this walk three records into a second tree.
+    mountClient(null, 5);
+    const both = rootContainersOf(document).map((root) => root.record);
+    const bound = whole.records.length + 3;
+    const bounded = await indexTimed(both, bound, () => true, timer);
+    expect(same(bounded.records, indexMounted(both, bound).records)).toBe(true);
+  });
+
+  it("acts at its first check on a caller's timer already 6 ms old", async () => {
+    const still = () => 100;
+    expect(await traceOf(still, 94)).toMatch(/^lj{600}$/);
+    expect(await traceOf(still)).toMatch(/^j{600}$/);
+  });
+
+  it("checks the clock at least every 50 candidates it judges", async () => {
+    // Every look at the clock is past the limit, so the timer acts at every check.
+    let clock = 0;
+    expect(await traceOf(() => (clock += 10))).toMatch(/^(lj{50}){12}l$/);
+  });
+
+  it("counts nothing its caller does after the call", async () => {
+    mountClient(null, 30);
+    mountClient(null, 5);
+    const roots = rootContainersOf(document).map((root) => root.record);
+    const records = indexMounted(roots, 10_000).records.length;
+    const clock = { at: 0, tickMs: 0 };
+    const onClock = () => clock.at;
+    let acted = 0;
+    let visited = 0;
+    const timer = timerFrom({ now: onClock, busyMs: 8, later: async () => void acted++ });
+    const indexed = indexTimed(roots, 10_000, () => ++visited > 0, timer);
+    // Both root containers are indexed before the caller goes on with its task.
+    expect(visited).toBe(records);
+    workOn(clock);
+    expect((await indexed).records).toHaveLength(records);
+    expect(acted).toBe(0);
+
+    const traced = traceOf(onClock);
+    workOn(clock);
+    expect(await traced).toMatch(/^j{600}$/);
+  });
+
+  it("resets its timer as the read goes on", async () => {
+    let clock = 0;
+    let acted = 0;
+    // The task the read goes on in has 20 ms more of its own queued.
+    const later = () =>
+      new Promise<void>((resolve) => {
+        acted++;
+        setTimeout(() => {
+          resolve();
+          queueMicrotask(() => {
+            clock += 20;
+          });
+        }, 0);
+      });
+    const work = function* (): Work<number> {
+      yield "fresh";
+      yield "check";
+      return clock;
+    };
+    const timer = timerFrom({ now: () => clock, busyMs: 8, later });
+    expect(await perform(work(), timer)).toBe(0);
+    expect(acted).toBe(1);
+  });
+
+  it("counts how close a mounted type came, checking the clock as it counts", async () => {
+    const often = record({
+      target: "mounted-type",
+      groups: [group("place", { is: "mounted", min: 40 })],
+    });
+    const pool = Array.from({ length: 600 }, () => ({ ...candidate(() => null), records: [] }));
+    let clock = 0;
+    let acted = 0;
+    const settled = await settleRecord(often, pool, contextOver(), {
+      now: () => (clock += 10),
+      busyMs: 8,
+      later: async () => void acted++,
+      describe: false,
+    });
+    expect(settled.outcome).toMatchObject({ reason: "not-found", detail: "0 of the 40 asked" });
+    // Twelve checks while the candidates are judged, one at the resolving, twelve while they are
+    // counted.
+    expect(acted).toBe(25);
   });
 
   it("simulates function, memo, forward-ref and class components and restores the slot", () => {

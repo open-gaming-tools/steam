@@ -16,12 +16,17 @@ interface RecordLike {
 const asRecord = (value: unknown): RecordLike | null =>
   typeof value === "object" && value !== null ? (value as RecordLike) : null;
 
+// An own property's value, read under a guard, when it is an object.
+function heldRecord(node: object, name: string): RecordLike | null {
+  const read = readProperty(node, name);
+  return read.ok ? asRecord(read.value) : null;
+}
+
 // A DOM node's record, or a class instance's: the own value whose record stands for it.
 export function recordOf(node: object): unknown {
   for (const name of Object.getOwnPropertyNames(node)) {
-    const read = readProperty(node, name);
-    const record = read.ok ? asRecord(read.value) : null;
-    if (record && record.stateNode === node) return record;
+    const record = heldRecord(node, name);
+    if (record?.stateNode === node) return record;
   }
   return null;
 }
@@ -31,18 +36,23 @@ interface FiberRootLike {
   readonly current?: unknown;
 }
 
+// The root behind a container node's own value: the value itself, or the root of the record it
+// holds, when that root draws into the node.
+function rootFor(held: RecordLike, node: Node): FiberRootLike | null {
+  const asRoot = held as FiberRootLike;
+  if (asRoot.containerInfo === node) return asRoot;
+  const root = asRecord(held.stateNode) as FiberRootLike | null;
+  return root?.containerInfo === node ? root : null;
+}
+
 // The current root record a container node carries. The node's own property holds the record
 // the root was created with, or the root itself; the record React renders from is the root's
 // `current`, which alternates with its pair at each commit.
 export function containerRecordOf(node: Node): unknown {
   for (const name of Object.getOwnPropertyNames(node)) {
-    const read = readProperty(node, name);
-    const held = read.ok ? asRecord(read.value) : null;
-    if (!held) continue;
-    const asRoot = held as FiberRootLike;
-    if (asRoot.containerInfo === node) return asRecord(asRoot.current) ?? held;
-    const root = asRecord(held.stateNode) as FiberRootLike | null;
-    if (root && root.containerInfo === node) return asRecord(root.current) ?? held;
+    const held = heldRecord(node, name);
+    const root = held && rootFor(held, node);
+    if (root) return asRecord(root.current) ?? held;
   }
   return null;
 }
@@ -67,6 +77,29 @@ export function rootContainersOf(document: Document): RootContainer[] {
   return roots;
 }
 
+// The nearest sibling on the way back up from a record with nothing below it, never past the root.
+function siblingUp(from: RecordLike, root: RecordLike, parents: RecordLike[]): RecordLike | null {
+  for (let at: RecordLike | undefined = from; at && at !== root; at = parents.pop()) {
+    const sibling = asRecord(at.sibling);
+    if (sibling) return sibling;
+  }
+  return null;
+}
+
+// The record a walk visits after `current`: its first child, unless `enter` refuses it, or the
+// nearest sibling up.
+function nextRecord(
+  current: RecordLike,
+  root: RecordLike,
+  parents: RecordLike[],
+  enter?: (record: unknown) => boolean,
+): RecordLike | null {
+  const child = enter && !enter(current) ? null : asRecord(current.child);
+  if (!child) return siblingUp(current, root, parents);
+  parents.push(current);
+  return child;
+}
+
 // Walks the records below `from` depth first, bounded by `limit`; `visit` answers true to stop.
 // Answers how many records it visited. The way back up is the walk's own: a record rendered again
 // can point at the other record of its parent's pair, whose links lead elsewhere. A record `enter`
@@ -81,25 +114,42 @@ export function walk(
   if (!root) return 0;
   const parents: RecordLike[] = [];
   let visited = 0;
-  let current: RecordLike = root;
-  while (visited < limit) {
+  let current: RecordLike | null = root;
+  while (current && visited < limit) {
     visited++;
-    if (visit(current) === true) return visited;
-    const child = enter && !enter(current) ? null : asRecord(current.child);
-    if (child) {
-      parents.push(current);
-      current = child;
-      continue;
-    }
-    let next: RecordLike | null = null;
-    let at: RecordLike | undefined = current;
-    while (at && at !== root) {
-      next = asRecord(at.sibling);
-      if (next) break;
-      at = parents.pop();
-    }
-    if (!next) return visited;
-    current = next;
+    if (visit(current) === true) break;
+    current = nextRecord(current, root, parents, enter);
+  }
+  return visited;
+}
+
+// A walk that goes on across calls: the record it visits next, and its own way back up.
+export interface WalkState {
+  readonly root: RecordLike;
+  readonly parents: RecordLike[];
+  next: RecordLike | null;
+}
+
+export function startWalk(from: unknown): WalkState | null {
+  const root = asRecord(from);
+  return root && { root, parents: [], next: root };
+}
+
+// Visits at most `count` more records of a walk and answers how many. `visit` answers whether the
+// walk goes below the record it is shown.
+export function walkOn(
+  walk: WalkState,
+  count: number,
+  visit: (record: unknown) => boolean,
+): number {
+  const { root, parents } = walk;
+  let visited = 0;
+  while (walk.next && visited < count) {
+    visited++;
+    const current = walk.next;
+    walk.next = visit(current)
+      ? nextRecord(current, root, parents)
+      : siblingUp(current, root, parents);
   }
   return visited;
 }

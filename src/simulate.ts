@@ -61,15 +61,18 @@ function emptyOrDispatcher(value: unknown): boolean {
   return members.length > 0 && members.every((member) => typeof member === "function");
 }
 
+// A ref-like object whose `current` holds nothing or a dispatcher.
+function currentSlotOf(value: unknown): { holder: object; key: string } | null {
+  if (typeof value !== "object" || value === null) return null;
+  const current = readProperty(value, "current");
+  return current.ok && emptyOrDispatcher(current.value) ? { holder: value, key: "current" } : null;
+}
+
+// Where a key may hold the dispatcher: in the key itself, or in the `current` of what it holds.
 function candidateSlotOf(holder: object, key: string): { holder: object; key: string } | null {
   const read = readProperty(holder, key);
   if (!read.ok) return null;
-  if (emptyOrDispatcher(read.value)) return { holder, key };
-  if (typeof read.value !== "object" || read.value === null) return null;
-  const current = readProperty(read.value, "current");
-  return current.ok && emptyOrDispatcher(current.value)
-    ? { holder: read.value, key: "current" }
-    : null;
+  return emptyOrDispatcher(read.value) ? { holder, key } : currentSlotOf(read.value);
 }
 
 function emptySlots(holder: object): { holder: object; key: string }[] {
@@ -81,6 +84,15 @@ function emptySlots(holder: object): { holder: object; key: string }[] {
   return slots;
 }
 
+// The empty slots of the runtime's own objects, one object at a time.
+function* runtimeSlots(React: object): Generator<{ holder: object; key: string }> {
+  for (const name of Object.getOwnPropertyNames(React)) {
+    const read = readProperty(React, name);
+    if (read.ok && typeof read.value === "object" && read.value !== null)
+      yield* emptySlots(read.value);
+  }
+}
+
 // The dispatcher slot: the empty slot of one of the runtime's internal objects through which a
 // hook call reaches the dispatcher put there.
 export function dispatcherSlotOf(React: object): SlotFound {
@@ -90,13 +102,8 @@ export function dispatcherSlotOf(React: object): SlotFound {
     tried++;
     restored = restored && ok;
   };
-  for (const name of Object.getOwnPropertyNames(React)) {
-    const read = readProperty(React, name);
-    if (!read.ok || typeof read.value !== "object" || read.value === null) continue;
-    for (const slot of emptySlots(read.value)) {
-      if (reachesDispatcher(React, slot.holder, slot.key, note)) return { slot, tried, restored };
-    }
-  }
+  for (const slot of runtimeSlots(React))
+    if (reachesDispatcher(React, slot.holder, slot.key, note)) return { slot, tried, restored };
   return { slot: null, tried, restored };
 }
 

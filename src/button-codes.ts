@@ -43,9 +43,8 @@ export function buttonCodesFrom(
   recorded: ButtonCodes = RECORDED_CODES,
 ): ButtonCodes | undefined {
   if (client === null || typeof client !== "object") return undefined;
-  const placed: Partial<Record<ButtonName, number>> = {};
-  for (const [name, code] of Object.entries(recorded) as [ButtonName, number][])
-    if (typeof Object.getOwnPropertyDescriptor(client, String(code))?.value === "string")
-      placed[name] = code;
-  return Object.keys(placed).length > 0 ? Object.freeze(placed) : undefined;
+  const placed = (Object.entries(recorded) as [ButtonName, number][]).filter(
+    ([, code]) => typeof Object.getOwnPropertyDescriptor(client, String(code))?.value === "string",
+  );
+  return placed.length > 0 ? Object.freeze(Object.fromEntries(placed)) : undefined;
 }

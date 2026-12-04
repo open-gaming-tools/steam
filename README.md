@@ -2,7 +2,8 @@
 
 Finds the Steam client's own UI components by reading the React tree the client has mounted, so a
 plugin that draws in the client can use the client's rows and the gamepad's focus. It also finds
-where the client holds the Quick Access panel and the parts of its game menu.
+where the client holds the Quick Access panel, the rows of its own Quick Access tabs and the parts
+of its game menu.
 
 It replaces no function and adds no global or listener. To confirm a component it runs it once
 outside the client's tree; while that lasts it puts its own dispatcher in React's hooks slot, and
@@ -115,9 +116,11 @@ over, from your error boundary; the member then leaves the map for the life of t
 
 ## Places
 
-A second reader finds where the client draws two things a plugin often works beside: the Quick
-Access panel's box, the element of the main window that holds the panel's window, and, while one
-shows, the parts of the client's game menu. It renders nothing and needs no React.
+A second reader finds where the client draws things a plugin often works beside: the Quick Access
+panel's box, the element of the main window that holds the panel's window; the client's own tabs in
+that panel, with the rows of each mounted tab and the row of the control that sets the performance
+overlay's level; and, while one shows, the parts of the client's game menu. It renders nothing and
+needs no React.
 
 ```ts
 import { createClientPlaces } from "@open-gaming-tools/steam";
@@ -129,15 +132,19 @@ const places = createClientPlaces({
 await places.read();
 
 const box = places.quickAccess?.measure(); // shown, wide, the narrow width, the panel window's size
+const tabs = places.quickAccessTabs; // the client's tabs in the strip, a mounted tab's rows
+tabs?.overlayLevel(); // the level control's row in the performance tab, or why not
 const menu = places.gameMenu; // the menu's class, its entry and submenu components
 menu?.topLevelOf(output); // the top-level list in what the menu's class drew, and its app
 ```
 
-`quickAccess` follows the panel's root and reads null once the client remounts it; `read()` again
-finds the new one. `gameMenu` is found only by a read made while a game menu shows, and stays found.
-`ownElement` tells the entries you put in a menu's list yourself, so they are not counted. The game
-menu is not handed out yet on any build, as its reading is not verified on one, and
-`places.report()` says why each place is absent.
+`quickAccess` and `quickAccessTabs` follow the panel's root and read null once the client remounts
+it; `read()` again finds the new one. A tab's content is mounted only once the tab was shown, so
+`rows(tab)` answers why it has none: `not-in-strip`, `not-mounted`, `no-rows` or `gone`.
+`quickAccessTabs` is not handed out on any build yet: until its reading is verified on one, the
+report reads it `unverified`. `gameMenu` is found only by a read made while a game menu shows, and stays found.
+`ownElement` tells the entries you put in a menu's list yourself, so they are not counted.
+`places.report()` says why a place is absent, and the client builds its reading was verified on.
 
 ## The engine entry
 

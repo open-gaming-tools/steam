@@ -7,6 +7,8 @@ import {
   descriptorShape,
   innerOf,
   innerSlot,
+  isNonArrayObject,
+  isObjectOrFunction,
   isPlainObject,
   kindOf,
   parameterCountOf,
@@ -385,6 +387,23 @@ function kindPasses(criterion: Extract<Criterion, { is: "kind" }>, candidate: Ca
   return criterion.oneOf.includes(candidate.kind);
 }
 
+// Whether a count lies within a criterion's bounds, either of them left open.
+function countWithin(count: number, min: number | undefined, max: number | undefined): boolean {
+  return count >= (min ?? 0) && count <= (max ?? Number.MAX_SAFE_INTEGER);
+}
+
+function sameNames(names: readonly string[], wanted: readonly string[]): boolean {
+  return names.length === wanted.length && wanted.every((name) => names.includes(name));
+}
+
+// Whether each count reaches what a criterion asks of it; a count it does not name asks for none.
+function countsReach<K extends string>(
+  counts: Readonly<Record<K, number>>,
+  wanted: Readonly<Partial<Record<NoInfer<K>, number>>>,
+): boolean {
+  return (Object.keys(counts) as K[]).every((key) => counts[key] >= (wanted[key] ?? 0));
+}
+
 function parametersPass(
   criterion: Extract<Criterion, { is: "parameters" }>,
   candidate: Candidate,
@@ -392,7 +411,7 @@ function parametersPass(
   const count = parameterCountOf(candidate.value);
   if (count === null) return false;
   if (criterion.count !== undefined) return count === criterion.count;
-  return count >= (criterion.min ?? 0) && count <= (criterion.max ?? Number.MAX_SAFE_INTEGER);
+  return countWithin(count, criterion.min, criterion.max);
 }
 
 function membersPass(
@@ -422,21 +441,20 @@ function ownPropertiesPass(
   const value = candidate.value;
   if (!isPlainObject(value)) return false;
   const names = Object.getOwnPropertyNames(value);
-  if (
-    names.length < (criterion.min ?? 0) ||
-    names.length > (criterion.max ?? Number.MAX_SAFE_INTEGER)
-  )
-    return false;
-  if (
-    criterion.keys &&
-    (names.length !== criterion.keys.length || !criterion.keys.every((key) => names.includes(key)))
-  )
-    return false;
+  if (!countWithin(names.length, criterion.min, criterion.max)) return false;
+  if (criterion.keys && !sameNames(names, criterion.keys)) return false;
   return criterion.values !== "text" || names.every((name) => typeof value[name] === "string");
 }
 
 const dataOf = (holder: object, name: string): unknown =>
   Object.getOwnPropertyDescriptor(holder, name)?.value;
+
+// An enumeration's member as compiled: the key holds a name that is no number, and the name holds
+// the key.
+function holdsMember(value: object, key: number): boolean {
+  const name = dataOf(value, String(key));
+  return typeof name === "string" && !/^\d+$/.test(name) && dataOf(value, name) === key;
+}
 
 // Data properties only: an enumeration's members are values, and no getter runs.
 function numericEnumPasses(
@@ -447,10 +465,7 @@ function numericEnumPasses(
   if (!isPlainObject(value)) return false;
   const names = Object.getOwnPropertyNames(value);
   if (names.length !== 2 * criterion.members) return false;
-  for (let key = 0; key < criterion.members; key++) {
-    const name = dataOf(value, String(key));
-    if (typeof name !== "string" || /^\d+$/.test(name) || dataOf(value, name) !== key) return false;
-  }
+  for (let key = 0; key < criterion.members; key++) if (!holdsMember(value, key)) return false;
   return true;
 }
 
@@ -510,21 +525,24 @@ export function prototypesOf(value: object): object[] {
   return chain;
 }
 
-function membersOf(value: object): { getters: number; methods: number; values: number } {
+type MemberKind = "getters" | "methods" | "values";
+
+function memberKindOf(descriptor: PropertyDescriptor): MemberKind {
+  if (typeof descriptor.get === "function") return "getters";
+  return typeof descriptor.value === "function" ? "methods" : "values";
+}
+
+function membersOf(value: object): Record<MemberKind, number> {
   const counts = { getters: 0, methods: 0, values: 0 };
-  for (const name of Object.getOwnPropertyNames(value)) {
-    if (name === "constructor") continue;
+  for (const name of Object.getOwnPropertyNames(value).filter((name) => name !== "constructor")) {
     const descriptor = Object.getOwnPropertyDescriptor(value, name);
-    if (!descriptor) continue;
-    if (typeof descriptor.get === "function") counts.getters++;
-    else if (typeof descriptor.value === "function") counts.methods++;
-    else counts.values++;
+    if (descriptor) counts[memberKindOf(descriptor)]++;
   }
   return counts;
 }
 
 export function isInstance(value: unknown): value is object {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
+  if (!isNonArrayObject(value)) return false;
   const proto: unknown = Object.getPrototypeOf(value);
   return proto !== null && proto !== Object.prototype;
 }
@@ -534,12 +552,7 @@ function ownMembersPass(
   candidate: Candidate,
 ): boolean {
   if (typeof candidate.value !== "object" || candidate.value === null) return false;
-  const counts = membersOf(candidate.value);
-  return (
-    counts.getters >= (criterion.getters ?? 0) &&
-    counts.methods >= (criterion.methods ?? 0) &&
-    counts.values >= (criterion.values ?? 0)
-  );
+  return countsReach(membersOf(candidate.value), criterion);
 }
 
 function prototypeMembersPass(
@@ -553,10 +566,24 @@ function prototypeMembersPass(
     counts.getters += own.getters;
     counts.methods += own.methods;
   }
-  return counts.getters >= (criterion.getters ?? 0) && counts.methods >= (criterion.methods ?? 0);
+  return countsReach(counts, criterion);
 }
 
 const OWN_DATA_LIMIT = 512;
+
+interface OwnData {
+  arrays: number;
+  collections: number;
+  arity: boolean;
+}
+
+// Counts one own data value where the criterion looks: an array, a map or a set, or a function of
+// the arity it asks for.
+function countDataValue(data: OwnData, held: unknown, arity: number | undefined): void {
+  if (Array.isArray(held)) data.arrays++;
+  else if (held instanceof Map || held instanceof Set) data.collections++;
+  else if (typeof held === "function" && held.length === arity) data.arity = true;
+}
 
 // Own data values only: no getter of the candidate runs.
 function ownDataPasses(
@@ -565,16 +592,11 @@ function ownDataPasses(
 ): boolean {
   const value = candidate.value;
   if (typeof value !== "object" || value === null) return false;
-  let arrays = 0;
-  let collections = 0;
-  let arity = criterion.arity === undefined;
-  for (const name of Object.getOwnPropertyNames(value).slice(0, OWN_DATA_LIMIT)) {
-    const held = dataOf(value, name);
-    if (Array.isArray(held)) arrays++;
-    else if (held instanceof Map || held instanceof Set) collections++;
-    else if (typeof held === "function" && held.length === criterion.arity) arity = true;
-  }
-  return arrays >= (criterion.arrays ?? 0) && collections >= (criterion.collections ?? 0) && arity;
+  const data = { arrays: 0, collections: 0, arity: criterion.arity === undefined };
+  for (const name of Object.getOwnPropertyNames(value).slice(0, OWN_DATA_LIMIT))
+    countDataValue(data, dataOf(value, name), criterion.arity);
+  const { arrays, collections, arity } = data;
+  return countsReach({ arrays, collections }, criterion) && arity;
 }
 
 // An object's own values, its own accessors read under a guard unless only data is asked for;
@@ -583,16 +605,15 @@ function ownDataPasses(
 export function ownValuesOf(holder: object, dataOnly = false): unknown[] {
   const names = Object.getOwnPropertyNames(holder);
   if (names.length > SURFACE_LIMIT) return [];
-  const values: unknown[] = [];
-  for (const name of names) {
+  const accessorValue = (name: string): unknown[] => {
+    if (dataOnly) return [];
+    const read = readProperty(holder, name);
+    return read.ok ? [read.value] : [];
+  };
+  return names.flatMap((name) => {
     const descriptor = Object.getOwnPropertyDescriptor(holder, name);
-    if (descriptor && "value" in descriptor) values.push(descriptor.value);
-    else if (!dataOnly) {
-      const read = readProperty(holder, name);
-      if (read.ok) values.push(read.value);
-    }
-  }
-  return values;
+    return descriptor && "value" in descriptor ? [descriptor.value] : accessorValue(name);
+  });
 }
 
 type Judge<K extends CoreCriterion["is"]> = (
@@ -642,32 +663,40 @@ export function criterionPasses(
   return judge ? judge(criterion as never, candidate, ctx) : false;
 }
 
+// A fresh sample for a token: a text no output holds by chance, an element, a callback, a number.
+function sampleFor(token: PropToken, ctx: EvaluationContext): unknown {
+  if (token === "$text") return `sample-${Math.random().toString(36).slice(2, 10)}`;
+  if (token === "$element") return ctx.makeElement();
+  return token === "$callback" ? () => undefined : 7;
+}
+
+// The value a prop is given: as written, or the sample of its token, made once per render so the
+// output can be searched for it by identity.
+function propValue(
+  given: PropValue,
+  tokens: Map<PropToken, unknown>,
+  ctx: EvaluationContext,
+): unknown {
+  if (typeof given !== "string" || !given.startsWith("$")) return given;
+  const token = given as PropToken;
+  if (!tokens.has(token)) tokens.set(token, sampleFor(token, ctx));
+  return tokens.get(token);
+}
+
 function materializeProps(
   spec: Readonly<Record<string, PropValue>>,
   ctx: EvaluationContext,
 ): { props: Record<string, unknown>; tokens: Map<PropToken, unknown> } {
   const tokens = new Map<PropToken, unknown>();
-  const make = (token: PropToken): unknown => {
-    if (token === "$text") return `sample-${Math.random().toString(36).slice(2, 10)}`;
-    if (token === "$element") return ctx.makeElement();
-    if (token === "$callback") return () => undefined;
-    return 7;
-  };
   const props: Record<string, unknown> = {};
-  for (const [name, given] of Object.entries(spec)) {
-    if (typeof given === "string" && given.startsWith("$")) {
-      const token = given as PropToken;
-      if (!tokens.has(token)) tokens.set(token, make(token));
-      props[name] = tokens.get(token);
-    } else props[name] = given;
-  }
+  for (const [name, given] of Object.entries(spec)) props[name] = propValue(given, tokens, ctx);
   return { props, tokens };
 }
 
 const WALK_DEPTH = 12;
 const WALK_NODES = 500;
 
-interface ElementLike {
+export interface ElementLike {
   readonly type?: unknown;
   readonly key?: unknown;
   readonly props?: Record<string, unknown> | null;
@@ -683,41 +712,48 @@ function isPortal(value: unknown): value is ElementLike {
   return reactMarker(value) === "react.portal";
 }
 
-export function elementsIn(output: unknown): ElementLike[] {
-  const out: ElementLike[] = [];
+interface ElementWalk {
+  readonly out: ElementLike[];
   // Props may hold arrays that lead back to themselves, so each array is read once.
-  const arrays = new Set<unknown>();
-  const visit = (value: unknown, depth: number) => {
-    if (out.length >= WALK_NODES || depth > WALK_DEPTH) return;
-    if (Array.isArray(value)) {
-      if (arrays.has(value)) return;
-      arrays.add(value);
-      for (const item of value) visit(item, depth + 1);
-      return;
-    }
-    if (isPortal(value)) {
-      visit(value.children, depth + 1);
-      return;
-    }
-    if (!isElement(value)) return;
-    out.push(value);
-    const props = value.props ?? {};
-    for (const child of Object.values(props)) visit(child, depth + 1);
-  };
-  visit(output, 0);
-  return out;
+  readonly arrays: Set<unknown>;
+}
+
+function collectElements(walk: ElementWalk, value: unknown, depth: number): void {
+  if (walk.out.length >= WALK_NODES || depth > WALK_DEPTH) return;
+  if (Array.isArray(value)) collectInArray(walk, value, depth);
+  else if (isPortal(value)) collectElements(walk, value.children, depth + 1);
+  else if (isElement(value)) collectInElement(walk, value, depth);
+}
+
+function collectInArray(walk: ElementWalk, array: unknown[], depth: number): void {
+  if (walk.arrays.has(array)) return;
+  walk.arrays.add(array);
+  for (const item of array) collectElements(walk, item, depth + 1);
+}
+
+function collectInElement(walk: ElementWalk, element: ElementLike, depth: number): void {
+  walk.out.push(element);
+  for (const child of Object.values(element.props ?? {})) collectElements(walk, child, depth + 1);
+}
+
+export function elementsIn(output: unknown): ElementLike[] {
+  const walk: ElementWalk = { out: [], arrays: new Set() };
+  collectElements(walk, output, 0);
+  return walk.out;
+}
+
+// Whether an element is the value, or holds it as a prop or in a list among its props.
+function elementCarries(element: ElementLike, wanted: unknown): boolean {
+  return (
+    element === wanted ||
+    Object.values(element.props ?? {}).some(
+      (value) => value === wanted || (Array.isArray(value) && value.includes(wanted)),
+    )
+  );
 }
 
 export function outputCarries(output: unknown, wanted: unknown): boolean {
-  if (output === wanted) return true;
-  for (const element of elementsIn(output)) {
-    if (element === wanted) return true;
-    for (const value of Object.values(element.props ?? {})) {
-      if (value === wanted) return true;
-      if (Array.isArray(value) && value.includes(wanted)) return true;
-    }
-  }
-  return false;
+  return output === wanted || elementsIn(output).some((element) => elementCarries(element, wanted));
 }
 
 function rootElement(output: unknown): ElementLike | null {
@@ -760,8 +796,7 @@ function rootKindPass(rootKind: RecordKind | undefined, output: unknown): boolea
 
 function rootPropsPass(names: readonly string[] | undefined, output: unknown): boolean {
   if (names === undefined) return true;
-  const held = Object.keys(rootElement(output)?.props ?? {});
-  return held.length === names.length && names.every((name) => held.includes(name));
+  return sameNames(Object.keys(rootElement(output)?.props ?? {}), names);
 }
 
 function outputMeets(
@@ -791,9 +826,14 @@ export function outputShape(
   if (!result.ok) return "throws";
   const root = rootElement(result.output);
   if (!root) return result.output == null ? "nothing" : typeof result.output;
+  return `${rootShape(root)}; ${elementsIn(result.output).length} elements`;
+}
+
+// A root element in a few words: its tag or its type's kind, and the names of its props.
+function rootShape(root: ElementLike): string {
   const type = typeof root.type === "string" ? root.type : kindOf(root.type);
   const names = Object.keys(root.props ?? {}).sort();
-  return `${type} with ${names.join(", ") || "no props"}; ${elementsIn(result.output).length} elements`;
+  return `${type} with ${names.join(", ") || "no props"}`;
 }
 
 export function renderPasses(
@@ -811,6 +851,33 @@ const isRenderCriterion = (
   criterion: Criterion,
 ): criterion is Extract<Criterion, { is: "render" }> => criterion.is === "render";
 
+// What a group says of a candidate; an essential group that fails fails the whole record.
+type GroupVerdict = "passed" | "failed" | "deferred" | "fails-record";
+
+const failedVerdict = (group: CriteriaGroup | undefined): "failed" | "fails-record" =>
+  group?.essential ? "fails-record" : "failed";
+
+// A group judged without any render: one whose other criteria pass is left for its render.
+function cheapVerdict(
+  group: CriteriaGroup,
+  candidate: Candidate,
+  ctx: EvaluationContext,
+): GroupVerdict {
+  const cheap = group.criteria.filter((c) => !isRenderCriterion(c));
+  if (!cheap.every((c) => criterionPasses(c, candidate, ctx))) return failedVerdict(group);
+  return cheap.length === group.criteria.length ? "passed" : "deferred";
+}
+
+function renderVerdict(
+  group: CriteriaGroup | undefined,
+  component: unknown,
+  ctx: EvaluationContext,
+): Exclude<GroupVerdict, "deferred"> {
+  const renders = group?.criteria.filter(isRenderCriterion) ?? [];
+  if (renders.every((c) => renderPasses(c.props, c.expect, component, ctx))) return "passed";
+  return failedVerdict(group);
+}
+
 // The groups a candidate passes without any render; a group with a render criterion is kept for
 // the deferred phase when its other criteria pass. Once the candidate can no longer reach the
 // required number the rest is not judged, so a costly group runs only for the few that might.
@@ -819,19 +886,15 @@ export function evaluateCheap(
   candidate: Candidate,
   ctx: EvaluationContext,
 ): { passed: string[]; failed: string[]; deferred: string[] } {
-  const passed: string[] = [];
-  const failed: string[] = [];
-  const deferred: string[] = [];
+  const judged = { passed: [] as string[], failed: [] as string[], deferred: [] as string[] };
+  const spare = record.groups.length - record.required;
   for (const group of record.groups) {
-    if (failed.length > record.groups.length - record.required) break;
-    const cheap = group.criteria.filter((c) => !isRenderCriterion(c));
-    if (!cheap.every((c) => criterionPasses(c, candidate, ctx))) {
-      if (group.essential) return { ...failedAll(record), deferred: [] };
-      failed.push(group.name);
-    } else if (cheap.length === group.criteria.length) passed.push(group.name);
-    else deferred.push(group.name);
+    if (judged.failed.length > spare) break;
+    const verdict = cheapVerdict(group, candidate, ctx);
+    if (verdict === "fails-record") return { ...failedAll(record), deferred: [] };
+    judged[verdict].push(group.name);
   }
-  return { passed, failed, deferred };
+  return judged;
 }
 
 function failedAll(record: CriteriaRecord): { passed: string[]; failed: string[] } {
@@ -844,17 +907,15 @@ export function evaluateDeferred(
   ctx: EvaluationContext,
   partial: { passed: string[]; failed: string[]; deferred: string[] },
 ): GroupResult {
-  const passed = [...partial.passed];
-  const failed = [...partial.failed];
+  const judged = { passed: [...partial.passed], failed: [...partial.failed] };
   const component = innerOf(candidate.value) ?? candidate.value;
   for (const name of partial.deferred) {
     const group = record.groups.find((g) => g.name === name);
-    const renders = group?.criteria.filter(isRenderCriterion) ?? [];
-    if (renders.every((c) => renderPasses(c.props, c.expect, component, ctx))) passed.push(name);
-    else if (group?.essential) return failedAll(record);
-    else failed.push(name);
+    const verdict = renderVerdict(group, component, ctx);
+    if (verdict === "fails-record") return failedAll(record);
+    judged[verdict].push(name);
   }
-  return { passed, failed };
+  return judged;
 }
 
 // Why a search found nothing to hand out. A reader adds its own reasons to these.
@@ -886,26 +947,30 @@ export function enumKeys(value: unknown): number[] {
     .sort((a, b) => a - b);
 }
 
+type Judged = { readonly candidate: Candidate; readonly groups: GroupResult };
+
 // A value several modules export (an index module re-exporting its build) is one candidate; a
 // mounted record counts by itself, whatever its type. With `sameByKeys`, values naming the same
 // keys are one candidate, the one passing the most groups kept.
-function distinct<T extends { candidate: Candidate; groups: GroupResult }>(
-  record: CriteriaRecord,
-  matches: T[],
-): T[] {
+function distinct<T extends Judged>(record: CriteriaRecord, matches: T[]): T[] {
   if (record.target === "mounted") return matches;
-  if (record.sameByKeys) {
-    const byKeys = new Map<string, T>();
-    for (const match of matches) {
-      const keys = enumKeys(match.candidate.value).join(",");
-      const kept = byKeys.get(keys);
-      if (!kept || match.groups.passed.length > kept.groups.passed.length) byKeys.set(keys, match);
-    }
-    return [...byKeys.values()];
+  return record.sameByKeys ? distinctByKeys(matches) : distinctValues(matches);
+}
+
+function distinctByKeys<T extends Judged>(matches: T[]): T[] {
+  const byKeys = new Map<string, T>();
+  for (const match of matches) {
+    const keys = enumKeys(match.candidate.value).join(",");
+    const kept = byKeys.get(keys);
+    if (!kept || match.groups.passed.length > kept.groups.passed.length) byKeys.set(keys, match);
   }
+  return [...byKeys.values()];
+}
+
+function distinctValues<T extends Judged>(matches: T[]): T[] {
   const seen = new Set<unknown>();
   return matches.filter(({ candidate: { value } }) => {
-    if ((typeof value !== "object" && typeof value !== "function") || value === null) return true;
+    if (!isObjectOrFunction(value)) return true;
     if (seen.has(value)) return false;
     seen.add(value);
     return true;

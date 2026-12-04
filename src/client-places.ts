@@ -1,10 +1,23 @@
-// The places reader: finds where the client holds the Quick Access panel's window and, while one
-// shows, the parts of its game menu, and hands out reads of them. It reads when asked and changes
-// nothing in the client, not even for a render.
+// The places reader: finds where the client holds the Quick Access panel's window and its own tabs
+// and, while one shows, the parts of its game menu, and hands out reads of them. It reads when
+// asked and changes nothing in the client, not even for a render.
 import { clientBuildOf } from "./build";
-import { BUSY_MS, type PluginRoot, RECORDS_LIMIT, TOTAL_MS, outsideRoots } from "./client-ui";
+import {
+  type PluginRoot,
+  RECORDS_LIMIT,
+  type Reading,
+  TOTAL_MS,
+  absentDetail,
+  buildsOf,
+  classOfDocument,
+  isUnnamedBuild,
+  outsideRoots,
+  rootsOf,
+  tell,
+  timerOf,
+} from "./client-ui";
 import type { ConfirmationContext } from "./confirm";
-import type { CriteriaRecord, VerifiedBuild } from "./criteria";
+import type { Candidate, CriteriaRecord, Outcome, VerifiedBuild } from "./criteria";
 import {
   GAME_MENU_PROPS,
   GAME_MENU_RECORD,
@@ -14,8 +27,9 @@ import {
   menuListOf,
   topLevelListOf,
 } from "./game-menu";
-import { type MountedIndex, indexMounted } from "./mounted";
+import { type MountedIndex, indexing, memoizedListOf } from "./mounted";
 import {
+  PANEL_LIST_INPUTS,
   PANEL_ROOT,
   PANEL_ROOT_RECORD,
   panelChain,
@@ -23,9 +37,16 @@ import {
   readPanel,
   rootCommitted,
 } from "./quick-access";
-import { LATER_READS, mountedRecords, mountedTypes, settleRecord } from "./resolve";
+import {
+  QUICK_ACCESS_TABS_RECORD,
+  type QuickAccessTabs,
+  tabsInList,
+  tabsOver,
+} from "./quick-access-tabs";
+import { LATER_READS, type Resolution, listRecords, listTypes, settling } from "./resolve";
 import type { ClientScope } from "./scope";
-import { hookStates, rootContainersOf } from "./tree";
+import { hookStates } from "./tree";
+import { type Work, perform } from "./work";
 
 /** Why a place is not handed out. */
 export type PlaceReason =
@@ -37,7 +58,7 @@ export type PlaceReason =
   | "no-tree"
   | "not-reached";
 
-export type PlaceName = "quickAccess" | "gameMenu";
+export type PlaceName = "quickAccess" | "gameMenu" | "quickAccessTabs";
 
 /** One place, as the last read left it. */
 export interface PlaceReport {
@@ -71,9 +92,12 @@ export interface ClientPlacesReport {
 export interface QuickAccessMeasure {
   /** The panel's root receives that the panel shows. */
   readonly shown: boolean;
-  /** The box lies wholly inside the main window, so the panel shows its whole window. */
+  /**
+   * The box lies wholly inside the main window, so the panel shows its whole window. False while
+   * the panel is closed.
+   */
   readonly wide: boolean;
-  /** The width the narrow panel shows; null while wide. */
+  /** The width the narrow panel shows; null while wide, and while the panel is closed. */
   readonly narrow: number | null;
   /** The panel window's size. */
   readonly window: { readonly width: number; readonly height: number };
@@ -108,6 +132,9 @@ export interface ClientPlaces {
   readonly quickAccess: QuickAccessBox | null;
   /** Null until a read made while a game menu shows finds it. */
   readonly gameMenu: GameMenu | null;
+  /** The client's own Quick Access tabs: null until a read finds the panel's root, and again once
+   *  it left the tree. */
+  readonly quickAccessTabs: QuickAccessTabs | null;
   /**
    * Looks for the places still absent in what the client has mounted by now. Call it when your
    * own content mounts or shows, and while a game menu shows; it never throws.
@@ -122,17 +149,27 @@ export interface PlacesDeps {
   readonly scope: ClientScope;
   readonly pluginRoot?: PluginRoot;
   readonly ownElement?: OwnElement;
-  readonly records?: { readonly quickAccess: CriteriaRecord; readonly gameMenu: CriteriaRecord };
+  readonly records?: {
+    readonly quickAccess: CriteriaRecord;
+    readonly gameMenu: CriteriaRecord;
+    readonly quickAccessTabs?: CriteriaRecord;
+  };
 }
 
-const BOX_BUILD: VerifiedBuild = Object.freeze({ build: "1795048523" });
+const BOX_BUILDS: readonly VerifiedBuild[] = Object.freeze([
+  { build: "1795048523" },
+  { build: "1795567705" },
+]);
+
+const MENU_ALONE_BUILDS: readonly VerifiedBuild[] = Object.freeze([{ build: "1795567705" }]);
 
 // The builds on which each place is verified as this reader finds it. A place without one is
 // searched and reported, never handed out.
 export const PLACES_READ_ALONE: Readonly<Record<PlaceName, readonly VerifiedBuild[]>> =
   Object.freeze({
-    quickAccess: Object.freeze([BOX_BUILD]),
-    gameMenu: Object.freeze([]),
+    quickAccess: BOX_BUILDS,
+    gameMenu: MENU_ALONE_BUILDS,
+    quickAccessTabs: [],
   });
 
 const SEARCHES = 1 + LATER_READS;
@@ -152,7 +189,7 @@ interface Place {
   found: boolean;
   // The panel's root record, or the game menu's class.
   held: unknown;
-  value: QuickAccessBox | GameMenu | null;
+  value: QuickAccessBox | GameMenu | QuickAccessTabs | null;
   reason: PlaceReason;
   detail: string | undefined;
   durationMs: number;
@@ -195,220 +232,313 @@ function menuOver(menu: unknown, parts: MenuParts, own?: OwnElement): GameMenu {
   });
 }
 
+// What a places reader keeps between reads.
+interface PlacesState {
+  readonly scope: ClientScope;
+  readonly ownElement: OwnElement | undefined;
+  readonly outsidePlugins: (record: unknown) => boolean;
+  readonly quick: Place;
+  readonly menu: Place;
+  readonly tabs: Place;
+  reads: number;
+  indexed: number;
+  lastMs: number;
+}
+
+const placeOf = (name: PlaceName, record: CriteriaRecord): Place => ({
+  name,
+  record,
+  found: false,
+  held: undefined,
+  value: null,
+  reason: "not-read",
+  detail: undefined,
+  durationMs: 0,
+  searches: 0,
+});
+
+const placesIn = (state: PlacesState): Place[] => [state.quick, state.menu, state.tabs];
+
+function leave(at: Place, reason: PlaceReason, detail?: string): void {
+  at.found = false;
+  at.held = undefined;
+  at.value = null;
+  at.reason = reason;
+  at.detail = detail === "" ? undefined : detail;
+}
+
+function hold(
+  at: Place,
+  held: unknown,
+  value: QuickAccessBox | GameMenu | QuickAccessTabs,
+  notes: readonly string[],
+): void {
+  at.held = held;
+  at.value = value;
+  at.found = true;
+  at.detail = notes.join("; ") || undefined;
+}
+
+const wanted = (at: Place): boolean => !at.found && OPEN.has(at.reason) && at.searches < SEARCHES;
+
+// The box and the tabs are found only while the panel's root is in the committed tree.
+const staleIn = (state: PlacesState): Place[] =>
+  [state.quick, state.tabs].filter((at) => at.found && !rootCommitted(at.held));
+
+function contextOver(
+  state: PlacesState,
+  index: MountedIndex,
+  roots: readonly unknown[],
+): ConfirmationContext {
+  return {
+    valueOf: () => undefined,
+    render: () => ({ ok: false }),
+    makeElement: () => null,
+    classOf: (document) => classOfDocument(document, state.scope.document),
+    hookStates,
+    mounted: () => index,
+    ownElement: state.ownElement,
+    members: [],
+    mainRoots: roots,
+    treeWalkLimit: RECORDS_LIMIT,
+  };
+}
+
+// What the classes that name an app met, when none of them drew a game menu's list.
+function menuShortfall(
+  types: readonly Candidate[],
+  own: OwnElement | undefined,
+): string | undefined {
+  const records = types
+    .filter((candidate) => candidate.kind === "class")
+    .flatMap((candidate) => candidate.records ?? []);
+  for (const record of records) {
+    const met = menuListOf(record, GAME_MENU_PROPS, own);
+    if (typeof met === "string" && met !== "the record names no app") return met;
+  }
+  return undefined;
+}
+
+// Leaves a place its search did not find; for a game menu, with what the classes that name an
+// app met.
+function leaveUnfound(
+  state: PlacesState,
+  at: Place,
+  outcome: Extract<Outcome, { state: "unavailable" }>,
+  notes: readonly string[],
+  pool: readonly Candidate[],
+): void {
+  const met =
+    at === state.menu && outcome.reason === "not-found"
+      ? menuShortfall(pool, state.ownElement)
+      : undefined;
+  leave(at, outcome.reason, absentDetail(outcome, met, ...notes));
+}
+
+// The box read from the panel's root the search found; without an element holding the panel's
+// window the place fails its confirmation.
+function holdBox(at: Place, root: unknown, notes: readonly string[]): boolean {
+  const chain = panelChain(root, 0);
+  if (typeof chain === "string" || chain.host === null) {
+    leave(
+      at,
+      "confirmation-failed",
+      typeof chain === "string" ? chain : "no element holds the panel's window",
+    );
+    return false;
+  }
+  hold(at, root, boxOver(root), notes);
+  return true;
+}
+
+// The game menu's parts, read again from a record of the class the search found.
+function holdMenu(
+  at: Place,
+  type: unknown,
+  index: MountedIndex,
+  notes: readonly string[],
+  own: OwnElement | undefined,
+): boolean {
+  const read = index
+    .recordsOf(type)
+    .map((record) => menuListOf(record, GAME_MENU_PROPS, own))
+    .find((met) => typeof met !== "string");
+  if (read === undefined || typeof read === "string") {
+    leave(at, "confirmation-failed", "the list the search read is gone");
+    return false;
+  }
+  hold(at, type, menuOver(type, read.parts, own), notes);
+  return true;
+}
+
+// The tabs read from the panel's root the search found, once its list holds a tab of the client's.
+function holdTabs(at: Place, root: unknown, notes: readonly string[]): boolean {
+  const list = memoizedListOf(root, PANEL_LIST_INPUTS, { hookStates }) ?? [];
+  if (tabsInList(list).length === 0) {
+    leave(at, "confirmation-failed", "the panel's list holds none of the client's tabs");
+    return false;
+  }
+  hold(at, root, tabsOver(root), notes);
+  return true;
+}
+
+function holdFound(
+  state: PlacesState,
+  at: Place,
+  candidate: Candidate,
+  notes: readonly string[],
+  index: MountedIndex,
+): boolean {
+  if (at === state.menu) return holdMenu(at, candidate.value, index, notes, state.ownElement);
+  if (at === state.tabs) return holdTabs(at, candidate.record, notes);
+  return holdBox(at, candidate.record, notes);
+}
+
+// What a search leaves at its place: the box, the menu's parts or the tabs, read from what it
+// found, or the reason it found nothing.
+function holdOrLeave(
+  state: PlacesState,
+  at: Place,
+  { outcome, notes }: Resolution,
+  pool: readonly Candidate[],
+  index: MountedIndex,
+): boolean {
+  if (outcome.state === "unavailable") {
+    leaveUnfound(state, at, outcome, notes, pool);
+    return false;
+  }
+  return holdFound(state, at, outcome.candidate, notes, index);
+}
+
+function* search(state: PlacesState, at: Place, reading: Reading): Work<boolean> {
+  const { scope } = state;
+  const { index } = reading;
+  const began = scope.now();
+  at.searches++;
+  const listed = at === state.menu ? listTypes(index) : listRecords(index);
+  const pool = yield* listed;
+  const resolution = yield* settling(at.record, pool, reading.ctx, { describe: false });
+  yield "check";
+  const found = holdOrLeave(state, at, resolution, pool, index);
+  at.durationMs = scope.now() - began;
+  return found;
+}
+
+function* readPlace(state: PlacesState, at: Place, reading: Reading): Work<boolean> {
+  if (state.scope.now() - reading.started > TOTAL_MS) {
+    leave(at, "not-reached");
+    return false;
+  }
+  yield "fresh";
+  return yield* search(state, at, reading);
+}
+
+// A place whose panel root left the committed tree leaves, to be looked for again; answers
+// whether one did.
+function dropStale(state: PlacesState): boolean {
+  const stale = staleIn(state);
+  for (const at of stale) leave(at, "not-found", "the panel's root left the tree");
+  return stale.length > 0;
+}
+
+// One read, which began at `started`.
+function* readOnce(state: PlacesState, started: number): Work<boolean> {
+  let changed = dropStale(state);
+  const open = placesIn(state).filter(wanted);
+  const roots = rootsOf(state.scope);
+  if (roots.length === 0) {
+    for (const at of open) leave(at, "no-tree");
+    return changed;
+  }
+  const index = yield* indexing(roots, RECORDS_LIMIT, state.outsidePlugins);
+  state.indexed = index.records.length;
+  const reading: Reading = { index, ctx: contextOver(state, index, roots), started };
+  for (const at of open) changed = (yield* readPlace(state, at, reading)) || changed;
+  return changed;
+}
+
+function placeLine(at: Place): PlaceReport {
+  return {
+    name: at.name,
+    found: at.found,
+    ...(at.found ? {} : { reason: at.reason }),
+    ...(at.detail === undefined ? {} : { detail: at.detail }),
+    durationMs: at.durationMs,
+    verifiedBuilds: buildsOf(at.record.verified),
+    readsLeft: wanted(at) ? SEARCHES - at.searches : 0,
+  };
+}
+
+function reportOf(state: PlacesState): ClientPlacesReport {
+  const build = clientBuildOf(state.scope.userAgent);
+  const lines = placesIn(state).map(placeLine);
+  return {
+    build,
+    unnamedBuild: isUnnamedBuild(build, lines),
+    reads: state.reads,
+    records: state.indexed,
+    durationMs: state.lastMs,
+    places: lines,
+  };
+}
+
 export function placesOver(deps: PlacesDeps): ClientPlaces {
-  const { scope, ownElement } = deps;
-  const outsidePlugins = outsideRoots(deps.pluginRoot);
   const records = deps.records ?? {
     quickAccess: { ...PANEL_ROOT_RECORD, verified: PLACES_READ_ALONE.quickAccess },
     gameMenu: { ...GAME_MENU_RECORD, verified: PLACES_READ_ALONE.gameMenu },
   };
-  const place = (name: PlaceName, record: CriteriaRecord): Place => ({
-    name,
-    record,
-    found: false,
-    held: undefined,
-    value: null,
-    reason: "not-read",
-    detail: undefined,
-    durationMs: 0,
-    searches: 0,
-  });
-  const quick = place("quickAccess", records.quickAccess);
-  const menu = place("gameMenu", records.gameMenu);
-  const places = [quick, menu];
-
+  const tabsRecord = records.quickAccessTabs ?? {
+    ...QUICK_ACCESS_TABS_RECORD,
+    verified: PLACES_READ_ALONE.quickAccessTabs,
+  };
+  const state: PlacesState = {
+    scope: deps.scope,
+    ownElement: deps.ownElement,
+    outsidePlugins: outsideRoots(deps.pluginRoot),
+    quick: placeOf("quickAccess", records.quickAccess),
+    menu: placeOf("gameMenu", records.gameMenu),
+    tabs: placeOf("quickAccessTabs", tabsRecord),
+    reads: 0,
+    indexed: 0,
+    lastMs: 0,
+  };
   const listeners = new Set<() => void>();
   let running: Promise<ClientPlacesReport> | null = null;
-  let reads = 0;
-  let indexed = 0;
-  let lastMs = 0;
-
-  const leave = (at: Place, reason: PlaceReason, detail?: string): void => {
-    at.found = false;
-    at.held = undefined;
-    at.value = null;
-    at.reason = reason;
-    at.detail = detail === "" ? undefined : detail;
-  };
-  const wanted = (at: Place): boolean => !at.found && OPEN.has(at.reason) && at.searches < SEARCHES;
-  // A box is found only while its root is in the committed tree.
-  const stale = (): boolean => quick.found && !rootCommitted(quick.held);
-
-  function publish(): void {
-    for (const listener of [...listeners]) {
-      try {
-        listener();
-      } catch {
-        // A subscriber's error stays its own.
-      }
-    }
-  }
-
-  const later = () => new Promise<void>((resolve) => scope.later(resolve));
-
-  const contextOver = (index: MountedIndex, roots: readonly unknown[]): ConfirmationContext => ({
-    valueOf: () => undefined,
-    render: () => ({ ok: false }),
-    makeElement: () => null,
-    classOf: (document) => {
-      if (document === null) return null;
-      return document === scope.document ? "shared" : "other";
-    },
-    hookStates,
-    mounted: () => index,
-    ownElement,
-    members: [],
-    mainRoots: roots,
-    treeWalkLimit: RECORDS_LIMIT,
-  });
-
-  // What the classes that name an app met, when none of them drew a game menu's list.
-  function menuShortfall(index: MountedIndex): string | undefined {
-    for (const candidate of mountedTypes(index)) {
-      if (candidate.kind !== "class") continue;
-      for (const record of index.recordsOf(candidate.value)) {
-        const met = menuListOf(record, GAME_MENU_PROPS, ownElement);
-        if (typeof met === "string" && met !== "the record names no app") return met;
-      }
-    }
-    return undefined;
-  }
-
-  async function search(
-    at: Place,
-    index: MountedIndex,
-    ctx: ConfirmationContext,
-  ): Promise<boolean> {
-    const began = scope.now();
-    at.searches++;
-    const pool = at === quick ? mountedRecords(index) : mountedTypes(index);
-    const { outcome, notes } = await settleRecord(at.record, pool, ctx, {
-      now: scope.now,
-      busyMs: BUSY_MS,
-      later,
-      describe: false,
-    });
-    at.durationMs = scope.now() - began;
-    if (outcome.state === "unavailable") {
-      const counted = outcome.count === undefined ? undefined : `${outcome.count} candidates`;
-      const met = at === menu && outcome.reason === "not-found" ? menuShortfall(index) : undefined;
-      leave(
-        at,
-        outcome.reason,
-        [outcome.detail ?? counted, met, ...notes].filter(Boolean).join("; "),
-      );
-      return false;
-    }
-    if (at === quick) {
-      const root = outcome.candidate.record;
-      const chain = panelChain(root, 0);
-      if (typeof chain === "string" || chain.host === null) {
-        leave(
-          at,
-          "confirmation-failed",
-          typeof chain === "string" ? chain : "no element holds the panel's window",
-        );
-        return false;
-      }
-      at.held = root;
-      at.value = boxOver(root);
-    } else {
-      const type = outcome.candidate.value;
-      const read = index
-        .recordsOf(type)
-        .map((record) => menuListOf(record, GAME_MENU_PROPS, ownElement))
-        .find((met) => typeof met !== "string");
-      if (read === undefined || typeof read === "string") {
-        leave(at, "confirmation-failed", "the list the search read is gone");
-        return false;
-      }
-      at.held = type;
-      at.value = menuOver(type, read.parts, ownElement);
-    }
-    at.found = true;
-    at.detail = notes.join("; ") || undefined;
-    return true;
-  }
-
-  async function readOnce(): Promise<boolean> {
-    const started = scope.now();
-    let changed = false;
-    if (stale()) {
-      leave(quick, "not-found", "the panel's root left the tree");
-      changed = true;
-    }
-    const open = places.filter(wanted);
-    const roots = scope.document ? rootContainersOf(scope.document).map((root) => root.record) : [];
-    if (roots.length === 0) {
-      for (const at of open) leave(at, "no-tree");
-      return changed;
-    }
-    const index = indexMounted(roots, RECORDS_LIMIT, outsidePlugins);
-    indexed = index.records.length;
-    const ctx = contextOver(index, roots);
-    for (const at of open) {
-      if (scope.now() - started > TOTAL_MS) leave(at, "not-reached");
-      else {
-        await later();
-        changed = (await search(at, index, ctx)) || changed;
-      }
-    }
-    return changed;
-  }
 
   async function read(): Promise<ClientPlacesReport> {
-    const started = scope.now();
-    reads++;
+    const started = state.scope.now();
+    state.reads++;
     let changed = false;
     try {
-      changed = await readOnce();
+      changed = await perform(readOnce(state, started), timerOf(state.scope, started));
     } catch {
       // A read never throws: what it had not settled stays as it was.
     }
-    lastMs = scope.now() - started;
-    if (changed) publish();
-    return report();
-  }
-
-  function report(): ClientPlacesReport {
-    const build = clientBuildOf(scope.userAgent);
-    const lines = places.map(
-      (at): PlaceReport => ({
-        name: at.name,
-        found: at.found,
-        ...(at.found ? {} : { reason: at.reason }),
-        ...(at.detail === undefined ? {} : { detail: at.detail }),
-        durationMs: at.durationMs,
-        verifiedBuilds: [...new Set(at.record.verified.map((entry) => entry.build))].sort(),
-        readsLeft: wanted(at) ? SEARCHES - at.searches : 0,
-      }),
-    );
-    return {
-      build,
-      unnamedBuild: build === null || !lines.some((line) => line.verifiedBuilds.includes(build)),
-      reads,
-      records: indexed,
-      durationMs: lastMs,
-      places: lines,
-    };
+    state.lastMs = state.scope.now() - started;
+    if (changed) tell(listeners);
+    return reportOf(state);
   }
 
   return {
     get quickAccess() {
-      return quick.value as QuickAccessBox | null;
+      return state.quick.value as QuickAccessBox | null;
     },
     get gameMenu() {
-      return menu.value as GameMenu | null;
+      return state.menu.value as GameMenu | null;
+    },
+    get quickAccessTabs() {
+      return state.tabs.value as QuickAccessTabs | null;
     },
     read: () => {
       if (running) return running;
-      if (!places.some(wanted) && !stale()) return Promise.resolve(report());
+      if (!placesIn(state).some(wanted) && staleIn(state).length === 0)
+        return Promise.resolve(reportOf(state));
       running = read().finally(() => {
         running = null;
       });
       return running;
     },
-    report,
+    report: () => reportOf(state),
     subscribe: (listener) => {
       listeners.add(listener);
       return () => {

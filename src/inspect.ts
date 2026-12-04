@@ -24,6 +24,31 @@ export function isElement(value: unknown): boolean {
   return marker === "react.element" || marker === "react.transitional.element";
 }
 
+// An object or a function: a value held by identity, with properties of its own.
+export function isObjectOrFunction(value: unknown): value is object {
+  return (typeof value === "object" || typeof value === "function") && value !== null;
+}
+
+export function isNonArrayObject(value: unknown): value is object {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+// Queues the values of a props object while the queue holds fewer than `limit`.
+function queueValues(queue: unknown[], holder: unknown, limit: number): void {
+  if (!isNonArrayObject(holder)) return;
+  const names = Object.keys(holder);
+  for (let at = 0; at < names.length && queue.length < limit; at++) {
+    const read = readProperty(holder, names[at]);
+    if (read.ok) queue.push(read.value);
+  }
+}
+
+// What a queued value adds behind it: an array its items, an element its props' values.
+function queueInside(queue: unknown[], value: unknown, limit: number): void {
+  if (Array.isArray(value)) queue.push(...value.slice(0, Math.max(0, limit - queue.length)));
+  else if (isElement(value)) queueValues(queue, (value as { props?: unknown }).props, limit);
+}
+
 // The first array `test` accepts among the values of a props object and of the elements it holds,
 // breadth first, reading at most `limit` values; each value is read under a guard.
 export function arrayInElements(
@@ -32,27 +57,17 @@ export function arrayInElements(
   limit: number,
 ): unknown[] | null {
   const queue: unknown[] = [];
-  const enqueueValues = (holder: unknown) => {
-    if (typeof holder !== "object" || holder === null || Array.isArray(holder)) return;
-    for (const name of Object.keys(holder)) {
-      if (queue.length >= limit) return;
-      const read = readProperty(holder, name);
-      if (read.ok) queue.push(read.value);
-    }
-  };
-  enqueueValues(props);
+  queueValues(queue, props, limit);
   for (let at = 0; at < queue.length; at++) {
     const value = queue[at];
-    if (Array.isArray(value)) {
-      if (test(value)) return value;
-      queue.push(...value.slice(0, Math.max(0, limit - queue.length)));
-    } else if (isElement(value)) enqueueValues((value as { props?: unknown }).props);
+    if (Array.isArray(value) && test(value)) return value;
+    queueInside(queue, value, limit);
   }
   return null;
 }
 
 export function isPlainObject(value: unknown): value is Record<string, unknown> {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
+  if (!isNonArrayObject(value)) return false;
   const proto: unknown = Object.getPrototypeOf(value);
   return proto === Object.prototype || proto === null;
 }
@@ -74,13 +89,17 @@ const MARKER_KINDS: Readonly<Record<string, ValueKind>> = {
   "react.transitional.element": "element",
 };
 
-export function kindOf(value: unknown): ValueKind {
-  if (typeof value === "function") return isClass(value) ? "class" : "function";
-  if (typeof value === "string") return "text";
-  if (Array.isArray(value)) return "array";
+// The kind of a value that is no function, text or array: a React object's by its marker.
+function objectKindOf(value: unknown): ValueKind {
   const marked = MARKER_KINDS[reactMarker(value) ?? ""];
   if (marked) return marked;
   return isPlainObject(value) ? "object" : "other";
+}
+
+export function kindOf(value: unknown): ValueKind {
+  if (typeof value === "function") return isClass(value) ? "class" : "function";
+  if (typeof value === "string") return "text";
+  return Array.isArray(value) ? "array" : objectKindOf(value);
 }
 
 export function innerOf(value: unknown): unknown {
@@ -90,28 +109,31 @@ export function innerOf(value: unknown): unknown {
   return value;
 }
 
-export function innerSlot(
-  memo: object,
+// The first own data property whose value `test` accepts.
+function dataSlot(
+  holder: object,
+  test: (value: unknown) => boolean,
 ): { name: string; descriptor: PropertyDescriptor; value: unknown } | null {
-  for (const name of Object.getOwnPropertyNames(memo)) {
-    const descriptor = Object.getOwnPropertyDescriptor(memo, name);
-    if (!descriptor || !("value" in descriptor)) continue;
-    const kind = kindOf(descriptor.value);
-    if (kind === "function" || kind === "class" || kind === "forward-ref" || kind === "memo")
+  for (const name of Object.getOwnPropertyNames(holder)) {
+    const descriptor = Object.getOwnPropertyDescriptor(holder, name);
+    if (descriptor && "value" in descriptor && test(descriptor.value))
       return { name, descriptor, value: descriptor.value };
   }
   return null;
 }
 
+const INNER_KINDS: ReadonlySet<ValueKind> = new Set(["function", "class", "forward-ref", "memo"]);
+
+export function innerSlot(
+  memo: object,
+): { name: string; descriptor: PropertyDescriptor; value: unknown } | null {
+  return dataSlot(memo, (value) => INNER_KINDS.has(kindOf(value)));
+}
+
 export function renderSlot(
   ref: object,
 ): { name: string; descriptor: PropertyDescriptor; value: unknown } | null {
-  for (const name of Object.getOwnPropertyNames(ref)) {
-    const descriptor = Object.getOwnPropertyDescriptor(ref, name);
-    if (descriptor && "value" in descriptor && typeof descriptor.value === "function")
-      return { name, descriptor, value: descriptor.value };
-  }
-  return null;
+  return dataSlot(ref, (value) => typeof value === "function");
 }
 
 export function parameterCountOf(value: unknown): number | null {
@@ -207,4 +229,10 @@ export function isNodeLike(value: unknown): value is Node {
     typeof node.nodeType === "number" &&
     "ownerDocument" in node
   );
+}
+
+const ELEMENT_NODE = 1;
+
+export function isElementNode(value: unknown): value is Element {
+  return isNodeLike(value) && value.nodeType === ELEMENT_NODE;
 }

@@ -18,6 +18,14 @@
   "linter": {
     "enabled": true,
     "rules": {
+      "complexity": {
+        "noExcessiveCognitiveComplexity": {
+          "level": "error",
+          "options": {
+            "maxAllowedComplexity": 5
+          }
+        }
+      },
       "style": {
         "noNonNullAssertion": "off",
         "noRestrictedGlobals": {
@@ -36,6 +44,8 @@
         }
       },
       "suspicious": {
+        "noExplicitAny": "error",
+        "noImportCycles": "error",
         "noPrototypeBuiltins": "off",
         "noAssignInExpressions": "off",
         "useIterableCallbackReturn": "off",

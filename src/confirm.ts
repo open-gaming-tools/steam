@@ -3,6 +3,7 @@ import {
   type Candidate,
   type CriteriaRecord,
   type CustomConfirmation,
+  type ElementLike,
   type EvaluationContext,
   criterionPasses,
   elementsIn,
@@ -10,7 +11,7 @@ import {
   outputCarries,
   renderPasses,
 } from "./criteria";
-import { innerOf, kindOf, reactMarker, readProperty } from "./inspect";
+import { innerOf, isObjectOrFunction, kindOf, reactMarker, readProperty } from "./inspect";
 import { containerRecordOf, recordOf, typesOf, walk } from "./tree";
 
 // The kind of value a relied prop takes; `node` is anything React draws.
@@ -51,35 +52,46 @@ function markerOf(React: unknown): string | null {
   }
 }
 
-function liveMarker(roots: readonly unknown[], limit: number): string | null {
-  let marker: string | null = null;
+// The first value `find` answers for a record below the roots, each root walked in turn.
+function firstBelowRoots<T>(
+  roots: readonly unknown[],
+  limit: number,
+  find: (record: unknown) => T | null,
+): T | null {
+  let found: T | null = null;
   for (const root of roots) {
     walk(
       root,
       (record) => {
-        const props = (record as { memoizedProps?: unknown }).memoizedProps;
-        const element = elementsIn(
-          typeof props === "object" && props !== null ? Object.values(props) : [],
-        )[0];
-        marker = element ? reactMarker(element) : null;
-        return marker !== null;
+        found = find(record);
+        return found !== null;
       },
       limit,
     );
-    if (marker) return marker;
+    if (found !== null) return found;
   }
   return null;
 }
+
+function markerInProps(record: unknown): string | null {
+  const props = (record as { memoizedProps?: unknown }).memoizedProps;
+  const element = elementsIn(
+    typeof props === "object" && props !== null ? Object.values(props) : [],
+  )[0];
+  return element ? reactMarker(element) : null;
+}
+
+const liveMarker = (roots: readonly unknown[], limit: number): string | null =>
+  firstBelowRoots(roots, limit, markerInProps);
+
+const markerNote = (made: string | null, live: string | null): string =>
+  `made ${made ?? "none"}, live ${live ?? "none"}`;
 
 function reactMarkerConfirms(candidate: Candidate, ctx: ConfirmationContext): ConfirmationResult {
   const made = markerOf(candidate.value);
   const live = liveMarker(ctx.mainRoots, ctx.treeWalkLimit);
   const ok = made !== null && made === live;
-  return {
-    ok,
-    name: "react-marker",
-    notes: ok ? [] : [`made ${made ?? "none"}, live ${live ?? "none"}`],
-  };
+  return { ok, name: "react-marker", notes: ok ? [] : [markerNote(made, live)] };
 }
 
 const BASE_DEPTH = 16;
@@ -96,28 +108,37 @@ function baseOf(type: object): object {
   return base;
 }
 
-// The first record below the roots whose state node is an instance of its class: a class
-// component of the client's, by position.
-function firstMountedBase(roots: readonly unknown[], limit: number): object | null {
-  let base: object | null = null;
-  for (const root of roots) {
-    walk(
-      root,
-      (record) => {
-        const { resolved } = typesOf(record);
-        const instance = (record as { stateNode?: unknown }).stateNode;
-        if (kindOf(resolved) !== "class" || typeof instance !== "object" || instance === null)
-          return undefined;
-        const prototype = readProperty(resolved as object, "prototype");
-        if (!prototype.ok || Object.getPrototypeOf(instance) !== prototype.value) return undefined;
-        base = baseOf(resolved as object);
-        return true;
-      },
-      limit,
-    );
-    if (base) return base;
-  }
-  return null;
+// The base of a record's class when its state node is an instance of that class: a class
+// component of the client's.
+function classBaseOf(record: unknown): object | null {
+  const { resolved } = typesOf(record);
+  const instance = (record as { stateNode?: unknown }).stateNode;
+  if (kindOf(resolved) !== "class" || typeof instance !== "object" || instance === null)
+    return null;
+  const prototype = readProperty(resolved as object, "prototype");
+  if (!prototype.ok || Object.getPrototypeOf(instance) !== prototype.value) return null;
+  return baseOf(resolved as object);
+}
+
+// The base of the first class component below the roots, by position.
+const firstMountedBase = (roots: readonly unknown[], limit: number): object | null =>
+  firstBelowRoots(roots, limit, classBaseOf);
+
+// The component base and the pure base a React namespace holds.
+function basesOf(React: unknown): unknown[] {
+  if (typeof React !== "object" || React === null) return [];
+  return ["Component", "PureComponent"].map((name) => {
+    const read = readProperty(React, name);
+    return read.ok ? read.value : undefined;
+  });
+}
+
+// Why the first class mounted extends no base of this React, or null when it does.
+function baseMismatch(React: unknown, roots: readonly unknown[], limit: number): string | null {
+  const base = firstMountedBase(roots, limit);
+  const bases = basesOf(React);
+  if (base === null) return "no mounted class";
+  return bases.includes(base) ? null : "another class base";
 }
 
 // Any copy of React 19 makes elements with the live marker; only the client's own namespace holds
@@ -130,16 +151,11 @@ export function clientsReact(
   const made = markerOf(React);
   const live = liveMarker(roots, limit);
   const marked = made !== null && made === live;
-  const base = firstMountedBase(roots, limit);
-  const own = ["Component", "PureComponent"].map((name) => {
-    const read =
-      typeof React === "object" && React !== null ? readProperty(React, name) : { ok: false };
-    return read.ok ? (read as { value: unknown }).value : undefined;
-  });
-  const extended = base !== null && own.includes(base);
-  const notes = marked ? [] : [`made ${made ?? "none"}, live ${live ?? "none"}`];
-  if (!extended) notes.push(base === null ? "no mounted class" : "another class base");
-  return { ok: marked && extended, name: "react-bases", notes };
+  const mismatch = baseMismatch(React, roots, limit);
+  const notes = [marked ? null : markerNote(made, live), mismatch].filter(
+    (note): note is string => note !== null,
+  );
+  return { ok: marked && mismatch === null, name: "react-bases", notes };
 }
 
 function versionEquals(
@@ -175,32 +191,50 @@ export function documentHasRecord(document: Document): boolean {
 const SIGNATURE_DEPTH = 12;
 const SIGNATURE_PARTS = 2_000;
 
+interface Signature {
+  readonly parts: string[];
+  // Element types numbered as first met, shared by the renders compared.
+  readonly types: Map<unknown, number>;
+}
+
+function signValue(signature: Signature, value: unknown, depth: number): void {
+  if (signature.parts.length >= SIGNATURE_PARTS || depth > SIGNATURE_DEPTH) return;
+  if (Array.isArray(value)) signArray(signature, value, depth);
+  else if (isElement(value)) signElement(signature, value, depth);
+  else signature.parts.push(valueWord(value));
+}
+
+function signArray(signature: Signature, array: unknown[], depth: number): void {
+  signature.parts.push("[");
+  for (const item of array) signValue(signature, item, depth + 1);
+  signature.parts.push("]");
+}
+
+function signElement(signature: Signature, element: ElementLike, depth: number): void {
+  const { parts, types } = signature;
+  if (!types.has(element.type)) types.set(element.type, types.size);
+  parts.push(`<${types.get(element.type)} ${String(element.key)}`);
+  const props = element.props ?? {};
+  for (const name of Object.keys(props).sort()) {
+    parts.push(name);
+    signValue(signature, props[name], depth + 1);
+  }
+  parts.push(">");
+}
+
+// A value that is no array or element: an object's or a function's kind, a primitive itself.
+function valueWord(value: unknown): string {
+  if (isObjectOrFunction(value)) return typeof value;
+  return typeof value === "symbol" ? "symbol" : String(value);
+}
+
 // What an output holds, as text: each element's type (numbered as first met), key and props, a
 // prop's value when it is a primitive, an element or an array, its kind otherwise. Two renders
 // that differ only in the identity of a callback or an object read the same.
 function signatureOf(output: unknown, types: Map<unknown, number>): string {
-  const parts: string[] = [];
-  const visit = (value: unknown, depth: number): void => {
-    if (parts.length >= SIGNATURE_PARTS || depth > SIGNATURE_DEPTH) return;
-    if (Array.isArray(value)) {
-      parts.push("[");
-      for (const item of value) visit(item, depth + 1);
-      parts.push("]");
-    } else if (isElement(value)) {
-      if (!types.has(value.type)) types.set(value.type, types.size);
-      parts.push(`<${types.get(value.type)} ${String(value.key)}`);
-      const props = value.props ?? {};
-      for (const name of Object.keys(props).sort()) {
-        parts.push(name);
-        visit(props[name], depth + 1);
-      }
-      parts.push(">");
-    } else if (typeof value === "function" || (typeof value === "object" && value !== null))
-      parts.push(typeof value);
-    else parts.push(typeof value === "symbol" ? "symbol" : String(value));
-  };
-  visit(output, 0);
-  return parts.join(" ");
+  const signature: Signature = { parts: [], types };
+  signValue(signature, output, 0);
+  return signature.parts.join(" ");
 }
 
 // A list shows when an array the output holds carries every one of its items.
@@ -238,6 +272,31 @@ function sampleOf(kind: ReliedKind, name: string, ctx: ConfirmationContext): unk
   return kind === "number" ? 41.5 : false;
 }
 
+const reliedFailed = (note: string): ConfirmationResult => ({
+  ok: false,
+  name: "relied-props",
+  notes: [note],
+});
+
+// The sample each relied prop is given: the record's own, or one of its kind.
+function samplesFor(
+  relied: Readonly<Record<string, ReliedKind>>,
+  given: Readonly<Record<string, unknown>> | undefined,
+  ctx: ConfirmationContext,
+): Record<string, unknown> {
+  const props: Record<string, unknown> = {};
+  for (const [name, kind] of Object.entries(relied))
+    props[name] = given?.[name] ?? sampleOf(kind, name, ctx);
+  return props;
+}
+
+// Renders the candidate with the props given, standing in for its first mounted record.
+function rendererOf(candidate: Candidate, ctx: ConfirmationContext) {
+  const component = innerOf(candidate.value) ?? candidate.value;
+  const [mounted] = candidate.records ?? [];
+  return (given: Record<string, unknown>) => ctx.render(component, given, mounted);
+}
+
 // The member's relied props, as the member table names them: a text, a number, a callback,
 // a node or a list given as a sample must reach the output, and a flag must change what the
 // output holds.
@@ -246,21 +305,17 @@ function reliedPropsConfirm(
   candidate: Candidate,
   ctx: ConfirmationContext,
 ): ConfirmationResult {
-  const failed = (note: string) => ({ ok: false, name: "relied-props", notes: [note] });
   const relied = ctx.members.find((member) => member.path === how.member)?.props;
-  if (!relied) return failed("the member table names no props for it");
-  const props: Record<string, unknown> = {};
-  for (const [name, kind] of Object.entries(relied))
-    props[name] = how.samples?.[name] ?? sampleOf(kind, name, ctx);
-  const component = innerOf(candidate.value) ?? candidate.value;
-  const [mounted] = candidate.records ?? [];
+  if (!relied) return reliedFailed("the member table names no props for it");
+  const props = samplesFor(relied, how.samples, ctx);
+  const render = rendererOf(candidate, ctx);
   const types = new Map<unknown, number>();
   const drawn = (given: Record<string, unknown>): string | null => {
-    const result = ctx.render(component, given, mounted);
+    const result = render(given);
     return result.ok ? signatureOf(result.output, types) : null;
   };
-  const first = ctx.render(component, props, mounted);
-  if (!first.ok) return failed("the render threw with the relied props");
+  const first = render(props);
+  if (!first.ok) return reliedFailed("the render threw with the relied props");
   const base = signatureOf(first.output, types);
   const missing = Object.entries(relied)
     .filter(([name, kind]) => kind !== "boolean" && !shows(first.output, props[name]))
@@ -268,11 +323,11 @@ function reliedPropsConfirm(
   const flags = Object.keys(relied).filter((name) => relied[name] === "boolean");
   // A flag is judged by what it changes, so two renders of the same props must read the same.
   if (flags.length > 0 && drawn(props) !== base)
-    return failed("two renders of the same props differ");
-  for (const flag of flags) if (drawn({ ...props, [flag]: true }) === base) missing.push(flag);
+    return reliedFailed("two renders of the same props differ");
+  missing.push(...flags.filter((flag) => drawn({ ...props, [flag]: true }) === base));
   return missing.length === 0
     ? { ok: true, name: "relied-props", notes: [] }
-    : failed(`relied props the output does not show: ${missing.join(", ")}`);
+    : reliedFailed(`relied props the output does not show: ${missing.join(", ")}`);
 }
 
 type Confirmer = (

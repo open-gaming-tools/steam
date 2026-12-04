@@ -91,6 +91,8 @@ export {
   arraysIn,
   dataProvidedAbove,
   indexMounted,
+  indexTimed,
+  indexing,
   isKeyedList,
   isOfType,
   keyedListOf,
@@ -109,24 +111,38 @@ export {
   type PanelRead,
   type RecordLike,
   asRecord,
+  committedRoot,
   panelChain,
   panelDocumentOf,
   readPanel,
   rootCommitted,
 } from "./quick-access";
 export {
+  QUICK_ACCESS_TABS_RECORD,
+  QUICK_ACCESS_TAB_KEYS,
+  overlayLevelOf,
+  tabContentOf,
+  tabRowsOf,
+  tabsInList,
+  tabsOver,
+} from "./quick-access-tabs";
+export {
   LATER_READS,
   type Resolution,
   type ResolveOptions,
+  listRecords,
+  listTypes,
   mountedRecords,
   mountedTypes,
   settleRecord,
+  settling,
   shapeOf,
 } from "./resolve";
 export { type ClientScope, contextScope } from "./scope";
 export { type DispatcherSlot, dispatcherSlotOf, simulateRender } from "./simulate";
 export {
   type RootContainer,
+  type WalkState,
   containerRecordOf,
   firstHostNode,
   hasAlternate,
@@ -134,6 +150,9 @@ export {
   isInstanceOf,
   recordOf,
   rootContainersOf,
+  startWalk,
   typesOf,
   walk,
+  walkOn,
 } from "./tree";
+export { type Timer, type TimerDeps, type Work, perform, timerFrom } from "./work";

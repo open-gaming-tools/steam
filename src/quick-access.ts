@@ -2,7 +2,7 @@
 // memoizes for its tabs, the chain of records from it up through the portal into the panel's
 // window, and the element that holds that window in the main window's document. Reads only.
 import type { CriteriaRecord, VerifiedBuild } from "./criteria";
-import { isNodeLike } from "./inspect";
+import { isElementNode, isNodeLike } from "./inspect";
 import { propsOf } from "./mounted";
 import { firstHostNode } from "./tree";
 
@@ -22,6 +22,7 @@ const ROOT_BUILDS: readonly VerifiedBuild[] = Object.freeze([
   { build: "1794424036" },
   { build: "1794536281" },
   { build: "1795048523" },
+  { build: "1795567705" },
 ]);
 
 export const PANEL_ROOT_RECORD = Object.freeze<CriteriaRecord>({
@@ -77,29 +78,31 @@ const topOf = (record: RecordLike): RecordLike | null => {
   return null;
 };
 
-// Of a record and its pair, the one the committed tree holds: its chain reaches the root record
-// the tree's root currently names.
-function committed(record: RecordLike): RecordLike | null {
-  for (const candidate of [record, asRecord(record.alternate)]) {
-    if (!candidate) continue;
-    const top = topOf(candidate);
-    const root = asRecord(top?.stateNode) as { current?: unknown } | null;
-    if (top && root && root.current === top) return candidate;
-  }
-  return null;
+// Whether a record's chain reaches the root record the tree's root currently names.
+function reachesCurrent(record: RecordLike): boolean {
+  const top = topOf(record);
+  const root = asRecord(top?.stateNode) as { current?: unknown } | null;
+  return top !== null && root !== null && root.current === top;
 }
 
+// Of a record and its pair, the one the committed tree holds.
+function committed(record: RecordLike): RecordLike | null {
+  const pair = [record, asRecord(record.alternate)];
+  return pair.find((candidate) => candidate !== null && reachesCurrent(candidate)) ?? null;
+}
+
+// The panel root's record the committed tree holds, or null.
+export const committedRoot = (panelRoot: unknown): RecordLike | null =>
+  committed(asRecord(panelRoot) ?? {});
+
 // Whether the root's record, or its pair, is still in the committed tree.
-export const rootCommitted = (panelRoot: unknown): boolean =>
-  committed(asRecord(panelRoot) ?? {}) !== null;
+export const rootCommitted = (panelRoot: unknown): boolean => committedRoot(panelRoot) !== null;
 
 function hostOf(links: readonly RecordLike[]): Element | null {
   for (const link of links.slice(0, LAYER_LINKS)) {
     const node = link.stateNode;
-    if (!isNodeLike(node) || node.nodeType !== 1) continue;
-    for (const child of Array.from((node as Element).children))
-      if (child.childElementCount === 0) return child;
-    return null;
+    if (isElementNode(node))
+      return Array.from(node.children).find((child) => child.childElementCount === 0) ?? null;
   }
   return null;
 }
@@ -111,49 +114,64 @@ export interface PanelChain {
   readonly host: Element | null;
 }
 
-// The root's committed record, `count` records above its portal and the panel's box.
-export function panelChain(panelRoot: unknown, count: number): PanelChain | string {
-  const root = committed(asRecord(panelRoot) ?? {});
-  const rootProps = root ? propsOf(root) : null;
-  if (!root || !rootProps) return "the panel's root is not in the committed tree";
-  let portal: RecordLike | null = asRecord(root.return);
+// The portal a few records above the panel's root.
+function portalAbove(root: RecordLike): RecordLike | null {
+  let portal = asRecord(root.return);
   for (let link = 0; portal && !isPortal(portal) && link < PORTAL_LINKS; link++)
     portal = asRecord(portal.return);
-  if (!portal || !isPortal(portal)) return "no portal above the panel's root";
+  return portal && isPortal(portal) ? portal : null;
+}
+
+// The records above a record, nearest first, at most `count` of them.
+function linksAbove(record: RecordLike, count: number): RecordLike[] {
   const links: RecordLike[] = [];
-  let up: RecordLike | null = portal;
-  for (let link = 0; up && link < Math.max(count, LAYER_LINKS); link++) {
+  let up: RecordLike | null = record;
+  for (let link = 0; up && link < count; link++) {
     up = asRecord(up.return);
     if (up) links.push(up);
   }
+  return links;
+}
+
+// The root's committed record, `count` records above its portal and the panel's box.
+export function panelChain(panelRoot: unknown, count: number): PanelChain | string {
+  const root = committedRoot(panelRoot);
+  const rootProps = root ? propsOf(root) : null;
+  if (!root || !rootProps) return "the panel's root is not in the committed tree";
+  const portal = portalAbove(root);
+  if (!portal) return "no portal above the panel's root";
+  const links = linksAbove(portal, Math.max(count, LAYER_LINKS));
   return { rootProps, links, host: hostOf(links) };
 }
 
 // The panel window's document: the one the root's first host node sits in.
 export function panelDocumentOf(panelRoot: unknown): Document | null {
-  const root = committed(asRecord(panelRoot) ?? {});
+  const root = committedRoot(panelRoot);
   return (root && firstHostNode(root, HOST_WALK)?.ownerDocument) || null;
 }
 
 export interface PanelRead {
   // The panel shows its whole window: the box lies inside the main window.
   readonly wide: boolean;
-  // The width the narrow panel shows, read while narrow; null while the panel reads wide.
+  // The width the narrow panel shows, read while narrow; null while the panel reads wide, and
+  // while it is closed.
   readonly narrow: number | null;
   // The panel's window.
   readonly window: { readonly width: number; readonly height: number };
 }
 
-// The panel is wide when its box lies wholly inside the main window.
+// The client takes the box out of layout while the panel is closed: it then has no size.
+const outOfLayout = (box: DOMRect): boolean => box.width === 0 && box.height === 0;
+
+// The panel is wide when its box lies wholly inside the main window. A box out of layout lies
+// nowhere, so a closed panel reads neither wide nor narrow.
 export function readPanel(host: Element, panel: Document | null): PanelRead | string {
   const main = host.ownerDocument.defaultView;
   const panelWindow = panel?.defaultView;
   if (!main || !panelWindow || !host.isConnected) return "the panel's windows are gone";
+  const window = { width: panelWindow.innerWidth, height: panelWindow.innerHeight };
   const box = host.getBoundingClientRect();
+  if (outOfLayout(box)) return { wide: false, narrow: null, window };
   const wide = box.left >= -EDGE && box.right <= main.innerWidth + EDGE;
-  return {
-    wide,
-    narrow: wide ? null : Math.max(0, main.innerWidth - box.left),
-    window: { width: panelWindow.innerWidth, height: panelWindow.innerHeight },
-  };
+  return { wide, narrow: wide ? null : Math.max(0, main.innerWidth - box.left), window };
 }

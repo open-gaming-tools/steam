@@ -1,13 +1,18 @@
 // The client's game menu: the class that draws the context menu of one app, the entry and submenu
 // components its top-level list holds, and the check that finds that list, with its app, among the
 // arrays of an output. Reads only; a read that throws answers nothing.
-import type { Candidate, CriteriaRecord, Criterion, EvaluationContext } from "./criteria";
+import type {
+  Candidate,
+  CriteriaRecord,
+  Criterion,
+  EvaluationContext,
+  VerifiedBuild,
+} from "./criteria";
 import { isElement, kindOf } from "./inspect";
 import { propsOf } from "./mounted";
 
-// The props a game menu's parts receive: the app's overview and its id
-// on the menu's class and on an element that names the app, and the list of target apps on the
-// two components that carry it.
+// The props a game menu's parts receive: the app's overview and its id on the menu's class and on
+// an element that names the app, and the list of target apps on the two components that carry it.
 export const GAME_MENU_PROPS = Object.freeze({
   overview: "overview",
   appId: "appid",
@@ -72,6 +77,44 @@ const ownElementsOf = (list: readonly unknown[], own?: OwnElement) =>
 
 const typeOf = (element: unknown) => read(element, "type");
 
+// The app two pieces of evidence name together: either one when the other names none, several
+// when they differ.
+function joinEvidence(
+  app: number | null,
+  named: number | "several" | null,
+): number | "several" | null {
+  if (named === null) return app;
+  return app === null || app === named ? named : "several";
+}
+
+interface ListCount {
+  entries: number;
+  submenus: number;
+  app: number | null;
+}
+
+function countPart(count: ListCount, type: unknown, parts: MenuParts): void {
+  if (type === parts.entry) count.entries++;
+  else if (type === parts.submenu) count.submenus++;
+}
+
+// A list's own elements counted by part, with the app they name; null once two name different
+// apps or one names several.
+function countList(
+  owned: readonly unknown[],
+  parts: MenuParts,
+  props: GameMenuProps,
+): ListCount | null {
+  const count: ListCount = { entries: 0, submenus: 0, app: null };
+  for (const element of owned) {
+    countPart(count, typeOf(element), parts);
+    const joined = joinEvidence(count.app, evidenceOf(element, props));
+    if (joined === "several") return null;
+    count.app = joined;
+  }
+  return count;
+}
+
 // Whether this very array is a top-level list: at most 64 own elements, an entry and a submenu
 // among them, and exactly one app named.
 function listPasses(
@@ -82,18 +125,54 @@ function listPasses(
 ): MenuList | null {
   const owned = ownElementsOf(list, own);
   if (owned.length === 0 || owned.length > OWN_MOST) return null;
-  let entries = 0;
-  let submenus = 0;
-  let app: number | null = null;
-  for (const element of owned) {
-    const type = typeOf(element);
-    if (type === parts.entry) entries++;
-    else if (type === parts.submenu) submenus++;
-    const named = evidenceOf(element, props);
-    if (named === "several" || (named !== null && app !== null && named !== app)) return null;
-    app = named ?? app;
+  const count = countList(owned, parts, props);
+  return count && count.entries > 0 && count.submenus > 0 && count.app !== null
+    ? { list, appId: count.app }
+    : null;
+}
+
+interface ListSearch {
+  readonly parts: MenuParts;
+  readonly props: GameMenuProps;
+  readonly own: OwnElement | undefined;
+  // Props may lead back to an array already read, which is not read again.
+  readonly seen: Set<unknown>;
+  elements: number;
+}
+
+function searchValue(search: ListSearch, value: unknown, depth: number): MenuList | null {
+  if (depth > DEPTH || search.elements >= ELEMENTS) return null;
+  if (Array.isArray(value)) return searchArray(search, value, depth);
+  return searchElement(search, value, depth);
+}
+
+function searchArray(search: ListSearch, array: unknown[], depth: number): MenuList | null {
+  if (search.seen.has(array)) return null;
+  search.seen.add(array);
+  return (
+    listPasses(array, search.parts, search.props, search.own) ??
+    firstListIn(search, array, depth + 1)
+  );
+}
+
+function searchElement(search: ListSearch, value: unknown, depth: number): MenuList | null {
+  if (!isElement(value) || search.own?.(value) === true) return null;
+  search.elements++;
+  const given = read(value, "props");
+  if (typeof given !== "object" || given === null) return null;
+  return firstListIn(search, Object.values(given), depth + 1);
+}
+
+function firstListIn(
+  search: ListSearch,
+  values: readonly unknown[],
+  depth: number,
+): MenuList | null {
+  for (const value of values) {
+    const found = searchValue(search, value, depth);
+    if (found) return found;
   }
-  return entries > 0 && submenus > 0 && app !== null ? { list, appId: app } : null;
+  return null;
 }
 
 // A game menu's top-level list among the arrays of `value` (the value itself, and the arrays the
@@ -105,58 +184,58 @@ export function topLevelListOf(
   own?: OwnElement,
 ): MenuList | null {
   if (parts.entry == null || parts.submenu == null || parts.entry === parts.submenu) return null;
-  const seen = new Set<unknown>();
-  let elements = 0;
-  const visit = (item: unknown, depth: number): MenuList | null => {
-    if (depth > DEPTH || elements >= ELEMENTS) return null;
-    if (Array.isArray(item)) {
-      if (seen.has(item)) return null;
-      seen.add(item);
-      const found = listPasses(item, parts, props, own);
-      if (found) return found;
-      for (const inner of item) {
-        const deeper = visit(inner, depth + 1);
-        if (deeper) return deeper;
-      }
-      return null;
-    }
-    if (!isElement(item) || own?.(item) === true) return null;
-    elements++;
-    const given = read(item, "props");
-    if (typeof given !== "object" || given === null) return null;
-    for (const held of Object.values(given)) {
-      const deeper = visit(held, depth + 1);
-      if (deeper) return deeper;
-    }
-    return null;
-  };
   try {
-    return visit(value, 0);
+    return searchValue({ parts, props, own, seen: new Set(), elements: 0 }, value, 0);
   } catch {
     return null;
   }
+}
+
+interface PartsMet {
+  readonly entries: Set<unknown>;
+  readonly submenus: Set<unknown>;
+}
+
+// Sorts an own element of a list by what it draws: an entry is a class given a text, a submenu a
+// component of another kind given a list.
+function sortPart(element: unknown, met: PartsMet): void {
+  const type = typeOf(element);
+  const children = read(read(element, "props"), "children");
+  const kind = kindOf(type);
+  if (kind === "class" && typeof children === "string") met.entries.add(type);
+  else if (OTHER_KINDS.has(kind) && Array.isArray(children)) met.submenus.add(type);
 }
 
 // The entry and submenu components a list's own elements give: the one class whose elements have
 // a text as children, and the one component of another kind whose elements hold a list as
 // children. Anything else answers what it met.
 export function menuPartsOf(list: readonly unknown[], own?: OwnElement): MenuParts | string {
-  const entries = new Set<unknown>();
-  const submenus = new Set<unknown>();
+  const met: PartsMet = { entries: new Set(), submenus: new Set() };
   try {
-    for (const element of ownElementsOf(list, own)) {
-      const type = typeOf(element);
-      const children = read(read(element, "props"), "children");
-      const kind = kindOf(type);
-      if (kind === "class" && typeof children === "string") entries.add(type);
-      else if (OTHER_KINDS.has(kind) && Array.isArray(children)) submenus.add(type);
-    }
+    for (const element of ownElementsOf(list, own)) sortPart(element, met);
   } catch {
     return "the list could not be read";
   }
+  const { entries, submenus } = met;
   if (entries.size === 1 && submenus.size === 1)
     return { entry: [...entries][0], submenu: [...submenus][0] };
   return `${entries.size} entry types and ${submenus.size} submenu types`;
+}
+
+function readMenuList(
+  record: unknown,
+  props: GameMenuProps,
+  own?: OwnElement,
+): (MenuList & { readonly parts: MenuParts }) | string {
+  const app = appOfOverview(read(propsOf(record), props.overview), props);
+  if (app === null) return "the record names no app";
+  const list = read(propsOf(read(record, "child")), "children");
+  if (!Array.isArray(list)) return "the record below holds no list";
+  const parts = menuPartsOf(list, own);
+  if (typeof parts === "string") return parts;
+  const found = listPasses(list, parts, props, own);
+  if (found === null) return "the list is no top-level list";
+  return found.appId === app ? { ...found, parts } : "the list names another app";
 }
 
 // Of a mounted record of the menu's class, the list the record below it receives as children,
@@ -167,15 +246,7 @@ export function menuListOf(
   own?: OwnElement,
 ): (MenuList & { readonly parts: MenuParts }) | string {
   try {
-    const app = appOfOverview(read(propsOf(record), props.overview), props);
-    if (app === null) return "the record names no app";
-    const list = read(propsOf(read(record, "child")), "children");
-    if (!Array.isArray(list)) return "the record below holds no list";
-    const parts = menuPartsOf(list, own);
-    if (typeof parts === "string") return parts;
-    const found = listPasses(list, parts, props, own);
-    if (found === null) return "the list is no top-level list";
-    return found.appId === app ? { ...found, parts } : "the list names another app";
+    return readMenuList(record, props, own);
   } catch {
     return "the record could not be read";
   }
@@ -211,20 +282,21 @@ export function menuListPasses(
   );
 }
 
-const NEVER_VERIFIED = Object.freeze([]);
+// The builds the menu's reading is verified on.
+const MENU_BUILDS: readonly VerifiedBuild[] = Object.freeze([{ build: "1795567705" }]);
 
-// The record is not verified on any client build that runs ES modules, so it is searched and
-// reported there, never handed out.
+// A reader keeps its own list of the builds the menu is verified on as it finds it, and hands the
+// menu out on those alone.
 export const GAME_MENU_RECORD = Object.freeze<CriteriaRecord>({
   capability: "game-menu",
   target: "mounted-type",
   mountsLater: true,
   groups: [
-    { name: "shape", criteria: [{ is: "kind", oneOf: ["class"] }], verified: NEVER_VERIFIED },
+    { name: "shape", criteria: [{ is: "kind", oneOf: ["class"] }], verified: MENU_BUILDS },
     {
       name: "app",
       criteria: [{ is: "names-app", prop: GAME_MENU_PROPS.overview, id: GAME_MENU_PROPS.appId }],
-      verified: NEVER_VERIFIED,
+      verified: MENU_BUILDS,
     },
     {
       name: "list",
@@ -236,10 +308,10 @@ export const GAME_MENU_RECORD = Object.freeze<CriteriaRecord>({
           apps: GAME_MENU_PROPS.apps,
         },
       ],
-      verified: NEVER_VERIFIED,
+      verified: MENU_BUILDS,
     },
   ],
   required: 3,
   confirm: { by: "mounted" },
-  verified: NEVER_VERIFIED,
+  verified: MENU_BUILDS,
 });
