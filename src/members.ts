@@ -1,5 +1,7 @@
 // The member table: the records of the client's components the package names, each under its
-// path, as data; the ones found among the mounted types and for the others why none is searched.
+// path, as data; the ones found among the mounted types and for the others why none is searched. A
+// searched record carries the fingerprint it was verified with, so one that changes is verified
+// again.
 import type { ReliedMember } from "./confirm";
 import type { CriteriaGroup, CriteriaRecord, Criterion, VerifiedBuild } from "./criteria";
 
@@ -63,6 +65,7 @@ export const MEMBER_RECORDS: readonly CriteriaRecord[] = Object.freeze<CriteriaR
     required: 2,
     confirm: { by: "criteria", criteria: [{ is: "node-ref" }] },
     verified: FOCUS_BUILDS,
+    fingerprint: "a99265ac",
   },
   withheld("focus.moveTo", "the request to move focus is a method of each navigation node"),
   withheld(
@@ -108,6 +111,7 @@ export const MEMBER_RECORDS: readonly CriteriaRecord[] = Object.freeze<CriteriaR
     required: 2,
     confirm: { by: "relied-props", member: "choice.PickerRow" },
     verified: ON_ES_BUILD,
+    fingerprint: "9e705fca",
   },
   {
     // A forward ref whose records hand their click handler and children to the forward ref below
@@ -131,6 +135,7 @@ export const MEMBER_RECORDS: readonly CriteriaRecord[] = Object.freeze<CriteriaR
     required: 3,
     confirm: { by: "relied-props", member: "controls.ActionButton" },
     verified: ON_ES_BUILD,
+    fingerprint: "a76c61fd",
   },
   withheld(
     "controls.LabeledRow",
@@ -160,6 +165,7 @@ export const MEMBER_RECORDS: readonly CriteriaRecord[] = Object.freeze<CriteriaR
     required: 2,
     confirm: { by: "relied-props", member: "controls.ToggleRow" },
     verified: ON_ES_BUILD,
+    fingerprint: "5bf273d1",
   },
   {
     // The client's own rows that draw it as their first record pass these groups too, and are
@@ -185,6 +191,7 @@ export const MEMBER_RECORDS: readonly CriteriaRecord[] = Object.freeze<CriteriaR
     required: 2,
     confirm: { by: "relied-props", member: "controls.SliderRow", samples: RANGE },
     verified: ON_ES_BUILD,
+    fingerprint: "75f72020",
   },
   {
     // The forward ref given a text and a change callback whose render is the input element itself.
@@ -208,6 +215,7 @@ export const MEMBER_RECORDS: readonly CriteriaRecord[] = Object.freeze<CriteriaR
     required: 3,
     confirm: { by: "relied-props", member: "controls.TextInput" },
     verified: ON_ES_BUILD,
+    fingerprint: "65934564",
   },
   withheld("page.ContentArea", "no record tells it apart yet"),
   {
@@ -238,6 +246,7 @@ export const MEMBER_RECORDS: readonly CriteriaRecord[] = Object.freeze<CriteriaR
     required: 3,
     confirm: { by: "relied-props", member: "page.ControlGroup" },
     verified: UNVERIFIED,
+    fingerprint: "3f26cf6c",
   },
   withheld(
     "page.TabStrip",
@@ -265,6 +274,7 @@ export const MEMBER_RECORDS: readonly CriteriaRecord[] = Object.freeze<CriteriaR
     required: 3,
     confirm: { by: "relied-props", member: "text.RichText" },
     verified: ON_ES_BUILD,
+    fingerprint: "76da5d02",
   },
   withheld("dialogs.open", "no read-only confirmation of an opener is known yet"),
   withheld("choice.openMenu", "no read-only confirmation of an opener is known yet"),

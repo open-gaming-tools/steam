@@ -314,4 +314,5 @@ export const GAME_MENU_RECORD = Object.freeze<CriteriaRecord>({
   required: 3,
   confirm: { by: "mounted" },
   verified: MENU_BUILDS,
+  fingerprint: "70584cd5",
 });

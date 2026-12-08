@@ -38,6 +38,7 @@ export const PANEL_ROOT_RECORD = Object.freeze<CriteriaRecord>({
   required: 1,
   confirm: { by: "mounted" },
   verified: ROOT_BUILDS,
+  fingerprint: "fe1890df",
 });
 
 // How far up the root's chain the portal sits, and how many links reach the root of the tree.

@@ -2,17 +2,19 @@ import * as React from "react";
 import { describe, expect, it } from "vitest";
 import { clientBuildOf } from "../src/build";
 import { RECORDED_CODES, buttonCodesFrom } from "../src/button-codes";
-import type { ConfirmationContext } from "../src/confirm";
+import type { ConfirmationContext, ReliedMember } from "../src/confirm";
 import {
   type Candidate,
   type CriteriaRecord,
   type Criterion,
+  type CustomCriterionKeys,
   elementsIn,
   outputCarries,
   validateCriteriaRecord,
 } from "../src/criteria";
+import { fingerprintOf } from "../src/fingerprint";
 import { kindOf } from "../src/inspect";
-import { MEMBER_RECORDS } from "../src/members";
+import { MEMBER_RECORDS, RELIED_PROPS } from "../src/members";
 import { type MountedIndex, dataProvidedAbove, indexTimed, indexMounted } from "../src/mounted";
 import { settleRecord, settling } from "../src/resolve";
 import { dispatcherSlotOf, simulateRender } from "../src/simulate";
@@ -39,6 +41,16 @@ const record = (
   verified: [{ build: BUILD }],
   ...fields,
 });
+
+// The record as one just verified: with the fingerprint it reads now.
+const verifiedNow = (read: CriteriaRecord, relied?: readonly ReliedMember[]): CriteriaRecord => ({
+  ...read,
+  fingerprint: fingerprintOf(read, relied),
+});
+
+// What the rules say of a record whose fingerprint is its own.
+const problemsOf = (read: CriteriaRecord, keys?: CustomCriterionKeys) =>
+  validateCriteriaRecord(verifiedNow(read), keys);
 
 const candidate = (value: unknown): Candidate => ({ value, kind: kindOf(value) });
 
@@ -103,15 +115,14 @@ describe("the engine", () => {
       { is: "render", props: {}, expect: {}, source: "function(){}" },
       { is: "no-such-criterion" },
     ] as unknown as Criterion[];
+    expect(problemsOf(base)).toHaveLength(0);
     for (const criterion of forbidden)
-      expect(validateCriteriaRecord({ ...base, groups: [group("g", criterion)] })).not.toHaveLength(
-        0,
-      );
-    expect(validateCriteriaRecord({ ...base, groups: [] })).not.toHaveLength(0);
-    expect(validateCriteriaRecord({ ...base, required: 2 })).not.toHaveLength(0);
+      expect(problemsOf({ ...base, groups: [group("g", criterion)] })).not.toHaveLength(0);
+    expect(problemsOf({ ...base, groups: [] })).not.toHaveLength(0);
+    expect(problemsOf({ ...base, required: 2 })).not.toHaveLength(0);
     const named = record({ groups: [group("g", { is: "members", functions: ["createElement"] })] });
-    expect(validateCriteriaRecord(named)).not.toHaveLength(0);
-    expect(validateCriteriaRecord({ ...named, library: true })).toHaveLength(0);
+    expect(problemsOf(named)).not.toHaveLength(0);
+    expect(problemsOf({ ...named, library: true })).toHaveLength(0);
     const held = { ...base, groups: [], required: 0, withheld: "not read yet" };
     expect(validateCriteriaRecord(held)).toHaveLength(0);
     expect(validateCriteriaRecord({ ...held, withheld: " " })).not.toHaveLength(0);
@@ -122,16 +133,92 @@ describe("the engine", () => {
         { ...group("arity", { is: "parameters", count: 1 }), essential: true },
       ],
     });
-    expect(validateCriteriaRecord(twoEssential)).toEqual([expect.stringContaining("essential")]);
-    for (const real of MEMBER_RECORDS) expect(validateCriteriaRecord(real)).toHaveLength(0);
+    expect(problemsOf(twoEssential)).toEqual([expect.stringContaining("essential")]);
   });
 
   it("takes a custom criterion only with the keys its caller names for it", () => {
     const tied = record({ groups: [group("client", { is: "custom", name: "tied", by: "scope" })] });
-    expect(validateCriteriaRecord(tied)).toEqual([expect.stringContaining("unknown criterion")]);
-    expect(validateCriteriaRecord(tied, { tied: ["by"] })).toHaveLength(0);
-    expect(validateCriteriaRecord(tied, { tied: [] })).toEqual([
+    expect(problemsOf(tied)).toEqual([expect.stringContaining("unknown criterion")]);
+    expect(problemsOf(tied, { tied: ["by"] })).toHaveLength(0);
+    expect(problemsOf(tied, { tied: [] })).toEqual([
       expect.stringContaining("carries a key the rules forbid: by"),
+    ]);
+  });
+
+  it("refuses a record edited since it was verified", () => {
+    const table: ReliedMember[] = [
+      { path: "thing", props: { label: "text", onChange: "function" } },
+    ];
+    const shape = group(
+      "shape",
+      { is: "kind", oneOf: ["function"] },
+      { is: "parameters", count: 1 },
+    );
+    const place = group("place", { is: "mounted", min: 2 });
+    const searched = record({
+      target: "mounted-type",
+      groups: [shape, place],
+      required: 1,
+      confirm: { by: "relied-props", member: "thing" },
+    });
+    const verified = verifiedNow(searched, table);
+    const edits: [Partial<CriteriaRecord>, readonly ReliedMember[]][] = [
+      [{ groups: [group("shape", { is: "kind", oneOf: ["class"] }), place] }, table],
+      [{ groups: [{ ...shape, essential: true }, place] }, table],
+      [{ groups: [place, shape] }, table],
+      [{ required: 2 }, table],
+      [{ target: "mounted" }, table],
+      [{ innermost: true }, table],
+      [{ renders: 4 }, table],
+      [{ confirm: { by: "relied-props", member: "thing", samples: { label: "a" } } }, table],
+      [{ confirm: { by: "mounted" } }, table],
+      [{}, [{ path: "thing", props: { label: "text", onChange: "function", icon: "node" } }]],
+      [{}, [{ path: "thing", props: { label: "node", onChange: "function" } }]],
+      [{}, []],
+    ];
+
+    expect(validateCriteriaRecord(verified, {}, table)).toEqual([]);
+    for (const [edit, relied] of edits)
+      expect(validateCriteriaRecord({ ...verified, ...edit }, {}, relied)).toEqual([
+        expect.stringContaining("changed since it was verified"),
+      ]);
+    expect(validateCriteriaRecord(searched, {}, table)).toEqual([
+      expect.stringContaining("carries no fingerprint"),
+    ]);
+  });
+
+  it("takes a record whose names, reasons and verified builds alone changed", () => {
+    const table: ReliedMember[] = [{ path: "thing", props: { label: "text" } }];
+    const searched = record({
+      target: "mounted-type",
+      groups: [group("shape", { is: "kind", oneOf: ["function"] })],
+      confirm: { by: "relied-props", member: "thing" },
+    });
+    const verified = verifiedNow(searched, table);
+    const renamed: CriteriaRecord = {
+      fingerprint: verified.fingerprint,
+      confirm: { member: "other.Thing", by: "relied-props" },
+      verified: [{ build: "1" }, { build: "2" }],
+      required: 1,
+      groups: [{ verified: [], criteria: [{ oneOf: ["function"], is: "kind" }], name: "kind" }],
+      target: "mounted-type",
+      capability: "other.Thing",
+    };
+    const moved = [{ props: { label: "text" }, path: "other.Thing" }] as const;
+
+    expect(validateCriteriaRecord(renamed, {}, moved)).toEqual([]);
+    expect(fingerprintOf(renamed, moved)).toMatch(/^[0-9a-f]{8}$/);
+  });
+
+  it("holds its own records as they were verified, with the props each is confirmed by", () => {
+    for (const real of MEMBER_RECORDS)
+      expect(validateCriteriaRecord(real, {}, RELIED_PROPS), real.capability).toEqual([]);
+    const toggle = MEMBER_RECORDS.find((held) => held.capability === "controls.ToggleRow");
+    const fewer = RELIED_PROPS.map((row) =>
+      row.path === "controls.ToggleRow" ? { ...row, props: { checked: "boolean" as const } } : row,
+    );
+    expect(validateCriteriaRecord(toggle as CriteriaRecord, {}, fewer)).toEqual([
+      expect.stringContaining("changed since it was verified"),
     ]);
   });
 

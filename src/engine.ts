@@ -50,6 +50,7 @@ export {
   resolveRecord,
   validateCriteriaRecord,
 } from "./criteria";
+export { fingerprintOf } from "./fingerprint";
 export {
   GAME_MENU_PROPS,
   GAME_MENU_RECORD,

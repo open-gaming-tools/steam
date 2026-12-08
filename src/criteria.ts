@@ -2,6 +2,8 @@
 // candidate by its shape and by where its records sit, never by names, module numbers or source
 // text. What only a host knows (a window, a panel, how it tied a value to the client) is a host
 // criterion, which the host's reader answers.
+import type { ReliedMember } from "./confirm";
+import { fingerprintOf } from "./fingerprint";
 import {
   type ValueKind,
   descriptorShape,
@@ -231,6 +233,9 @@ export interface CriteriaRecord {
   readonly required: number;
   readonly confirm: Confirmation;
   readonly verified: readonly VerifiedBuild[];
+  // The record's fingerprint as it was verified. A record that reads another was edited since,
+  // and is refused until it is verified again.
+  readonly fingerprint?: string;
   // A part whose absence does not make the capability unavailable.
   readonly optional?: boolean;
   // Why the record is not searched yet; it reads unavailable with this.
@@ -334,9 +339,20 @@ function groupProblems(
   ];
 }
 
+// A searched record carries the fingerprint it was verified with.
+function fingerprintProblems(record: CriteriaRecord, relied: readonly ReliedMember[]): string[] {
+  const reads = fingerprintOf(record, relied);
+  if (record.fingerprint === undefined)
+    return [`the record carries no fingerprint; it reads ${reads}`];
+  if (record.fingerprint === reads) return [];
+  return [`the record changed since it was verified: its fingerprint reads ${reads}`];
+}
+
+// `relied` is the member table a record's confirmation reads, whose props its fingerprint covers.
 export function validateCriteriaRecord(
   record: CriteriaRecord,
   customKeys: CustomCriterionKeys = {},
+  relied: readonly ReliedMember[] = [],
 ): readonly string[] {
   if (record.withheld !== undefined)
     return record.withheld.trim() === "" ? ["a withheld record names no reason"] : [];
@@ -347,6 +363,7 @@ export function validateCriteriaRecord(
       criterionProblems(criterion, record.library === true, customKeys),
     ),
     ...record.groups.flatMap((group) => groupProblems(group, record, customKeys)),
+    ...fingerprintProblems(record, relied),
   ];
 }
 
