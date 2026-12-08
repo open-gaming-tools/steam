@@ -281,8 +281,8 @@ export const MEMBER_RECORDS: readonly CriteriaRecord[] = Object.freeze<CriteriaR
 ]);
 
 // The props a caller relies on each component taking: the client's own props, which a plugin
-// drawing the component passes.
-export const RELIED_PROPS: readonly ReliedMember[] = Object.freeze<ReliedMember[]>([
+// drawing the component passes. The types of the map's members are read off this table.
+export const RELIED_PROPS = Object.freeze([
   {
     path: "choice.PickerRow",
     props: {
@@ -327,7 +327,7 @@ export const RELIED_PROPS: readonly ReliedMember[] = Object.freeze<ReliedMember[
   },
   { path: "page.ControlGroup", props: { title: "text", children: "node" } },
   { path: "text.RichText", props: { text: "text" } },
-]);
+] as const satisfies readonly ReliedMember[]);
 
 const ALONE_BUILD: VerifiedBuild = Object.freeze({ build: "1795567705" });
 const ON_ALONE_BUILD: readonly VerifiedBuild[] = Object.freeze([ALONE_BUILD]);

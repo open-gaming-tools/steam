@@ -11,6 +11,7 @@ export type {
   MemberReport,
   PluginRoot,
 } from "./client-ui";
+export type { ClientComponent, MemberProps } from "./member-types";
 export type { ButtonCodes, ButtonName } from "./button-codes";
 export type {
   ClientPlaces,

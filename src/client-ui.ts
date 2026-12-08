@@ -7,6 +7,7 @@ import { type ButtonCodes, RECORDED_CODES } from "./button-codes";
 import { type ConfirmationContext, type ReliedMember, clientsReact } from "./confirm";
 import type { Candidate, CriteriaRecord, Outcome, VerifiedBuild } from "./criteria";
 import { isElementNode, readProperty } from "./inspect";
+import type { ClientComponent, MemberProps } from "./member-types";
 import { CODES_BUILDS, MEMBER_RECORDS, READ_ALONE, RELIED_PROPS } from "./members";
 import { type MountedIndex, dataProvidedAbove, indexing } from "./mounted";
 import { LATER_READS, listTypes, settling } from "./resolve";
@@ -63,18 +64,24 @@ export interface ClientUiReport {
   readonly members: readonly MemberReport[];
 }
 
+type Component<Path extends string> = ClientComponent<MemberProps<Path>>;
+
 /**
  * The members found, by family. An absent member is left out: draw your own piece in its place. Each
- * component takes the client's own props.
+ * component takes the client's own props, and is typed by the ones the reader confirms for it. A
+ * member the reader does not hand out yet stays `unknown`.
  */
 export interface ClientUiMap {
-  readonly focus?: { readonly FocusTarget?: unknown; readonly buttonCodes?: ButtonCodes };
+  readonly focus?: {
+    readonly FocusTarget?: Component<"focus.FocusTarget">;
+    readonly buttonCodes?: ButtonCodes;
+  };
   readonly choice?: { readonly PickerRow?: unknown };
   readonly controls?: {
-    readonly ActionButton?: unknown;
-    readonly ToggleRow?: unknown;
-    readonly SliderRow?: unknown;
-    readonly TextInput?: unknown;
+    readonly ActionButton?: Component<"controls.ActionButton">;
+    readonly ToggleRow?: Component<"controls.ToggleRow">;
+    readonly SliderRow?: Component<"controls.SliderRow">;
+    readonly TextInput?: Component<"controls.TextInput">;
   };
   readonly page?: { readonly ControlGroup?: unknown };
   readonly text?: { readonly RichText?: unknown };
@@ -271,15 +278,16 @@ function firstLine(detail: unknown): string {
   return (detail.split(/[\r\n]/, 1)[0] ?? "").slice(0, DETAIL_LIMIT);
 }
 
-// The members found, as a frozen object per family.
-function familiesOf(members: readonly Member[]): Record<string, Readonly<Record<string, unknown>>> {
+// The members found, as a frozen object per family. A value read from the client takes its type
+// here and nowhere else: its record confirmed the props that type names.
+function familiesOf(members: readonly Member[]): Omit<ClientUiMap, "reportFailure"> {
   const families: Record<string, Record<string, unknown>> = {};
   for (const member of members.filter((held) => held.found)) {
     const [family, name] = member.path.split(".") as [string, string];
     (families[family] ??= {})[name] = member.value;
   }
   for (const family of Object.values(families)) Object.freeze(family);
-  return families;
+  return families as Omit<ClientUiMap, "reportFailure">;
 }
 
 // A simulated render within the reader's limit; one standing in for a mounted record reads the
