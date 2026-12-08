@@ -346,12 +346,32 @@ describe("the Quick Access box", () => {
     expect(box.measure()).toEqual({ shown: true, wide: false, narrow: 348, window: size });
     panel.place(element, 426);
     expect(box.measure()).toEqual({ shown: true, wide: true, narrow: null, window: size });
-    mounted.render(panel.draw({ shown: false }));
+    mounted.render(panel.draw({ shown: false, visible: true }));
     expect(box.measure()?.shown).toBe(false);
     mounted.render(null);
     expect(box.element()).toBeNull();
     expect(box.measure()).toBeNull();
     expect(box.panelDocument()).toBeNull();
+  });
+
+  it("tells the panel shown by its root's active prop alone", async () => {
+    const panel = quickAccessPanel();
+    const mounted = mountClient(panel.draw());
+    const places = reader();
+    await places.read();
+    const box = places.quickAccess;
+    const element = box?.element();
+    if (!box || !element) throw new Error("no box");
+    panel.place(element, 932);
+
+    const shownWith = (shown: boolean, visible: boolean) => {
+      mounted.render(panel.draw({ shown, visible }));
+      return box.measure()?.shown;
+    };
+    expect(shownWith(true, true)).toBe(true);
+    expect(shownWith(true, false)).toBe(true);
+    expect(shownWith(false, true)).toBe(false);
+    expect(shownWith(false, false)).toBe(false);
   });
 
   it("measures a closed panel as neither wide nor narrow", async () => {

@@ -7,9 +7,10 @@ import { propsOf } from "./mounted";
 import { firstHostNode } from "./tree";
 
 // The props the panel's root receives: whether it shows, whether it is wide, whether its header
-// shows.
+// shows. `active` follows every opening and closing; `visible` can stay true long after the panel
+// closed.
 export const PANEL_ROOT = Object.freeze({
-  shown: "visible",
+  shown: "active",
   wide: "expanded",
   header: "showHeaderAndFooter",
 });

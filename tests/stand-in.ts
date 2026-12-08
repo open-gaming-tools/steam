@@ -330,7 +330,10 @@ export interface PanelOptions {
   // No dimming layer's element above the view.
   readonly layer?: boolean;
   readonly key?: string;
+  // The panel is open: the root's `active`.
   readonly shown?: boolean;
+  // The root's `visible`; the same as `shown` unless given.
+  readonly visible?: boolean;
   // The tab keys the root's list holds, and those whose content is mounted.
   readonly tabs?: readonly number[];
   readonly mounted?: readonly number[];
@@ -339,6 +342,7 @@ export interface PanelOptions {
 }
 
 export interface RootProps {
+  readonly active: boolean;
   readonly visible: boolean;
   readonly inputs: number;
   readonly tabs: readonly number[];
@@ -407,6 +411,7 @@ export function quickAccessPanel() {
     layer = true,
     key = "root",
     shown = true,
+    visible = shown,
     tabs = [0, 5],
     mounted = [],
     noLevel = false,
@@ -416,7 +421,8 @@ export function quickAccessPanel() {
       { portal },
       h(party ? PartyRoot : PanelRoot, {
         key,
-        visible: shown,
+        active: shown,
+        visible,
         inputs,
         tabs,
         mounted,
