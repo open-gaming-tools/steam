@@ -77,6 +77,7 @@ describe("the places reader", () => {
     const prototype = Object.getOwnPropertyNames(menu.AppMenu.prototype).join();
     const listen = vi.spyOn(EventTarget.prototype, "addEventListener");
     const timer = vi.spyOn(globalThis, "setTimeout");
+    const repeating = vi.spyOn(globalThis, "setInterval");
     const scope = scopeOver();
 
     const places = reader({ scope });
@@ -90,10 +91,11 @@ describe("the places reader", () => {
     expect(document.querySelectorAll("*").length).toBe(nodes);
     expect(Object.getOwnPropertyNames(menu.AppMenu.prototype).join()).toBe(prototype);
     expect(listen).not.toHaveBeenCalled();
-    // Each later task is one of the scheduler it was given.
+    // Each later task is one of the scheduler it was given, and none is left once the read answers.
     expect(timer).toHaveBeenCalledTimes(scope.scheduled());
-    listen.mockRestore();
-    timer.mockRestore();
+    expect(scope.outstanding()).toBe(0);
+    expect(repeating).not.toHaveBeenCalled();
+    for (const spy of [listen, timer, repeating]) spy.mockRestore();
   });
 
   it("leaves what a long read did not reach for the next, and reads no tree as none", async () => {

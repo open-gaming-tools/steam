@@ -31,6 +31,7 @@ export type {
 } from "./quick-access-tabs";
 export type { MenuList, OwnElement } from "./game-menu";
 
+/** What `createClientUi` takes. */
 export interface ClientUiOptions {
   /**
    * The React you draw with. It has to be the client's own, the one the client's plugins draw with:
@@ -62,6 +63,7 @@ export function createClientUi(options: ClientUiOptions): ClientUi {
   });
 }
 
+/** What `createClientPlaces` takes; every option may be left out. */
 export interface ClientPlacesOptions {
   /** The document of the client's shared context; the global one by default. */
   readonly document?: Document;

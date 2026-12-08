@@ -36,9 +36,6 @@
     "PROVENANCE.md"
   ],
   "sideEffects": false,
-  "engines": {
-    "node": ">=26"
-  },
   "scripts": {
     "build": "tsdown",
     "typecheck": "tsc --noEmit",

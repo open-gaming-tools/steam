@@ -12,6 +12,8 @@ client is left out, with the reason, and you draw your own piece in its place.
 
 It needs a client build whose interface runs as ES modules.
 
+The guides and the reference are at <https://open-gaming-tools.github.io/steam/>.
+
 ## Install
 
 ```sh
@@ -38,20 +40,13 @@ function useClientMap() {
   return React.useSyncExternalStore(client.subscribe, () => client.map);
 }
 
-type RowProps = {
-  label: string;
-  value: number;
-  min: number;
-  max: number;
-  step: number;
-  onChange: (value: number) => void;
-};
-
 function VolumeRow({ value, onChange }: { value: number; onChange: (value: number) => void }) {
-  const Row = useClientMap().controls?.SliderRow as React.ComponentType<RowProps> | undefined;
+  const Row = useClientMap().controls?.SliderRow;
+  // What the client calls back with is not confirmed, so the number is checked.
+  const changed = (next: unknown) => typeof next === "number" && onChange(next);
   return (
     <div data-my-plugin="">
-      {Row && <Row label="Volume" value={value} min={0} max={100} step={5} onChange={onChange} />}
+      {Row && <Row label="Volume" value={value} min={0} max={100} step={5} onChange={changed} />}
     </div>
   );
 }
@@ -59,8 +54,12 @@ function VolumeRow({ value, onChange }: { value: number; onChange: (value: numbe
 
 `client.map` holds the members found by family, and is the same object until a member joins or
 leaves. Every member is optional: check it before drawing, and draw a row of your own where the
-client has none. Each component takes the client's own props; `RELIED_PROPS`, in the engine entry,
-lists the ones the reader confirms for it.
+client has none.
+
+Each component is typed by the props the reader confirms it takes, so you draw it with no cast:
+`MemberProps<"controls.SliderRow">` names them, each by its kind and none required. A component
+takes the client's other props too, as `unknown`. What the client calls a function with is not
+confirmed, so check it before you use it. The types are types only: the package imports no React.
 
 ## What it reads
 
@@ -108,7 +107,8 @@ report.members;       // per member: found, or the reason, a detail, the reads l
 ```
 
 Reasons: `not-read`, `not-found`, `several-candidates`, `confirmation-failed`, `unverified`,
-`unconfirmed-build`, `not-clients-react`, `no-tree`, `withheld`, `failed`, `not-reached`. A detail
+`unconfirmed-build`, `not-clients-react`, `no-tree`, `withheld`, `failed`, `not-reached`. A member
+left `not-reached` is one the read ended before it looked for; the next read looks for it. A detail
 carries counts and kinds only.
 
 When a member throws while you draw it, call `map.reportFailure(path, detail)` once that draw is
@@ -142,9 +142,10 @@ menu?.topLevelOf(output); // the top-level list in what the menu's class drew, a
 it; `read()` again finds the new one. A tab's content is mounted only once the tab was shown, so
 `rows(tab)` answers why it has none: `not-in-strip`, `not-mounted`, `no-rows` or `gone`.
 `quickAccessTabs` is not handed out on any build yet: until its reading is verified on one, the
-report reads it `unverified`. `gameMenu` is found only by a read made while a game menu shows, and stays found.
-`ownElement` tells the entries you put in a menu's list yourself, so they are not counted.
-`places.report()` says why a place is absent, and the client builds its reading was verified on.
+report reads it `unverified`. `gameMenu` is found only by a read made while a game menu shows, and
+stays found. `ownElement` tells the entries you put in a menu's list yourself, so they are not
+counted. `places.report()` says why a place is absent, by the same reasons, and the client builds
+its reading was verified on.
 
 ## The engine entry
 
@@ -154,7 +155,14 @@ the simulated render, the member table and the places' records and reads. A host
 of the client than the tree composes a wider port from them. A plugin has no use for it, and it
 makes no stability promise before 1.0.
 
+A searched record carries its fingerprint, a short text over what it searches for, how it confirms
+what it found and the props its member relies on. `validateCriteriaRecord` refuses a record whose
+fingerprint is not the one it reads now, so a record that changes is verified again;
+`fingerprintOf` gives the new one. Names, reasons and the list of verified builds do not count.
+
 ## Development
+
+With the Node version in `.nvmrc` and the pnpm version `package.json` names:
 
 ```sh
 pnpm install

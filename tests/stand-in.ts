@@ -277,22 +277,29 @@ export function mountClient(content: Children, focusTargets = 60): Mounted {
 }
 
 export interface TestScope extends ClientScope {
-  // How many tasks the reader asked to run later.
+  // How many tasks the reader asked to run later, and how many of them have not run yet.
   readonly scheduled: () => number;
+  readonly outstanding: () => number;
 }
 
 // The reader's scope over the test document, with a real scheduler that counts its tasks.
 export function scopeOver(userAgent = USER_AGENT, now: () => number = () => performance.now()) {
   let scheduled = 0;
+  let outstanding = 0;
   const scope: TestScope = {
     document,
     userAgent,
     now,
     later: (task) => {
       scheduled++;
-      setTimeout(task, 0);
+      outstanding++;
+      setTimeout(() => {
+        outstanding--;
+        task();
+      }, 0);
     },
     scheduled: () => scheduled,
+    outstanding: () => outstanding,
   };
   return scope;
 }

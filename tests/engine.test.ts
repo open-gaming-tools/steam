@@ -564,4 +564,18 @@ describe("the engine", () => {
     expect(buttonCodesFrom({})).toBeUndefined();
     expect(RECORDED_CODES.START).toBe(14);
   });
+
+  it("hands out a button code only when the enumeration holds it both ways", () => {
+    const whole = { 1: "OK", OK: 1, 2: "CANCEL", CANCEL: 2 };
+    expect(buttonCodesFrom(whole)).toEqual({ OK: 1, CANCEL: 2 });
+    // Another name under the code, another code under the name, and each way alone.
+    expect(buttonCodesFrom({ ...whole, 1: "ACCEPT" })).toEqual({ CANCEL: 2 });
+    expect(buttonCodesFrom({ ...whole, OK: 3 })).toEqual({ CANCEL: 2 });
+    expect(buttonCodesFrom({ 1: "OK", 2: "CANCEL" })).toBeUndefined();
+    expect(buttonCodesFrom({ OK: 1, CANCEL: 2 })).toBeUndefined();
+    // A getter is never run, and what a prototype holds is not the enumeration's.
+    const computed = Object.defineProperty({ 1: "OK" }, "OK", { get: () => 1 });
+    expect(buttonCodesFrom(computed)).toBeUndefined();
+    expect(buttonCodesFrom(Object.create(whole))).toBeUndefined();
+  });
 });

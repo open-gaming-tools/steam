@@ -134,10 +134,10 @@ function outputsOf(
   return results
     .filter((r) => r.groups.passed.length >= record.required)
     .slice(0, OUTPUTS_DESCRIBED)
-    .map(
-      ({ candidate }) =>
-        `a candidate that passed: ${detailOf(candidate, ctx)}, returning ${outputShape(render.props, innerOf(candidate.value) ?? candidate.value, ctx)}`,
-    );
+    .map(({ candidate }) => {
+      const output = outputShape(render.props, innerOf(candidate.value) ?? candidate.value, ctx);
+      return `a candidate that passed: ${detailOf(candidate, ctx)}, returning ${output}`;
+    });
 }
 
 interface Evaluated {
@@ -294,14 +294,12 @@ function nothingFound(
 ): Resolution {
   if (shortfall === null) return { outcome, confirmation: null, notes: left };
   // The count reaches the report's one line too.
+  const counted = `${shortfall.most} of the ${shortfall.asked} asked`;
   return {
-    outcome:
-      outcome.detail !== undefined
-        ? outcome
-        : unavailable(outcome.reason, `${shortfall.most} of the ${shortfall.asked} asked`),
+    outcome: outcome.detail !== undefined ? outcome : unavailable(outcome.reason, counted),
     confirmation: null,
     notes: [
-      `the most records of one function type in that place: ${shortfall.most} of the ${shortfall.asked} asked, the next ${shortfall.next}`,
+      `the most records of one function type in that place: ${counted}, the next ${shortfall.next}`,
     ],
   };
 }

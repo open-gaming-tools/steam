@@ -1,5 +1,6 @@
 // The simulated render: a component run outside any client render, with a dispatcher that answers
-// hooks their initial values, every slot touched restored before returning.
+// hooks their initial values. The one slot it writes is given back as found before it returns, and
+// a slot that is not a plain property holding a dispatcher is never written.
 import { innerOf, kindOf, readProperty, renderSlot } from "./inspect";
 
 export interface DispatcherSlot {
@@ -62,30 +63,38 @@ function emptyOrDispatcher(value: unknown): boolean {
 }
 
 // A ref-like object whose `current` holds nothing or a dispatcher.
-function currentSlotOf(value: unknown): { holder: object; key: string } | null {
+function currentSlotOf(value: unknown): DispatcherSlot | null {
   if (typeof value !== "object" || value === null) return null;
   const current = readProperty(value, "current");
   return current.ok && emptyOrDispatcher(current.value) ? { holder: value, key: "current" } : null;
 }
 
 // Where a key may hold the dispatcher: in the key itself, or in the `current` of what it holds.
-function candidateSlotOf(holder: object, key: string): { holder: object; key: string } | null {
+function candidateSlotOf(holder: object, key: string): DispatcherSlot | null {
   const read = readProperty(holder, key);
   if (!read.ok) return null;
   return emptyOrDispatcher(read.value) ? { holder, key } : currentSlotOf(read.value);
 }
 
-function emptySlots(holder: object): { holder: object; key: string }[] {
-  const slots: { holder: object; key: string }[] = [];
+// A slot is written only while it is a property of its own holder that takes a write and holds
+// what a dispatcher slot holds. Writing an accessor would run the holder's code and a frozen
+// holder would refuse, so neither is touched.
+function takesDispatcher({ holder, key }: DispatcherSlot): boolean {
+  const own = Object.getOwnPropertyDescriptor(holder, key);
+  return own?.writable === true && emptyOrDispatcher(own.value);
+}
+
+function emptySlots(holder: object): DispatcherSlot[] {
+  const slots: DispatcherSlot[] = [];
   for (const key of Object.getOwnPropertyNames(holder)) {
     const slot = candidateSlotOf(holder, key);
-    if (slot) slots.push(slot);
+    if (slot && takesDispatcher(slot)) slots.push(slot);
   }
   return slots;
 }
 
 // The empty slots of the runtime's own objects, one object at a time.
-function* runtimeSlots(React: object): Generator<{ holder: object; key: string }> {
+function* runtimeSlots(React: object): Generator<DispatcherSlot> {
   for (const name of Object.getOwnPropertyNames(React)) {
     const read = readProperty(React, name);
     if (read.ok && typeof read.value === "object" && read.value !== null)
@@ -185,6 +194,7 @@ function makeDispatcher(check: () => void, provided: Provided | undefined): obje
 
 interface SimulateDeps {
   readonly now: () => number;
+  // How long the component may run, in milliseconds.
   readonly renderMs: number;
   readonly slot: DispatcherSlot | null;
   // What the component's place gives a context it reads.
@@ -230,7 +240,8 @@ export function simulateRender(
   deps: SimulateDeps,
 ): SimulationResult {
   const run = runner(component);
-  if (!run || !deps.slot) return { ok: false, restored: true, overran: false };
+  if (!run || !deps.slot || !takesDispatcher(deps.slot))
+    return { ok: false, restored: true, overran: false };
   const started = deps.now();
   let overran = false;
   const check = () => {

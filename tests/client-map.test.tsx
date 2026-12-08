@@ -77,7 +77,7 @@ describe("the map's members", () => {
     });
   });
 
-  it("take a prop of the confirmed kind only, and the client's other props as they come", async () => {
+  it("take a prop of its confirmed kind only, and the client's other props as given", async () => {
     mountClient(clientRows().all);
     const map = await readMap();
     const SliderRow = present(map.controls?.SliderRow);

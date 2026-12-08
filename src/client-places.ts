@@ -47,7 +47,11 @@ import type { ClientScope } from "./scope";
 import { hookStates } from "./tree";
 import { type Work, perform, timerOf } from "./work";
 
-/** Why a place is not handed out. */
+/**
+ * Why a place is not handed out. A later read may still find one left `not-read`, `not-found`,
+ * `several-candidates`, `confirmation-failed`, `no-tree` or `not-reached`, which is a place the
+ * read ended before it looked for; `unverified` stands.
+ */
 export type PlaceReason =
   | "not-read"
   | "not-found"
@@ -57,6 +61,7 @@ export type PlaceReason =
   | "no-tree"
   | "not-reached";
 
+/** The places the reader looks for, as `ClientPlaces` names them. */
 export type PlaceName = "quickAccess" | "gameMenu" | "quickAccessTabs";
 
 /** One place, as the last read left it. */
@@ -139,6 +144,7 @@ export interface ClientPlaces {
    * own content mounts or shows, and while a game menu shows; it never throws.
    */
   read(): Promise<ClientPlacesReport>;
+  /** What the reads so far found, without reading again. */
   report(): ClientPlacesReport;
   /** Tells `listener` after a place joined, changed or left; answers the remover. */
   subscribe(listener: () => void): () => void;

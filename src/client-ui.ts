@@ -16,7 +16,11 @@ import { type DispatcherSlot, dispatcherSlotOf, simulateRender } from "./simulat
 import { hookStates, rootContainersOf } from "./tree";
 import { type Work, perform, timerOf } from "./work";
 
-/** Why a member is not on the map. */
+/**
+ * Why a member is not on the map. A later read may still find one left `not-read`, `not-found`,
+ * `several-candidates`, `confirmation-failed`, `no-tree` or `not-reached`, which is a member the
+ * read ended before it looked for; the other reasons stand.
+ */
 export type AbsentReason =
   | "not-read"
   | "not-found"
@@ -67,9 +71,9 @@ export interface ClientUiReport {
 type Component<Path extends string> = ClientComponent<MemberProps<Path>>;
 
 /**
- * The members found, by family. An absent member is left out: draw your own piece in its place. Each
- * component takes the client's own props, and is typed by the ones the reader confirms for it. A
- * member the reader does not hand out yet stays `unknown`.
+ * The members found, by family. An absent member is left out: draw your own piece in its place.
+ * Each component takes the client's own props, and is typed by the ones the reader confirms for
+ * it. A member the reader does not hand out yet stays `unknown`.
  */
 export interface ClientUiMap {
   readonly focus?: {
@@ -85,7 +89,7 @@ export interface ClientUiMap {
   };
   readonly page?: { readonly ControlGroup?: unknown };
   readonly text?: { readonly RichText?: unknown };
-  /** Takes a component that threw while it was drawn off the map; call it once that draw is over. */
+  /** Takes a component that threw while it was drawn off the map. Call it once the draw is over. */
   readonly reportFailure: (path: string, detail: string) => void;
 }
 
@@ -98,6 +102,7 @@ export interface ClientUi {
    * own content mounts or shows; it never throws, and does nothing once no member is left to find.
    */
   read(): Promise<ClientUiReport>;
+  /** What the reads so far found, without reading again. */
   report(): ClientUiReport;
   /** Tells `listener` after `map` changed; answers the remover. */
   subscribe(listener: () => void): () => void;

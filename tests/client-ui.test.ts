@@ -471,12 +471,15 @@ describe("the reader", () => {
     expect(found(client)).toEqual(EVERY_MEMBER);
   });
 
-  it("writes nothing, leaves no global, listener or element", async () => {
+  it("writes nothing, leaves no global, listener, timer or element", async () => {
     const rows = clientRows();
     mountClient(rows.all);
     const globals = Object.getOwnPropertyNames(globalThis).sort();
     const nodes = document.querySelectorAll("*").length;
     const listen = vi.spyOn(EventTarget.prototype, "addEventListener");
+    const timer = vi.spyOn(globalThis, "setTimeout");
+    const repeating = vi.spyOn(globalThis, "setInterval");
+    const scope = scopeOver();
     const prototypes = [rows.ToggleRow, Shell].map((type) =>
       Object.getOwnPropertyNames(type.prototype).join(),
     );
@@ -490,7 +493,7 @@ describe("the reader", () => {
     >;
     const slots = Object.entries(internals).filter(([, held]) => typeof held === "object");
 
-    const client = reader();
+    const client = reader({ scope });
     await client.read();
     await client.read();
 
@@ -498,6 +501,10 @@ describe("the reader", () => {
     expect(Object.getOwnPropertyNames(globalThis).sort()).toEqual(globals);
     expect(document.querySelectorAll("*").length).toBe(nodes);
     expect(listen).not.toHaveBeenCalled();
+    // Each later task is one of the scheduler it was given, and none is left once the read answers.
+    expect(timer).toHaveBeenCalledTimes(scope.scheduled());
+    expect(scope.outstanding()).toBe(0);
+    expect(repeating).not.toHaveBeenCalled();
     expect(
       [rows.ToggleRow, Shell].map((type) => Object.getOwnPropertyNames(type.prototype).join()),
     ).toEqual(prototypes);
@@ -507,7 +514,7 @@ describe("the reader", () => {
       ),
     ).toEqual(functions);
     for (const [name, held] of slots) expect(internals[name]).toBe(held);
-    listen.mockRestore();
+    for (const spy of [listen, timer, repeating]) spy.mockRestore();
   });
 
   it("reports counts and kinds, never a name or a text of the tree", async () => {

@@ -1,6 +1,6 @@
-// The types of the members on the map, taken from the props the member table confirms for each: what
-// a caller passes without a cast is what the reader checked the component takes. They are types
-// only, since the package holds no React.
+// The types of the members on the map, taken from the props the member table confirms for each:
+// what a caller passes without a cast is what the reader checked the component takes. They are
+// types only, since the package holds no React.
 import type { ReliedKind } from "./confirm";
 import type { RELIED_PROPS } from "./members";
 

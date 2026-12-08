@@ -7,6 +7,7 @@ import { hookStates, walk } from "./tree";
 import { PANEL_LIST_INPUTS, PANEL_ROOT_RECORD, committedRoot } from "./quick-access";
 import { memoizedListOf } from "./mounted";
 
+/** The client's own tabs in the Quick Access panel, by what each is for. */
 export type QuickAccessTabName =
   | "notifications"
   | "friends"
@@ -35,6 +36,7 @@ export type QuickAccessTabMiss =
   | "no-rows"
   | "no-level-control";
 
+/** The rows of one tab, as the client has them mounted. */
 export interface QuickAccessTabRows {
   /** The element whose children are the tab's rows. */
   readonly holder: Element;
@@ -43,7 +45,7 @@ export interface QuickAccessTabRows {
 
 /** The client's own tabs in the Quick Access panel, read from its root at each call. */
 export interface QuickAccessTabs {
-  /** The client tabs the strip holds now, in its order; none once the panel's root left the tree. */
+  /** The client tabs the strip holds now, in its order; none once the panel's root is gone. */
   inStrip(): readonly QuickAccessTabName[];
   /** The rows of a tab whose content is mounted, or why not. */
   rows(tab: QuickAccessTabName): QuickAccessTabRows | QuickAccessTabMiss;
