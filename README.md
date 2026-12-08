@@ -3,12 +3,14 @@
 Finds the Steam client's own UI components by reading the React tree the client has mounted, so a
 plugin that draws in the client can use the client's rows and the gamepad's focus. It also finds
 where the client holds the Quick Access panel, the rows of its own Quick Access tabs and the parts
-of its game menu.
+of its game menu, and tells when apps start and stop, the system sleeps and wakes and the user goes
+idle.
 
-It replaces no function and adds no global or listener. To confirm a component it runs it once
-outside the client's tree; while that lasts it puts its own dispatcher in React's hooks slot, and
-gives the slot back as it found it. Apart from that it only reads. A component it cannot tie to the
-client is left out, with the reason, and you draw your own piece in its place.
+It replaces no function and adds no global. To confirm a component it runs it once outside the
+client's tree; while that lasts it puts its own dispatcher in React's hooks slot, and gives the slot
+back as it found it. To tell the apps' lifecycle it registers with the client, only while you
+listen. Apart from that it only reads. A component it cannot tie to the client is left out, with the
+reason, and you draw your own piece in its place.
 
 It needs a client build whose interface runs as ES modules.
 
@@ -147,13 +149,45 @@ stays found. `ownElement` tells the entries you put in a menu's list yourself, s
 counted. `places.report()` says why a place is absent, by the same reasons, and the client builds
 its reading was verified on.
 
+## The app lifecycle
+
+A third reader tells when apps start and stop, when the system goes to sleep and wakes, and when the
+user goes idle or comes back, from the notices of the client's scripting object. It reads no tree
+and needs no React.
+
+```ts
+import { createAppLifecycle } from "@open-gaming-tools/steam";
+
+const lifecycle = createAppLifecycle();
+const stop = lifecycle.subscribe((event) => {
+  // { kind: "app.start", appId: 620, at: 1765000000000, exact: true }
+});
+lifecycle.running(); // the apps running now, with `since` for a start it heard
+stop();
+```
+
+The first listener registers with the client, and the last one to leave takes every registration
+off. Kinds: `app.start`, `app.stop`, `suspend`, `resume`, `active`, `idle`. An app's event carries
+its id and, once the client's running list has named the app, its name.
+
+An event is `exact` when the client told it. After a wake the reader reads the running list again
+and tells what started or stopped meanwhile as not exact; a wake that came with no sleep notice is
+told after a `suspend` dated from the clocks, not exact either. That `suspend` carries the time the
+sleep began, so it can follow an event that carries a later one. An app the client keeps listing
+for a moment after its stop is not taken for running again. `report()` names the notices the client
+offers; a kind whose notice is missing never comes.
+
+The client keeps a single listener for the user's activity. When anything else in the client
+registers for it after the reader did, another reader included, `active` and `idle` stop coming to
+the earlier one, and nothing tells it so. Starts, stops, sleeps and wakes reach every reader.
+
 ## The engine entry
 
 `@open-gaming-tools/steam/engine` exports what the readers are built from: the reads of a value's
 shape, the index of the mounted tree, the criteria records with their validation and evaluation,
-the simulated render, the member table and the places' records and reads. A host that reaches more
-of the client than the tree composes a wider port from them. A plugin has no use for it, and it
-makes no stability promise before 1.0.
+the simulated render, the member table, the places' records and reads, and the reads of an app id
+and of a lifetime notice. A host that reaches more of the client than the tree composes a wider port
+from them. A plugin has no use for it, and it makes no stability promise before 1.0.
 
 A searched record carries its fingerprint, a short text over what it searches for, how it confirms
 what it found and the props its member relies on. `validateCriteriaRecord` refuses a record whose

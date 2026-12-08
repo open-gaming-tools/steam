@@ -1,7 +1,8 @@
+import { type AppLifecycle, lifecycleOver } from "./app-lifecycle";
 import { type ClientPlaces, placesOver } from "./client-places";
 import { type ClientUi, type PluginRoot, readerOver } from "./client-ui";
 import type { OwnElement } from "./game-menu";
-import { contextScope } from "./scope";
+import { contextScope, globalObject } from "./scope";
 
 export type {
   AbsentReason,
@@ -30,6 +31,14 @@ export type {
   QuickAccessTabs,
 } from "./quick-access-tabs";
 export type { MenuList, OwnElement } from "./game-menu";
+export type {
+  AppLifecycle,
+  AppLifecycleEvent,
+  AppLifecycleKind,
+  AppLifecycleReport,
+  LifecycleNotice,
+  RunningApp,
+} from "./app-lifecycle";
 
 /** What `createClientUi` takes. */
 export interface ClientUiOptions {
@@ -86,5 +95,29 @@ export function createClientPlaces(options: ClientPlacesOptions = {}): ClientPla
     scope: contextScope(options),
     pluginRoot: options.pluginRoot,
     ownElement: options.ownElement,
+  });
+}
+
+/** What `createAppLifecycle` takes; every option may be left out. */
+export interface AppLifecycleOptions {
+  /** The object the client keeps its scripting object on; the global one by default. */
+  readonly global?: object;
+  /** The wall clock in milliseconds; `Date.now` by default. */
+  readonly wall?: () => number;
+  /** A clock in milliseconds that stops while the device sleeps; `performance.now` by default. */
+  readonly now?: () => number;
+  /** Runs a task after the current one; a zero timeout by default. */
+  readonly later?: (task: () => void) => void;
+}
+
+/**
+ * Makes a reader of the apps' lifecycle: their starts and stops, the system's sleeps and wakes and
+ * the user's activity. Nothing registers with the client until the first listener subscribes.
+ */
+export function createAppLifecycle(options: AppLifecycleOptions = {}): AppLifecycle {
+  return lifecycleOver({
+    global: options.global ?? globalObject(),
+    scope: contextScope(options),
+    wall: options.wall ?? (() => Date.now()),
   });
 }

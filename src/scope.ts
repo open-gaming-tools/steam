@@ -1,5 +1,6 @@
 // The one place that reads the global object: the document of the context the package runs in, the
-// client's user agent, the clock and the scheduler. Everything else takes them from here.
+// client's user agent, the clock, the scheduler and the object itself, for what the client keeps
+// on it. Everything else takes them from here.
 export interface ClientScope {
   readonly document: Document | null;
   readonly userAgent: string;
@@ -24,3 +25,5 @@ export function contextScope(given: Partial<ClientScope> = {}): ClientScope {
     later: given.later ?? ((task) => void global.setTimeout?.(task, 0)),
   };
 }
+
+export const globalObject = (): object => globalThis;
