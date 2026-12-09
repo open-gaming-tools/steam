@@ -9,6 +9,8 @@ interface ClientOptions {
   readonly handles?: boolean;
   // The activity registration calls back with this state before it returns.
   readonly answers?: number;
+  // The objects that hold a pair of sleep registrations; the user's alone by default.
+  readonly sleepPairs?: readonly ("User" | "System")[];
 }
 
 // A stand-in for the client's scripting object and UI store: each registration keeps its callback
@@ -37,16 +39,23 @@ function standIn(options: ClientOptions = {}) {
     if (options.answers !== undefined) callback(options.answers);
     return handle;
   };
-  const scripting: Record<string, object> = {
-    GameSessions: {
-      RegisterForAppLifetimeNotifications: registration("lifetime", "GameSessions"),
-    },
+  const sleepPairs = {
     User: {
       RegisterForPrepareForSystemSuspendProgress: registration("suspend", "User"),
       RegisterForResumeSuspendedGamesProgress: registration("resume", "User"),
     },
+    System: {
+      RegisterForOnSuspendRequest: registration("suspend", "System"),
+      RegisterForOnResumeFromSuspend: registration("resume", "System"),
+    },
+  };
+  const scripting: Record<string, object> = {
+    GameSessions: {
+      RegisterForAppLifetimeNotifications: registration("lifetime", "GameSessions"),
+    },
     WebChat: { RegisterForComputerActiveStateChange: activity },
   };
+  for (const owner of options.sleepPairs ?? ["User"]) scripting[owner] = sleepPairs[owner];
   const global = {
     SteamClient: scripting,
     SteamUIStore: {
@@ -123,6 +132,31 @@ describe("the app lifecycle", () => {
     const client = standIn();
     listen(client);
     expect(client.owners).toEqual(["GameSessions", "User", "User", "WebChat"]);
+  });
+
+  it("takes the user's sleep notices over the system's when the client offers both", () => {
+    const client = standIn({ sleepPairs: ["System", "User"] });
+    const { heard } = listen(client);
+    client.fire("suspend");
+    client.fire("resume");
+    expect(client.owners).toEqual(["GameSessions", "User", "User", "WebChat"]);
+    expect(kinds(heard)).toEqual([
+      ["suspend", undefined, true],
+      ["resume", undefined, true],
+    ]);
+  });
+
+  it("hears the sleep notices through the system's object when it holds the only pair", () => {
+    const client = standIn({ sleepPairs: ["System"] });
+    const { heard, lifecycle } = listen(client);
+    client.fire("suspend");
+    client.fire("resume");
+    expect(client.owners).toEqual(["GameSessions", "System", "System", "WebChat"]);
+    expect(kinds(heard)).toEqual([
+      ["suspend", undefined, true],
+      ["resume", undefined, true],
+    ]);
+    expect(lifecycle.report().notices).toEqual(["lifetime", "suspend", "resume", "activity"]);
   });
 
   it("leaves nothing in the client but its registrations, and sets no timer", () => {

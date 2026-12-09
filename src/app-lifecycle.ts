@@ -69,11 +69,17 @@ const SCRIPTING = "SteamClient";
 const UI_STORE = "SteamUIStore";
 const RUNNING_LIST = "RunningApps";
 
-// Where each notice registers, under the scripting object.
+// Where each notice registers, under the scripting object: at the first place the client offers.
 const REGISTRATIONS: Readonly<Record<LifecycleNotice, readonly (readonly [string, string])[]>> = {
   lifetime: [["GameSessions", "RegisterForAppLifetimeNotifications"]],
-  suspend: [["User", "RegisterForPrepareForSystemSuspendProgress"]],
-  resume: [["User", "RegisterForResumeSuspendedGamesProgress"]],
+  suspend: [
+    ["User", "RegisterForPrepareForSystemSuspendProgress"],
+    ["System", "RegisterForOnSuspendRequest"],
+  ],
+  resume: [
+    ["User", "RegisterForResumeSuspendedGamesProgress"],
+    ["System", "RegisterForOnResumeFromSuspend"],
+  ],
   activity: [["WebChat", "RegisterForComputerActiveStateChange"]],
 };
 const NOTICES = Object.keys(REGISTRATIONS) as LifecycleNotice[];
