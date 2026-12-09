@@ -1,15 +1,19 @@
 # Provenance
 
-`@open-gaming-tools/steam` is original work by its author, written from its specifications. The
-reads of a value's shape, the reading and the index of the mounted tree, the criteria records with
-their evaluation and resolution, the confirmations, the simulated render, the read of the client
-build, the button codes, the Quick Access panel's root record and the chain from it to the box that
-holds the panel's window were first written in an earlier private project of the same author. The
-game menu's reading, the reading of the client's Quick Access tabs, the records' fingerprint and
-the types of the map's members were written for the package; the game menu's top-level list check
-follows the rule of the author's own game menu detection in an earlier project. The app lifecycle
-follows the author's own reading of the client's app and sleep notices in the earlier private
-project.
+`@open-gaming-tools/steam` was written by its author from its specifications.
+
+The reads of a value's shape, the reading and the index of the mounted tree, the criteria records
+with their evaluation and resolution, the confirmations, the simulated render, the read of the
+client build, the button codes, the Quick Access panel's root record and the chain from it to the
+box that holds the panel's window were first written, from November 2026, in the author's host
+runtime, and moved into the package. The app lifecycle follows that runtime's reading of the
+client's app notices and of the user's sleep notices.
+
+Two parts follow the author's public Deck Shelves 3.4.2: the game menu's top-level list check
+follows its game menu detection, and the system's sleep notices follow its power reading.
+
+The game menu's reading, the reading of the client's Quick Access tabs, the records' fingerprint
+and the types of the map's members were written for the package.
 
 To read the Steam client it uses React's public element and component markers, the field names of
 React's own mounted records and hooks, the standard accessibility roles of the elements the client

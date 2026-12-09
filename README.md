@@ -14,8 +14,6 @@ reason, and you draw your own piece in its place.
 
 It needs a client build whose interface runs as ES modules.
 
-The guides and the reference are at <https://open-gaming-tools.github.io/steam/>.
-
 ## Install
 
 ```sh
@@ -203,6 +201,11 @@ pnpm install
 pnpm run check
 pnpm run build && pnpm run check:pack
 ```
+
+## Trademarks
+
+Not affiliated with or endorsed by Valve Corporation. Steam and Steam Deck are trademarks of Valve
+Corporation in the U.S. and/or other countries.
 
 ## License
 
