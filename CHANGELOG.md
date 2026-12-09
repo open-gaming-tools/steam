@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.1 - 2026-12-09
+
+- State where the code comes from and add a trademark notice
+
+
 ## 0.1.0 - 2026-12-09
 
 - Make the plugin root rule an option
