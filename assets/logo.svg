@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 380" width="900" height="380" role="img" aria-label="@open-gaming-tools/steam">
+  <style>
+    .dark { fill: #0f1419; stroke: #e6edf3; stroke-width: 3; stroke-linejoin: round; }
+    .mid { fill: #2d3640; }
+    .light { fill: #e6edf3; stroke: #2d3640; stroke-width: 3; stroke-linejoin: round; }
+  </style>
+  <rect x="340" y="30" width="530" height="320" rx="24" class="light"/>
+  <path d="M370 140h470M370 240h470" stroke="#2d3640" stroke-width="3" opacity=".35"/>
+  <rect x="380" y="76" width="220" height="18" rx="9" class="mid"/>
+  <rect x="736" y="65" width="84" height="40" rx="20" class="dark"/>
+  <circle cx="800" cy="85" r="14" class="light"/>
+  <rect x="380" y="181" width="180" height="18" rx="9" class="mid"/>
+  <rect x="640" y="185" width="180" height="10" rx="5" class="mid" opacity=".35"/>
+  <rect x="640" y="185" width="110" height="10" rx="5" class="mid"/>
+  <circle cx="750" cy="190" r="16" class="light"/>
+  <rect x="380" y="281" width="240" height="18" rx="9" class="mid"/>
+  <rect x="700" y="270" width="120" height="40" rx="10" class="dark"/>
+  <path d="M88 268 30 326" stroke="#e6edf3" stroke-width="40" stroke-linecap="round"/>
+  <path d="M88 268 30 326" stroke="#0f1419" stroke-width="34" stroke-linecap="round"/>
+  <circle cx="180" cy="176" r="128" class="dark"/>
+  <circle cx="180" cy="176" r="104" class="light"/>
+  <rect x="96" y="134" width="168" height="84" rx="42" class="dark"/>
+  <circle cx="222" cy="176" r="30" class="light"/>
+</svg>

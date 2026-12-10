@@ -1,5 +1,18 @@
 # @open-gaming-tools/steam
 
+<div align="center">
+
+<p>
+  <img src="assets/logo.svg" alt="@open-gaming-tools/steam" width="352">
+</p>
+
+[![CI](https://github.com/open-gaming-tools/steam/actions/workflows/ci.yml/badge.svg)](https://github.com/open-gaming-tools/steam/actions/workflows/ci.yml)
+[![npm version](https://img.shields.io/npm/v/@open-gaming-tools/steam?logo=npm&color=cb3837)](https://www.npmjs.com/package/@open-gaming-tools/steam)
+[![Types](https://img.shields.io/npm/types/@open-gaming-tools/steam?logo=typescript&logoColor=white)](src/index.ts)
+[![License](https://img.shields.io/npm/l/@open-gaming-tools/steam?color=blue)](LICENSE)
+
+</div>
+
 Finds the Steam client's own UI components by reading the React tree the client has mounted, so a
 plugin that draws in the client can use the client's rows and the gamepad's focus. It also finds
 where the client holds the Quick Access panel, the rows of its own Quick Access tabs and the parts
