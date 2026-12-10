@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="@open-gaming-tools/steam">
+  <style>
+    .dark { fill: #0f1419; stroke: #e6edf3; stroke-width: 3; stroke-linejoin: round; }
+    .mid { fill: #2d3640; }
+    .light { fill: #e6edf3; stroke: #2d3640; stroke-width: 3; stroke-linejoin: round; }
+  </style>
+  <path d="M196 316 98 414" stroke="#e6edf3" stroke-width="58" stroke-linecap="round"/>
+  <path d="M196 316 98 414" stroke="#0f1419" stroke-width="52" stroke-linecap="round"/>
+  <circle cx="300" cy="212" r="160" class="dark"/>
+  <circle cx="300" cy="212" r="130" class="light"/>
+  <rect x="195" y="160" width="210" height="104" rx="52" class="dark"/>
+  <circle cx="352" cy="212" r="37" class="light"/>
+</svg>
