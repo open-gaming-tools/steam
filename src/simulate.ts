@@ -195,7 +195,7 @@ function makeDispatcher(check: () => void, provided: Provided | undefined): obje
 interface SimulateDeps {
   readonly now: () => number;
   // How long the component may run, in milliseconds.
-  readonly renderMs: number;
+  readonly renderLimit: number;
   readonly slot: DispatcherSlot | null;
   // What the component's place gives a context it reads.
   readonly provided?: Provided | undefined;
@@ -245,7 +245,7 @@ export function simulateRender(
   const started = deps.now();
   let overran = false;
   const check = () => {
-    if (deps.now() - started > deps.renderMs) {
+    if (deps.now() - started > deps.renderLimit) {
       overran = true;
       throw new Overran("the candidate ran long");
     }
@@ -260,6 +260,6 @@ export function simulateRender(
       threw = true;
     }
   });
-  if (!overran && deps.now() - started > deps.renderMs) overran = true;
+  if (!overran && deps.now() - started > deps.renderLimit) overran = true;
   return threw ? { ok: false, restored, overran } : { ok: true, output, restored, overran };
 }

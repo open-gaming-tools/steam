@@ -1,0 +1,854 @@
+type AbsentReason = "not-read" | "not-found" | "several-candidates" | "confirmation-failed" | "unverified" | "unconfirmed-build" | "not-clients-react" | "no-tree" | "withheld" | "failed" | "not-reached";
+declare function ancestorsOf(record: unknown, depth: number): unknown[];
+declare function appIdOf(value: unknown): number | undefined;
+declare function appOfOverview(overview: unknown, props?: GameMenuProps): number | null;
+declare function arrayInElements(props: unknown, test: (array: unknown[]) => boolean, limit: number): unknown[] | null;
+declare function arraysIn(props: unknown): unknown[][];
+declare const asRecord: (value: unknown) => RecordLike | null;
+type ButtonCodes = Readonly<Partial<Record<ButtonName, number>>>;
+declare function buttonCodesFrom(client: unknown, recorded?: ButtonCodes): ButtonCodes | undefined;
+type ButtonName = "OK" | "CANCEL" | "SECONDARY" | "OPTIONS" | "DIR_UP" | "DIR_DOWN" | "DIR_LEFT" | "DIR_RIGHT" | "BUMPER_LEFT" | "BUMPER_RIGHT" | "TRIGGER_LEFT" | "TRIGGER_RIGHT" | "SELECT" | "START";
+interface Candidate {
+    readonly value: unknown;
+    readonly kind: ValueKind;
+    readonly record?: unknown;
+    readonly records?: readonly unknown[];
+}
+declare function classAritiesOf(value: unknown): number[] | null;
+declare function classMembersOf(value: unknown): number | null;
+declare function classStaticsOf(value: unknown): number | null;
+declare function clientBuildOf(userAgent: string): string | null;
+type ClientComponent<Props> = (props: Props) => null;
+interface ClientPlaces {
+    readonly quickAccess: QuickAccessBox | null;
+    readonly gameMenu: GameMenu | null;
+    readonly quickAccessTabs: QuickAccessTabs | null;
+    read(): Promise<ClientPlacesReport>;
+    report(): ClientPlacesReport;
+    subscribe(listener: () => void): () => void;
+}
+interface ClientPlacesReport {
+    readonly build: string | null;
+    readonly unnamedBuild: boolean;
+    readonly reads: number;
+    readonly records: number;
+    readonly durationMs: number;
+    readonly places: readonly PlaceReport[];
+}
+interface ClientScope {
+    readonly document: Document | null;
+    readonly userAgent: string;
+    now(): number;
+    later(task: () => void): void;
+}
+declare function clientsReact(React: unknown, roots: readonly unknown[], limit: number): ConfirmationResult;
+interface ClientUi {
+    readonly map: ClientUiMap;
+    read(): Promise<ClientUiReport>;
+    report(): ClientUiReport;
+    subscribe(listener: () => void): () => void;
+}
+interface ClientUiMap {
+    readonly focus?: {
+        readonly FocusTarget?: Component<"focus.FocusTarget">;
+        readonly buttonCodes?: ButtonCodes;
+    };
+    readonly choice?: {
+        readonly PickerRow?: unknown;
+    };
+    readonly controls?: {
+        readonly ActionButton?: Component<"controls.ActionButton">;
+        readonly ToggleRow?: Component<"controls.ToggleRow">;
+        readonly SliderRow?: Component<"controls.SliderRow">;
+        readonly TextInput?: Component<"controls.TextInput">;
+    };
+    readonly page?: {
+        readonly ControlGroup?: unknown;
+    };
+    readonly text?: {
+        readonly RichText?: unknown;
+    };
+    readonly reportFailure: (path: string, detail: string) => void;
+}
+interface ClientUiReport {
+    readonly build: string | null;
+    readonly unnamedBuild: boolean;
+    readonly reactVersion: string | null;
+    readonly clientsReact: boolean;
+    readonly reads: number;
+    readonly records: number;
+    readonly durationMs: number;
+    readonly members: readonly MemberReport[];
+}
+declare const CODES_BUILDS: readonly VerifiedBuild[];
+declare const committedRoot: (panelRoot: unknown) => RecordLike | null;
+type Component<Path extends string> = ClientComponent<MemberProps<Path>>;
+declare function confirm(record: CriteriaRecord, candidate: Candidate, ctx: ConfirmationContext): ConfirmationResult;
+type Confirmation = {
+    readonly by: "react-marker";
+} | {
+    readonly by: "react-bases";
+} | {
+    readonly by: "version-equals";
+    readonly capability: string;
+} | {
+    readonly by: "jsx-marker";
+} | {
+    readonly by: "render";
+    readonly props: Readonly<Record<string, PropValue>>;
+    readonly expect: RenderExpectation;
+} | {
+    readonly by: "criteria";
+    readonly criteria: readonly Criterion[];
+} | {
+    readonly by: "relied-props";
+    readonly member: string;
+    readonly samples?: Readonly<Record<string, unknown>>;
+} | {
+    readonly by: "kind-and-place";
+} | {
+    readonly by: "mounted";
+} | CustomConfirmation;
+interface ConfirmationContext extends EvaluationContext {
+    readonly members: readonly ReliedMember[];
+    readonly mainRoots: readonly unknown[];
+    readonly treeWalkLimit: number;
+    confirm?(how: CustomConfirmation, candidate: Candidate): ConfirmationResult;
+}
+interface ConfirmationResult {
+    readonly ok: boolean;
+    readonly name: string;
+    readonly notes: readonly string[];
+}
+declare function containerRecordOf(node: Node): unknown;
+declare function contextScope(given?: Partial<ClientScope>): ClientScope;
+interface CriteriaGroup {
+    readonly name: string;
+    readonly criteria: readonly Criterion[];
+    readonly verified: readonly VerifiedBuild[];
+    readonly essential?: boolean;
+}
+interface CriteriaRecord {
+    readonly capability: string;
+    readonly target: string;
+    readonly library?: boolean;
+    readonly needs?: readonly string[];
+    readonly of?: string;
+    readonly groups: readonly CriteriaGroup[];
+    readonly required: number;
+    readonly confirm: Confirmation;
+    readonly verified: readonly VerifiedBuild[];
+    readonly fingerprint?: string;
+    readonly optional?: boolean;
+    readonly withheld?: string;
+    readonly renders?: number;
+    readonly sameByKeys?: boolean;
+    readonly mountsOnShow?: boolean;
+    readonly innermost?: boolean;
+}
+type Criterion = {
+    readonly is: "kind";
+    readonly oneOf: readonly ValueKind[];
+} | {
+    readonly is: "parameters";
+    readonly count?: number;
+    readonly min?: number;
+    readonly max?: number;
+} | {
+    readonly is: "members";
+    readonly functions?: readonly string[];
+    readonly texts?: readonly string[];
+    readonly objects?: readonly string[];
+    readonly symbols?: readonly string[];
+} | {
+    readonly is: "own-properties";
+    readonly min?: number;
+    readonly max?: number;
+    readonly keys?: readonly string[];
+    readonly values?: "text";
+} | {
+    readonly is: "numeric-enum";
+    readonly members: number;
+} | {
+    readonly is: "extensible";
+} | {
+    readonly is: "inner-slot";
+    readonly writable: boolean;
+    readonly configurable: boolean;
+} | {
+    readonly is: "render";
+    readonly props: Readonly<Record<string, PropValue>>;
+    readonly expect: RenderExpectation;
+} | {
+    readonly is: "class-members";
+    readonly own: number;
+} | {
+    readonly is: "instance";
+} | {
+    readonly is: "own-members";
+    readonly getters?: number;
+    readonly methods?: number;
+    readonly values?: number;
+} | {
+    readonly is: "prototype-members";
+    readonly getters?: number;
+    readonly methods?: number;
+} | {
+    readonly is: "own-data";
+    readonly arrays?: number;
+    readonly collections?: number;
+    readonly arity?: number;
+} | {
+    readonly is: "mounted";
+    readonly min?: number;
+    readonly max?: number;
+    readonly chain?: readonly RecordKind[];
+    readonly in?: string;
+} | {
+    readonly is: "portal-child";
+    readonly in: string;
+    readonly boundary?: boolean;
+} | {
+    readonly is: "holds";
+    readonly type: string;
+} | {
+    readonly is: "below";
+    readonly capability: string;
+} | {
+    readonly is: "child-of";
+    readonly capability: string;
+} | {
+    readonly is: "held-by";
+    readonly below?: string;
+    readonly above?: string;
+} | {
+    readonly is: "props-hold";
+    readonly capability: string;
+} | {
+    readonly is: "props";
+    readonly kinds: Readonly<Record<string, PropKind>>;
+} | {
+    readonly is: "node-ref";
+} | {
+    readonly is: "first-below";
+    readonly kind: RecordKind;
+    readonly same?: readonly string[];
+    readonly holds?: readonly string[];
+} | {
+    readonly is: "keyed-list";
+    readonly type?: string;
+    readonly min: number;
+    readonly ofType: number;
+} | {
+    readonly is: "memoized-list";
+    readonly inputs: number;
+} | {
+    readonly is: "names-app";
+    readonly prop: string;
+    readonly id: string;
+} | {
+    readonly is: "menu-list";
+    readonly overview: string;
+    readonly id: string;
+    readonly apps: string;
+} | CustomCriterion;
+declare function criterionPasses(criterion: Criterion, candidate: Candidate, ctx: EvaluationContext): boolean;
+interface CustomConfirmation {
+    readonly by: "custom";
+    readonly name: string;
+    readonly [key: string]: unknown;
+}
+interface CustomCriterion {
+    readonly is: "custom";
+    readonly name: string;
+    readonly [key: string]: unknown;
+}
+type CustomCriterionKeys = Readonly<Record<string, readonly string[]>>;
+declare function dataProvidedAbove(record: unknown, context: unknown): {
+    value: unknown;
+} | null;
+declare function descriptorCode(shape: DescriptorShape): string;
+declare function descriptorShape(descriptor: PropertyDescriptor): DescriptorShape;
+interface DescriptorShape {
+    readonly getter: boolean;
+    readonly setter: boolean;
+    readonly writable: boolean;
+    readonly enumerable: boolean;
+    readonly configurable: boolean;
+}
+interface DispatcherSlot {
+    readonly holder: object;
+    readonly key: string;
+}
+declare function dispatcherSlotOf(React: object): SlotFound;
+declare function documentHasRecord(document: Document): boolean;
+interface ElementLike {
+    readonly type?: unknown;
+    readonly key?: unknown;
+    readonly props?: Record<string, unknown> | null;
+    readonly children?: unknown;
+}
+declare function elementsIn(output: unknown): ElementLike[];
+declare function enumKeys(value: unknown): number[];
+declare function evaluateCheap(record: CriteriaRecord, candidate: Candidate, ctx: EvaluationContext): {
+    passed: string[];
+    failed: string[];
+    deferred: string[];
+};
+declare function evaluateDeferred(record: CriteriaRecord, candidate: Candidate, ctx: EvaluationContext, partial: {
+    passed: string[];
+    failed: string[];
+    deferred: string[];
+}): GroupResult;
+interface EvaluationContext {
+    valueOf(capability: string): unknown;
+    render(component: unknown, props: Record<string, unknown>, standsFor?: unknown): {
+        ok: true;
+        output: unknown;
+    } | {
+        ok: false;
+    };
+    makeElement(): unknown;
+    classOf(document: Document | null): string | null;
+    hookStates(record: unknown): readonly unknown[];
+    mounted(): MountedIndex;
+    judge?(criterion: CustomCriterion, candidate: Candidate): boolean;
+    ownElement?(element: unknown): boolean;
+}
+declare function fingerprintOf(record: CriteriaRecord, relied?: readonly ReliedMember[]): string;
+declare function firstHostNode(record: unknown, limit: number): Node | null;
+declare function functionMarkers(fn: unknown): string[];
+declare const GAME_MENU_PROPS: Readonly<{
+    overview: "overview";
+    appId: "appid";
+    apps: "rgApps";
+}>;
+declare const GAME_MENU_RECORD: Readonly<CriteriaRecord>;
+interface GameMenu {
+    readonly menu: unknown;
+    readonly entry: unknown;
+    readonly submenu: unknown;
+    topLevelOf(output: unknown): MenuList | null;
+}
+interface GameMenuProps {
+    readonly overview: string;
+    readonly appId: string;
+    readonly apps: string;
+}
+interface GroupResult {
+    readonly passed: readonly string[];
+    readonly failed: readonly string[];
+}
+declare function hasAlternate(record: unknown): boolean;
+declare function hookStates(record: unknown): unknown[];
+declare function indexMounted(roots: readonly unknown[], limit: number, within?: (record: unknown) => boolean): MountedIndex;
+declare function innerOf(value: unknown): unknown;
+declare function innerSlot(memo: object): {
+    name: string;
+    descriptor: PropertyDescriptor;
+    value: unknown;
+} | null;
+declare const isAppId: (value: unknown) => value is number;
+declare function isDocumentLike(value: unknown): value is Document;
+declare function isElement(value: unknown): boolean;
+declare function isInstance(value: unknown): value is object;
+declare function isInstanceOf(record: unknown, type: unknown): boolean;
+declare function isKeyedList(list: unknown[], type: unknown, min: number, ofType: number): boolean;
+declare function isNodeLike(value: unknown): value is Node;
+declare function isOfType(record: unknown, type: unknown): boolean;
+declare function isPlainObject(value: unknown): value is Record<string, unknown>;
+declare function isWindowLike(value: unknown): value is {
+    document: Document;
+    location?: {
+        href?: unknown;
+    };
+};
+declare function keyedListOf(record: unknown, type: unknown, min: number, ofType: number): unknown[] | null;
+declare function kindOf(value: unknown): ValueKind;
+interface KindValues {
+    readonly text: string;
+    readonly number: number;
+    readonly boolean: boolean;
+    readonly function: (...args: unknown[]) => void;
+    readonly node: unknown;
+    readonly list: readonly unknown[];
+}
+interface Lifetime {
+    readonly appId: number;
+    readonly running: boolean;
+}
+declare function lifetimeOf(notice: unknown): Lifetime | undefined;
+declare const MEMBER_RECORDS: readonly CriteriaRecord[];
+type MemberProps<Path extends string> = {
+    readonly [Name in keyof ReliedOf<Path>]?: KindValues[Extract<ReliedOf<Path>[Name], ReliedKind>];
+} & {
+    readonly [prop: string]: unknown;
+};
+interface MemberReport {
+    readonly path: string;
+    readonly found: boolean;
+    readonly reason?: AbsentReason;
+    readonly detail?: string;
+    readonly durationMs: number;
+    readonly verifiedBuilds: readonly string[];
+    readonly readsLeft: number;
+}
+declare function memoizedListOf(record: unknown, inputs: number, ctx: Pick<EvaluationContext, "hookStates">): unknown[] | null;
+interface MenuList {
+    readonly list: readonly unknown[];
+    readonly appId: number;
+}
+declare function menuListOf(record: unknown, props?: GameMenuProps, own?: OwnElement): (MenuList & {
+    readonly parts: MenuParts;
+}) | string;
+interface MenuParts {
+    readonly entry: unknown;
+    readonly submenu: unknown;
+}
+declare function menuPartsOf(list: readonly unknown[], own?: OwnElement): MenuParts | string;
+declare function mountedCount(criterion: Extract<Criterion, {
+    is: "mounted";
+}>, candidate: Candidate, ctx: EvaluationContext): number;
+interface MountedIndex {
+    readonly records: readonly unknown[];
+    recordsOf(type: unknown): readonly unknown[];
+    readonly types: readonly unknown[];
+    documentOf(record: unknown): Document | null;
+    isPortal(record: unknown): boolean;
+}
+declare function mountedRecords(index: MountedIndex): Candidate[];
+declare function mountedTypes(index: MountedIndex): Candidate[];
+type Outcome<R extends string = SearchReason> = {
+    readonly state: "found" | "degraded";
+    readonly candidate: Candidate;
+    readonly failedGroups: readonly string[];
+} | {
+    readonly state: "unavailable";
+    readonly reason: R;
+    readonly count?: number;
+    readonly detail?: string;
+};
+declare function outputCarries(output: unknown, wanted: unknown): boolean;
+declare function outputShape(props: Readonly<Record<string, PropValue>>, component: unknown, ctx: EvaluationContext): string;
+declare function outsideRoots(pluginRoot?: PluginRoot): (record: unknown) => boolean;
+declare const overlayLevelOf: (rows: QuickAccessTabRows) => Element | null;
+type OwnElement = (element: unknown) => boolean;
+declare function ownNames(value: object, limit: number): {
+    names: string[];
+    beyond: number;
+};
+declare function ownValuesOf(holder: object, dataOnly?: boolean): unknown[];
+declare const PANEL_LIST_INPUTS = 12;
+declare const PANEL_ROOT: Readonly<{
+    shown: "active";
+    wide: "expanded";
+    header: "showHeaderAndFooter";
+}>;
+declare const PANEL_ROOT_RECORD: Readonly<CriteriaRecord>;
+declare function panelChain(panelRoot: unknown, count: number): PanelChain | string;
+interface PanelChain {
+    readonly rootProps: Record<string, unknown>;
+    readonly links: readonly RecordLike[];
+    readonly host: Element | null;
+}
+declare function panelDocumentOf(panelRoot: unknown): Document | null;
+interface PanelRead {
+    readonly wide: boolean;
+    readonly narrow: number | null;
+    readonly window: {
+        readonly width: number;
+        readonly height: number;
+    };
+}
+declare function parameterCountOf(value: unknown): number | null;
+declare function placeAbove(record: unknown): unknown;
+type PlaceName = "quickAccess" | "gameMenu" | "quickAccessTabs";
+type PlaceReason = "not-read" | "not-found" | "several-candidates" | "confirmation-failed" | "unverified" | "no-tree" | "not-reached";
+interface PlaceReport {
+    readonly name: PlaceName;
+    readonly found: boolean;
+    readonly reason?: PlaceReason;
+    readonly detail?: string;
+    readonly durationMs: number;
+    readonly verifiedBuilds: readonly string[];
+    readonly readsLeft: number;
+}
+declare const PLACES_READ_ALONE: Readonly<Record<PlaceName, readonly VerifiedBuild[]>>;
+interface PlacesDeps {
+    readonly scope: ClientScope;
+    readonly pluginRoot?: PluginRoot;
+    readonly ownElement?: OwnElement;
+    readonly records?: {
+        readonly quickAccess: CriteriaRecord;
+        readonly gameMenu: CriteriaRecord;
+        readonly quickAccessTabs?: CriteriaRecord;
+    };
+}
+declare function placesOver(deps: PlacesDeps): ClientPlaces;
+type PluginRoot = (element: Element) => boolean;
+type PropKind = "text" | "element" | "function" | "number" | "boolean" | "object" | "list";
+declare function propsOf(record: unknown): Record<string, unknown> | null;
+type PropToken = "$text" | "$element" | "$callback" | "$number";
+type PropValue = PropToken | string | number | boolean | null;
+declare function prototypesOf(value: object): object[];
+type Provided = (context: unknown) => {
+    readonly value: unknown;
+} | null;
+declare const QUICK_ACCESS_TAB_KEYS: Readonly<Record<QuickAccessTabName, number>>;
+declare const QUICK_ACCESS_TABS_RECORD: Readonly<CriteriaRecord>;
+interface QuickAccessBox {
+    element(): Element | null;
+    panelDocument(): Document | null;
+    measure(): QuickAccessMeasure | null;
+}
+interface QuickAccessMeasure {
+    readonly shown: boolean;
+    readonly wide: boolean;
+    readonly narrow: number | null;
+    readonly window: {
+        readonly width: number;
+        readonly height: number;
+    };
+}
+type QuickAccessTabMiss = "gone" | "not-in-strip" | "not-mounted" | "no-rows" | "no-level-control";
+type QuickAccessTabName = "notifications" | "friends" | "quick-settings" | "performance" | "soundtrack" | "help";
+interface QuickAccessTabRows {
+    readonly holder: Element;
+    readonly rows: readonly Element[];
+}
+interface QuickAccessTabs {
+    inStrip(): readonly QuickAccessTabName[];
+    rows(tab: QuickAccessTabName): QuickAccessTabRows | QuickAccessTabMiss;
+    overlayLevel(): Element | QuickAccessTabMiss;
+}
+declare function reactMarker(value: unknown): string | null;
+declare const READ_ALONE: Readonly<Record<string, readonly VerifiedBuild[]>>;
+interface ReaderDeps {
+    readonly react: unknown;
+    readonly scope: ClientScope;
+    readonly pluginRoot?: PluginRoot;
+    readonly records?: readonly CriteriaRecord[];
+    readonly relied?: readonly ReliedMember[];
+    readonly codesBuilds?: readonly VerifiedBuild[];
+}
+declare function readerOver(deps: ReaderDeps): ClientUi;
+declare function readPanel(host: Element, panel: Document | null): PanelRead | string;
+declare function readProperty(holder: object, name: string): {
+    ok: true;
+    value: unknown;
+} | {
+    ok: false;
+};
+declare function receivedProps(records: readonly unknown[]): string;
+declare const RECORDED_CODES: ButtonCodes;
+type RecordKind = ValueKind | "host";
+interface RecordLike {
+    readonly return?: unknown;
+    readonly child?: unknown;
+    readonly sibling?: unknown;
+    readonly alternate?: unknown;
+    readonly stateNode?: unknown;
+    readonly memoizedProps?: unknown;
+    readonly memoizedState?: unknown;
+}
+declare function recordOf(node: object): unknown;
+declare const RELIED_PROPS: readonly [
+    {
+        readonly path: "choice.PickerRow";
+        readonly props: {
+            readonly label: "text";
+            readonly rgOptions: "list";
+            readonly selectedOption: "text";
+            readonly onChange: "function";
+            readonly disabled: "boolean";
+        };
+    },
+    {
+        readonly path: "controls.ActionButton";
+        readonly props: {
+            readonly onClick: "function";
+            readonly disabled: "boolean";
+            readonly children: "node";
+        };
+    },
+    {
+        readonly path: "controls.ToggleRow";
+        readonly props: {
+            readonly label: "text";
+            readonly description: "text";
+            readonly checked: "boolean";
+            readonly disabled: "boolean";
+            readonly onChange: "function";
+        };
+    },
+    {
+        readonly path: "controls.SliderRow";
+        readonly props: {
+            readonly label: "text";
+            readonly description: "text";
+            readonly icon: "node";
+            readonly value: "number";
+            readonly min: "number";
+            readonly max: "number";
+            readonly step: "number";
+            readonly disabled: "boolean";
+            readonly onChange: "function";
+        };
+    },
+    {
+        readonly path: "controls.TextInput";
+        readonly props: {
+            readonly value: "text";
+            readonly placeholder: "text";
+            readonly className: "text";
+            readonly onChange: "function";
+        };
+    },
+    {
+        readonly path: "page.ControlGroup";
+        readonly props: {
+            readonly title: "text";
+            readonly children: "node";
+        };
+    },
+    {
+        readonly path: "text.RichText";
+        readonly props: {
+            readonly text: "text";
+        };
+    }
+];
+type ReliedKind = "text" | "number" | "boolean" | "function" | "node" | "list";
+interface ReliedMember {
+    readonly path: string;
+    readonly props?: Readonly<Record<string, ReliedKind>>;
+}
+type ReliedOf<Path extends string> = [
+    RowOf<Path>
+] extends [
+    never
+] ? Record<never, never> : RowOf<Path>["props"];
+interface RenderExpectation {
+    readonly returns?: "element" | "nothing";
+    readonly typeIs?: string;
+    readonly rootKind?: RecordKind;
+    readonly rootProps?: readonly string[];
+    readonly carries?: readonly PropToken[];
+    readonly holdsClass?: readonly string[];
+}
+declare function renderPasses(props: Readonly<Record<string, PropValue>>, expect: RenderExpectation, component: unknown, ctx: EvaluationContext): boolean;
+declare function renderSlot(ref: object): {
+    name: string;
+    descriptor: PropertyDescriptor;
+    value: unknown;
+} | null;
+interface Resolution {
+    readonly outcome: Outcome;
+    readonly confirmation: ConfirmationResult | null;
+    readonly notes: readonly string[];
+}
+interface ResolveOptions {
+    readonly now: () => number;
+    readonly describe: boolean;
+    readonly confirmWith?: typeof confirm;
+}
+declare function resolveRecord(record: CriteriaRecord, results: readonly {
+    candidate: Candidate;
+    groups: GroupResult;
+}[]): Outcome;
+declare const RETRIES = 8;
+declare const rootCommitted: (panelRoot: unknown) => boolean;
+interface RootContainer {
+    readonly node: Node;
+    readonly record: unknown;
+}
+declare function rootContainersOf(document: Document): RootContainer[];
+type Row = (typeof RELIED_PROPS)[number];
+type RowOf<Path extends string> = Extract<Row, {
+    readonly path: Path;
+}>;
+type SearchReason = "not-found" | "several-candidates" | "confirmation-failed" | "unverified";
+declare function settleRecord(record: CriteriaRecord, pool: readonly Candidate[], ctx: ConfirmationContext, options: ResolveOptions): Promise<Resolution>;
+declare function shapeOf(candidate: Candidate): string;
+interface SimulateDeps {
+    readonly now: () => number;
+    readonly renderLimit: number;
+    readonly slot: DispatcherSlot | null;
+    readonly provided?: Provided | undefined;
+}
+declare function simulateRender(component: unknown, props: unknown, deps: SimulateDeps): SimulationResult;
+type SimulationResult = {
+    readonly ok: true;
+    readonly output: unknown;
+    readonly restored: boolean;
+    readonly overran: boolean;
+} | {
+    readonly ok: false;
+    readonly restored: boolean;
+    readonly overran: boolean;
+};
+interface SlotFound {
+    readonly slot: DispatcherSlot | null;
+    readonly tried: number;
+    readonly restored: boolean;
+}
+declare function tabContentOf(panelRoot: unknown, key: number): Element | null;
+declare function tabRowsOf(content: Element): QuickAccessTabRows | null;
+declare function tabsInList(list: readonly unknown[]): QuickAccessTabName[];
+declare function tabsOver(panelRoot: unknown): QuickAccessTabs;
+declare function topLevelListOf(value: unknown, parts: MenuParts, props?: GameMenuProps, own?: OwnElement): MenuList | null;
+declare function typesOf(record: unknown): {
+    declared: unknown;
+    resolved: unknown;
+};
+declare function validateCriteriaRecord(record: CriteriaRecord, customKeys?: CustomCriterionKeys, relied?: readonly ReliedMember[]): readonly string[];
+type ValueKind = "function" | "class" | "memo" | "forward-ref" | "context" | "element" | "object" | "array" | "text" | "other";
+interface VerifiedBuild {
+    readonly build: string;
+}
+declare function walk(from: unknown, visit: (record: unknown) => boolean | undefined, limit: number, enter?: (record: unknown) => boolean): number;
+declare function wrappersAmong(types: readonly unknown[], index: MountedIndex): Set<unknown>;
+export {
+  ButtonCodes,
+  ButtonName,
+  CODES_BUILDS,
+  Candidate,
+  ClientScope,
+  Confirmation,
+  ConfirmationContext,
+  ConfirmationResult,
+  CriteriaGroup,
+  CriteriaRecord,
+  Criterion,
+  CustomConfirmation,
+  CustomCriterion,
+  CustomCriterionKeys,
+  DescriptorShape,
+  DispatcherSlot,
+  EvaluationContext,
+  GAME_MENU_PROPS,
+  GAME_MENU_RECORD,
+  GameMenuProps,
+  GroupResult,
+  MEMBER_RECORDS,
+  MenuList,
+  MenuParts,
+  MountedIndex,
+  Outcome,
+  OwnElement,
+  PANEL_LIST_INPUTS,
+  PANEL_ROOT,
+  PANEL_ROOT_RECORD,
+  PLACES_READ_ALONE,
+  PanelChain,
+  PanelRead,
+  PlacesDeps,
+  PluginRoot,
+  PropKind,
+  QUICK_ACCESS_TABS_RECORD,
+  QUICK_ACCESS_TAB_KEYS,
+  READ_ALONE,
+  RECORDED_CODES,
+  RELIED_PROPS,
+  RETRIES,
+  ReaderDeps,
+  RecordKind,
+  RecordLike,
+  ReliedKind,
+  ReliedMember,
+  Resolution,
+  ResolveOptions,
+  RootContainer,
+  SearchReason,
+  ValueKind,
+  VerifiedBuild,
+  ancestorsOf,
+  appIdOf,
+  appOfOverview,
+  arrayInElements,
+  arraysIn,
+  asRecord,
+  buttonCodesFrom,
+  classAritiesOf,
+  classMembersOf,
+  classStaticsOf,
+  clientBuildOf,
+  clientsReact,
+  committedRoot,
+  confirm,
+  containerRecordOf,
+  contextScope,
+  criterionPasses,
+  dataProvidedAbove,
+  descriptorCode,
+  descriptorShape,
+  dispatcherSlotOf,
+  documentHasRecord,
+  elementsIn,
+  enumKeys,
+  evaluateCheap,
+  evaluateDeferred,
+  fingerprintOf,
+  firstHostNode,
+  functionMarkers,
+  hasAlternate,
+  hookStates,
+  indexMounted,
+  innerOf,
+  innerSlot,
+  isAppId,
+  isDocumentLike,
+  isElement,
+  isInstance,
+  isInstanceOf,
+  isKeyedList,
+  isNodeLike,
+  isOfType,
+  isPlainObject,
+  isWindowLike,
+  keyedListOf,
+  kindOf,
+  lifetimeOf,
+  memoizedListOf,
+  menuListOf,
+  menuPartsOf,
+  mountedCount,
+  mountedRecords,
+  mountedTypes,
+  outputCarries,
+  outputShape,
+  outsideRoots,
+  overlayLevelOf,
+  ownNames,
+  ownValuesOf,
+  panelChain,
+  panelDocumentOf,
+  parameterCountOf,
+  placeAbove,
+  placesOver,
+  propsOf,
+  prototypesOf,
+  reactMarker,
+  readPanel,
+  readProperty,
+  readerOver,
+  receivedProps,
+  recordOf,
+  renderPasses,
+  renderSlot,
+  resolveRecord,
+  rootCommitted,
+  rootContainersOf,
+  settleRecord,
+  shapeOf,
+  simulateRender,
+  tabContentOf,
+  tabRowsOf,
+  tabsInList,
+  tabsOver,
+  topLevelListOf,
+  typesOf,
+  validateCriteriaRecord,
+  walk,
+  wrappersAmong,
+};

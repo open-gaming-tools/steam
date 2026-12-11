@@ -1,7 +1,8 @@
 import * as React from "react";
 import { describe, expect, it, vi } from "vitest";
 import { type ClientPlaces, PLACES_READ_ALONE, placesOver } from "../src/client-places";
-import { type CriteriaRecord, validateCriteriaRecord } from "../src/criteria";
+import type { CriteriaRecord } from "../src/criteria";
+import { validateCriteriaRecord } from "../src/criteria-validation";
 import { GAME_MENU_RECORD, menuPartsOf, topLevelListOf } from "../src/game-menu";
 import { memoizedListOf, indexMounted } from "../src/mounted";
 import { PANEL_ROOT_RECORD, panelChain, readPanel } from "../src/quick-access";
@@ -16,6 +17,8 @@ import {
   plainTree,
   pluginRoot,
   quickAccessPanel,
+  recordsBelow,
+  refusing,
   scopeOver,
   workOn,
 } from "./stand-in";
@@ -91,7 +94,7 @@ describe("the places reader", () => {
     expect(document.querySelectorAll("*").length).toBe(nodes);
     expect(Object.getOwnPropertyNames(menu.AppMenu.prototype).join()).toBe(prototype);
     expect(listen).not.toHaveBeenCalled();
-    // Each later task is one of the scheduler it was given, and none is left once the read answers.
+    // Each timer is one of the scheduler it was given, and none is left once the read answers.
     expect(timer).toHaveBeenCalledTimes(scope.scheduled());
     expect(scope.outstanding()).toBe(0);
     expect(repeating).not.toHaveBeenCalled();
@@ -139,6 +142,38 @@ describe("the places reader", () => {
     expect(PLACES_READ_ALONE.gameMenu).toEqual([{ build: "1795567705" }]);
     expect(validateCriteriaRecord(PANEL_ROOT_RECORD)).toEqual([]);
     expect(validateCriteriaRecord(GAME_MENU_RECORD)).toEqual([]);
+  });
+
+  it("refuses a host's record that changed since it was verified, as the reader is made", async () => {
+    mountClient([quickAccessPanel().draw(), gameMenu().draw()]);
+    const stale = { ...RECORDS.gameMenu, fingerprint: "00000000" };
+    const places = reader({ records: { ...RECORDS, gameMenu: stale } });
+
+    expect(lineOf(places, "gameMenu")).toMatchObject({
+      reason: "unverified",
+      readsLeft: 0,
+      detail: expect.stringContaining("changed since it was verified"),
+    });
+    await places.read();
+    expect(places.gameMenu).toBeNull();
+    expect(places.quickAccess).not.toBeNull();
+    expect(lineOf(places, "gameMenu")).toMatchObject({ reason: "unverified", durationMs: 0 });
+  });
+
+  it("throws nothing at a proxy that throws, and finds the places once it is gone", async () => {
+    mountClient([quickAccessPanel().draw(), gameMenu().draw()]);
+    const parent = recordsBelow()[0] as ReturnType<typeof recordsBelow>[number];
+    const child = parent.child;
+    parent.child = refusing as typeof child;
+    const places = reader();
+    await places.read();
+    parent.child = child;
+
+    expect(places.quickAccess).toBeNull();
+    expect(lineOf(places, "quickAccess").reason).toBe("not-read");
+    await places.read();
+    expect(places.quickAccess).not.toBeNull();
+    expect(places.gameMenu).not.toBeNull();
   });
 
   it("finds a place once the client mounts it, within nine searches", async () => {
@@ -204,72 +239,72 @@ describe("the places reader", () => {
     expect(told).toHaveBeenCalledTimes(2);
   });
 
-  it("keeps the client busy no more than 8 ms at once, counting none of the client's time", async () => {
-    const clock = { at: 0, tickMs: 0.0005 };
+  it("stays within its timer's limit in every task, counting none of the client's own work", async () => {
+    const clock = { at: 0, advance: 0.0005 };
     const tree = plainTree(clock);
     const scope = notingScope(clock);
     const places = reader({ scope });
     await places.read();
-    const busy = scope.busy();
-    const work = busy.reduce((total, spell) => total + spell, 0);
+    const taskTimes = scope.taskTimes();
+    const work = taskTimes.reduce((total, time) => total + time, 0);
     expect(places.quickAccess?.element()).toBe(tree.box);
     expect(lineOf(places, "gameMenu")).toMatchObject({ reason: "not-found" });
-    expect(Math.max(...busy)).toBeLessThanOrEqual(8);
-    // A later task before each of the three places, and one for every 6 ms of work at most.
-    expect(busy.length - 1).toBeLessThanOrEqual(3 + Math.floor(work / 6));
+    expect(Math.max(...taskTimes)).toBeLessThanOrEqual(8);
+    // One more task before each of the three places, and no more than the work asks for.
+    expect(taskTimes.length - 1).toBeLessThanOrEqual(3 + Math.floor(work / 6));
 
-    clock.tickMs = 0;
+    clock.advance = 0;
     const still = notingScope(clock);
     const same = reader({ scope: still });
     await same.read();
-    expect(still.busy()).toHaveLength(4);
+    expect(still.taskTimes()).toHaveLength(4);
     expect(same.quickAccess?.element()).toBe(tree.box);
     expect(lineOf(same, "gameMenu")).toMatchObject({ reason: "not-found" });
   });
 
-  it("keeps to 8 ms at once where 250 records cost 5 ms to judge", async () => {
-    const clock = { at: 0, tickMs: 0.0005 };
+  it("keeps to its limit where the records are costly to judge", async () => {
+    const clock = { at: 0, advance: 0.0005 };
     // Twenty hooks on each record: the panel root's record is judged by its hooks.
     const tree = plainTree(clock, 20);
     const scope = notingScope(clock);
     const places = reader({ scope });
     await places.read();
     expect(places.quickAccess?.element()).toBe(tree.box);
-    expect(Math.max(...scope.busy())).toBeLessThanOrEqual(8);
+    expect(Math.max(...scope.taskTimes())).toBeLessThanOrEqual(8);
   });
 
   it("does not count what the asking task does once the call returns", async () => {
-    const clock = { at: 0, tickMs: 0.0005 };
+    const clock = { at: 0, advance: 0.0005 };
     // A first root container indexed in the asking task, then the tree that costs.
     mountClient(null);
     const tree = plainTree(clock);
-    const busyOf = async (afterAsking: () => void) => {
+    const taskTimesOf = async (afterAsking: () => void) => {
       const scope = notingScope(clock);
       const places = reader({ scope });
       const reading = places.read();
       // The asking task's share is over when the call returns.
-      const first = scope.busy()[0];
+      const first = scope.taskTimes()[0];
       afterAsking();
       await reading;
-      expect(scope.busy()[0]).toBe(first);
+      expect(scope.taskTimes()[0]).toBe(first);
       expect(places.quickAccess?.element()).toBe(tree.box);
       // Each share is a whole number of the clock's ticks, so four decimals tell them apart.
-      return scope.busy().map((spell) => spell.toFixed(4));
+      return scope.taskTimes().map((time) => time.toFixed(4));
     };
-    const idle = await busyOf(() => undefined);
-    expect(await busyOf(() => workOn(clock))).toEqual(idle);
+    const idle = await taskTimesOf(() => undefined);
+    expect(await taskTimesOf(() => workOn(clock))).toEqual(idle);
   });
 
-  it("goes on in a later task before each part of a search once 6 ms are gone", async () => {
+  it("moves to a new task before each part of a search once its timer is spent", async () => {
     mountClient(quickAccessPanel().draw(), 0);
-    // Every look at the clock is 6 ms later, so every check finds the timer spent.
+    // Every look at the clock finds the timer spent.
     let clock = 0;
-    const boxAtLater: boolean[] = [];
+    const boxAtEachTask: boolean[] = [];
     const places = reader({
       scope: {
         ...scopeOver(undefined, () => (clock += 6)),
         later: (task) => {
-          boxAtLater.push(places.quickAccess !== null);
+          boxAtEachTask.push(places.quickAccess !== null);
           setTimeout(task, 0);
         },
       },
@@ -280,9 +315,9 @@ describe("the places reader", () => {
     // the walk to the box. The game menu, not found: its search, the listing, the judging, the
     // resolving and what its list fell short of. The tabs, never verified: the box's six, the last
     // one reading nothing.
-    expect(boxAtLater).toHaveLength(1 + 6 + 5 + 6);
+    expect(boxAtEachTask).toHaveLength(1 + 6 + 5 + 6);
     // The box is there only from the task the walk to it runs in.
-    expect(boxAtLater.indexOf(true)).toBe(1 + 6);
+    expect(boxAtEachTask.indexOf(true)).toBe(1 + 6);
   });
 });
 

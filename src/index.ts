@@ -1,4 +1,4 @@
-import { type AppLifecycle, lifecycleOver } from "./app-lifecycle";
+import { type AppLifecycle, type LifecycleNotice, lifecycleOver } from "./app-lifecycle";
 import { type ClientPlaces, placesOver } from "./client-places";
 import { type ClientUi, type PluginRoot, readerOver } from "./client-ui";
 import type { OwnElement } from "./game-menu";
@@ -61,8 +61,20 @@ export interface ClientUiOptions {
 }
 
 /**
- * Makes a reader of the client's own UI components. Nothing is read until you call `read`; then
- * draw each member found in `map`, or your own piece where it is absent.
+ * Makes a reader of the client's own UI components. Nothing is read until you call
+ * {@link ClientUi.read}; then draw each member found in {@link ClientUi.map}, or your own piece
+ * where it is absent.
+ *
+ * @example
+ * ```tsx
+ * const client = createClientUi({
+ *   react: React,
+ *   pluginRoot: (element) => element.hasAttribute("data-my-plugin"),
+ * });
+ * await client.read();
+ * const Row = client.map.controls?.ToggleRow;
+ * return Row ? <Row label="Enabled" checked={on} onChange={toggle} /> : <MyToggle />;
+ * ```
  */
 export function createClientUi(options: ClientUiOptions): ClientUi {
   return readerOver({
@@ -88,7 +100,7 @@ export interface ClientPlacesOptions {
 
 /**
  * Makes a reader of where the client holds the Quick Access panel's window and its own tabs, and
- * the parts of its game menu. Nothing is read until you call `read`.
+ * the parts of its game menu. Nothing is read until you call {@link ClientPlaces.read}.
  */
 export function createClientPlaces(options: ClientPlacesOptions = {}): ClientPlaces {
   return placesOver({
@@ -108,16 +120,34 @@ export interface AppLifecycleOptions {
   readonly now?: () => number;
   /** Runs a task after the current one; a zero timeout by default. */
   readonly later?: (task: () => void) => void;
+  /**
+   * The notices the lifecycle registers for, all four by default. Leave `activity` out when you
+   * have no use for `active` and `idle`: the client keeps one listener for the user's activity,
+   * and a lifecycle without it never takes that listener from whoever holds it.
+   * @since 0.2.0
+   */
+  readonly notices?: readonly LifecycleNotice[];
 }
 
 /**
  * Makes a reader of the apps' lifecycle: their starts and stops, the system's sleeps and wakes and
- * the user's activity. Nothing registers with the client until the first listener subscribes.
+ * the user's activity. Nothing registers with the client until the first listener subscribes,
+ * through {@link AppLifecycle.subscribe}.
+ *
+ * @example
+ * ```ts
+ * const lifecycle = createAppLifecycle({ notices: ["lifetime", "suspend", "resume"] });
+ * const stop = lifecycle.subscribe((event) => {
+ *   if (event.kind === "app.start") console.log(event.appId, event.name);
+ * });
+ * stop();
+ * ```
  */
 export function createAppLifecycle(options: AppLifecycleOptions = {}): AppLifecycle {
   return lifecycleOver({
     global: options.global ?? globalObject(),
     scope: contextScope(options),
     wall: options.wall ?? (() => Date.now()),
+    notices: options.notices,
   });
 }

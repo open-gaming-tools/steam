@@ -5,19 +5,21 @@
 import { clientBuildOf } from "./build";
 import { type ButtonCodes, RECORDED_CODES } from "./button-codes";
 import { type ConfirmationContext, type ReliedMember, clientsReact } from "./confirm";
-import type { Candidate, CriteriaRecord, Outcome, VerifiedBuild } from "./criteria";
+import type { CriteriaRecord, VerifiedBuild } from "./criteria";
+import type { Candidate, Outcome } from "./criteria-evaluation";
+import { validateCriteriaRecord } from "./criteria-validation";
 import { isElementNode, readProperty } from "./inspect";
 import type { ClientComponent, MemberProps } from "./member-types";
 import { CODES_BUILDS, MEMBER_RECORDS, READ_ALONE, RELIED_PROPS } from "./members";
 import { type MountedIndex, dataProvidedAbove, indexing } from "./mounted";
-import { LATER_READS, listTypes, settling } from "./resolve";
+import { RETRIES, listTypes, settling } from "./resolve";
 import type { ClientScope } from "./scope";
 import { type DispatcherSlot, dispatcherSlotOf, simulateRender } from "./simulate";
 import { hookStates, rootContainersOf } from "./tree";
 import { type Work, perform, timerOf } from "./work";
 
 /**
- * Why a member is not on the map. A later read may still find one left `not-read`, `not-found`,
+ * Why a member is not on the map. A next read may still find one left `not-read`, `not-found`,
  * `several-candidates`, `confirmation-failed`, `no-tree` or `not-reached`, which is a member the
  * read ended before it looked for; the other reasons stand.
  */
@@ -38,7 +40,9 @@ export type AbsentReason =
 export interface MemberReport {
   /** The member's path in the map, such as `controls.ToggleRow`. */
   readonly path: string;
+  /** Whether the member is on the map now. */
   readonly found: boolean;
+  /** Why the member is absent; only while it is. */
   readonly reason?: AbsentReason;
   /** Counts and kinds that say more about the reason; never a name or a text of the client's. */
   readonly detail?: string;
@@ -56,6 +60,7 @@ export interface ClientUiReport {
   readonly build: string | null;
   /** True when no record names that build. */
   readonly unnamedBuild: boolean;
+  /** The version the React given names, or null. */
   readonly reactVersion: string | null;
   /** Whether the React given is the one the client's own components were drawn with. */
   readonly clientsReact: boolean;
@@ -65,6 +70,7 @@ export interface ClientUiReport {
   readonly records: number;
   /** What the last read took, in milliseconds. */
   readonly durationMs: number;
+  /** One line per member, in the table's order. */
   readonly members: readonly MemberReport[];
 }
 
@@ -76,18 +82,23 @@ type Component<Path extends string> = ClientComponent<MemberProps<Path>>;
  * it. A member the reader does not hand out yet stays `unknown`.
  */
 export interface ClientUiMap {
+  /** The focus target and the button codes. */
   readonly focus?: {
     readonly FocusTarget?: Component<"focus.FocusTarget">;
     readonly buttonCodes?: ButtonCodes;
   };
+  /** The picker row, once the reader hands it out. */
   readonly choice?: { readonly PickerRow?: unknown };
+  /** The action button, the toggle row, the slider row and the text input. */
   readonly controls?: {
     readonly ActionButton?: Component<"controls.ActionButton">;
     readonly ToggleRow?: Component<"controls.ToggleRow">;
     readonly SliderRow?: Component<"controls.SliderRow">;
     readonly TextInput?: Component<"controls.TextInput">;
   };
+  /** The control group, once the reader hands it out. */
   readonly page?: { readonly ControlGroup?: unknown };
+  /** The rich text, once the reader hands it out. */
   readonly text?: { readonly RichText?: unknown };
   /** Takes a component that threw while it was drawn off the map. Call it once the draw is over. */
   readonly reportFailure: (path: string, detail: string) => void;
@@ -122,14 +133,14 @@ export interface ReaderDeps {
 }
 
 export const RECORDS_LIMIT = 10_000;
-export const TOTAL_MS = 2_000;
-const RENDER_MS = 5;
-const SEARCHES = 1 + LATER_READS;
+export const TOTAL_LIMIT = 2_000;
+const RENDER_LIMIT = 5;
+const SEARCHES = 1 + RETRIES;
 // A failure report keeps one short line of its detail.
 const DETAIL_LIMIT = 120;
 const CODES = "focus.buttonCodes";
 
-// What a later read may still change.
+// What the next reads may still change.
 const OPEN: ReadonlySet<AbsentReason> = new Set([
   "not-read",
   "not-found",
@@ -179,6 +190,15 @@ const absent = (path: string, record: CriteriaRecord | null): Member => ({
   searches: 0,
 });
 
+// What keeps a host's record from being searched, as a report's detail; nothing for a valid one.
+export function refusalOf(
+  record: CriteriaRecord,
+  relied: readonly ReliedMember[] = [],
+): string | undefined {
+  const problems = validateCriteriaRecord(record, {}, relied);
+  return problems.length > 0 ? `the record was refused: ${problems.join("; ")}` : undefined;
+}
+
 // In the table's order: the codes close the focus family.
 function membersOf(records: readonly CriteriaRecord[]): Member[] {
   const members: Member[] = [];
@@ -202,7 +222,7 @@ interface ReadState {
   readonly outsidePlugins: (record: unknown) => boolean;
   reads: number;
   indexed: number;
-  lastMs: number;
+  lastDuration: number;
   // Whether the React given passed as the client's, and the dispatcher slot found in it then.
   clients: boolean;
   slot: DispatcherSlot | null;
@@ -268,6 +288,20 @@ function leaveAll(members: readonly Member[], reason: AbsentReason, detail?: str
   for (const member of members) leave(member, reason, detail);
 }
 
+function refuseInvalid(member: Member, relied: readonly ReliedMember[]): void {
+  const refusal = member.record ? refusalOf(member.record, relied) : undefined;
+  if (refusal) leave(member, "unverified", refusal);
+}
+
+// The package's records as it holds them, or a host's, validated once here: one refused is never
+// searched and reads `unverified`, with what the rules found.
+function membersFor(deps: ReaderDeps, relied: readonly ReliedMember[]): Member[] {
+  if (!deps.records) return membersOf(MEMBER_RECORDS.map(readAlone));
+  const members = membersOf(deps.records);
+  for (const member of members) refuseInvalid(member, relied);
+  return members;
+}
+
 function hold(member: Member, value: unknown, notes: readonly string[]): void {
   member.found = true;
   member.value = value;
@@ -305,7 +339,7 @@ function renderFor(
 ): { ok: true; output: unknown } | { ok: false } {
   const result = simulateRender(component, props, {
     now: state.scope.now,
-    renderMs: RENDER_MS,
+    renderLimit: RENDER_LIMIT,
     slot: state.slot,
     provided: standsFor ? (context) => dataProvidedAbove(standsFor, context) : undefined,
   });
@@ -381,7 +415,7 @@ function* readMember(state: ReadState, member: Member, reading: MembersReading):
   const record = member.record;
   if (record === null) return readCodes(state, member);
   if (record.withheld !== undefined) leave(member, "withheld", record.withheld);
-  else if (state.scope.now() - reading.started > TOTAL_MS) leave(member, "not-reached");
+  else if (state.scope.now() - reading.started > TOTAL_LIMIT) leave(member, "not-reached");
   else {
     yield "fresh";
     return yield* search(state, member, record, reading);
@@ -453,22 +487,23 @@ function reportOf(state: ReadState): ClientUiReport {
     clientsReact: state.clients,
     reads: state.reads,
     records: state.indexed,
-    durationMs: state.lastMs,
+    durationMs: state.lastDuration,
     members: lines,
   };
 }
 
 export function readerOver(deps: ReaderDeps): ClientUi {
+  const relied = deps.relied ?? RELIED_PROPS;
   const state: ReadState = {
     react: deps.react,
     scope: deps.scope,
-    members: membersOf(deps.records ?? MEMBER_RECORDS.map(readAlone)),
-    relied: deps.relied ?? RELIED_PROPS,
+    members: membersFor(deps, relied),
+    relied,
     codesBuilds: deps.codesBuilds ?? CODES_BUILDS,
     outsidePlugins: outsideRoots(deps.pluginRoot),
     reads: 0,
     indexed: 0,
-    lastMs: 0,
+    lastDuration: 0,
     clients: false,
     slot: null,
     codes: null,
@@ -492,14 +527,16 @@ export function readerOver(deps: ReaderDeps): ClientUi {
 
   async function read(): Promise<ClientUiReport> {
     const started = state.scope.now();
+    const held = state.members.map((member) => member.value);
     state.reads++;
     let changed = false;
     try {
       changed = await perform(readOnce(state, started), timerOf(state.scope, started));
     } catch {
-      // A read never throws: what it had not settled stays as it was.
+      // A read never throws: what it settled stays, and what it had not stays as it was.
+      changed = state.members.some((member, at) => member.value !== held[at]);
     }
-    state.lastMs = state.scope.now() - started;
+    state.lastDuration = state.scope.now() - started;
     if (changed) publish();
     return reportOf(state);
   }

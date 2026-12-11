@@ -1,8 +1,7 @@
 // The independent confirmations: a found value passes one before it is handed out, read only.
+import type { CriteriaRecord, CustomConfirmation } from "./criteria";
 import {
   type Candidate,
-  type CriteriaRecord,
-  type CustomConfirmation,
   type ElementLike,
   type EvaluationContext,
   criterionPasses,
@@ -10,7 +9,7 @@ import {
   isElement,
   outputCarries,
   renderPasses,
-} from "./criteria";
+} from "./criteria-evaluation";
 import { innerOf, isObjectOrFunction, kindOf, reactMarker, readProperty } from "./inspect";
 import { containerRecordOf, recordOf, typesOf, walk } from "./tree";
 

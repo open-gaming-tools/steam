@@ -1,5 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
-import { type AppLifecycleEvent, appIdOf, lifecycleOver, lifetimeOf } from "../src/app-lifecycle";
+import { appIdOf } from "../src/app-id";
+import {
+  type AppLifecycleEvent,
+  type LifecycleNotice,
+  lifecycleOver,
+  lifetimeOf,
+} from "../src/app-lifecycle";
 import { createAppLifecycle } from "../src/index";
 
 type Heard = (value?: unknown) => void;
@@ -80,24 +86,57 @@ function standIn(options: ClientOptions = {}) {
     runTasks: () => {
       for (const task of tasks.splice(0)) task();
     },
-    lifecycle: () =>
+    lifecycle: (notices?: readonly LifecycleNotice[]) =>
       lifecycleOver({
         global,
         wall: () => clocks.wall,
         scope: { now: () => clocks.awake, later: (task) => void tasks.push(task) },
+        notices,
       }),
   };
 }
 
-function listen(client: ReturnType<typeof standIn>) {
+function listen(client: ReturnType<typeof standIn>, notices?: readonly LifecycleNotice[]) {
   const heard: AppLifecycleEvent[] = [];
-  const lifecycle = client.lifecycle();
+  const lifecycle = client.lifecycle(notices);
   const off = lifecycle.subscribe((event) => heard.push(event));
   return { heard, lifecycle, off };
 }
 
 const kinds = (events: readonly AppLifecycleEvent[]) =>
   events.map((event) => [event.kind, event.appId, event.exact]);
+
+// A client that keeps every registration of a lifetime notice, and one for the user's activity:
+// the last made.
+function sharedClient() {
+  const lifetime = new Set<Heard>();
+  let activity: Heard | undefined;
+  const global = {
+    SteamClient: {
+      GameSessions: {
+        RegisterForAppLifetimeNotifications: (callback: Heard) => {
+          lifetime.add(callback);
+          return { unregister: () => lifetime.delete(callback) };
+        },
+      },
+      WebChat: {
+        RegisterForComputerActiveStateChange: (callback: Heard) => {
+          activity = callback;
+          return { unregister: () => undefined };
+        },
+      },
+    },
+  };
+  const lifecycle = (notices?: readonly LifecycleNotice[]) =>
+    lifecycleOver({ global, wall: () => 0, scope: { now: () => 0, later: () => {} }, notices });
+  return {
+    lifecycle,
+    started: (appId: number) => {
+      for (const callback of lifetime) callback(start(appId));
+    },
+    active: (value: number) => activity?.(value),
+  };
+}
 
 const start = (appId: number) => ({ unAppID: appId, bRunning: true });
 const stop = (appId: number) => ({ unAppID: appId, bRunning: false });
@@ -376,11 +415,11 @@ describe("the app lifecycle", () => {
       ["active", undefined, true],
       ["idle", undefined, true],
     ]);
-    const later: AppLifecycleEvent[] = [];
-    lifecycle.subscribe((event) => later.push(event));
-    expect(later).toEqual([]);
+    const joined: AppLifecycleEvent[] = [];
+    lifecycle.subscribe((event) => joined.push(event));
+    expect(joined).toEqual([]);
     client.runTasks();
-    expect(kinds(later)).toEqual([["idle", undefined, true]]);
+    expect(kinds(joined)).toEqual([["idle", undefined, true]]);
   });
 
   it("tells the first listener a state the client answers as it registers", () => {
@@ -417,12 +456,170 @@ describe("the app lifecycle", () => {
     expect(heard).toHaveLength(1);
   });
 
+  it("registers only the notices it is given, all of them by default", () => {
+    const all = standIn();
+    const { heard } = listen(all);
+    expect(all.registered()).toEqual(["activity", "lifetime", "resume", "suspend"]);
+    all.fire("lifetime", start(620));
+    expect(heard).toHaveLength(1);
+
+    const none = standIn();
+    const quiet = listen(none, []);
+    for (const notice of ["lifetime", "suspend", "resume", "activity"]) none.fire(notice, 1);
+    expect(none.registered()).toEqual([]);
+    expect(quiet.heard).toEqual([]);
+    expect(quiet.lifecycle.report()).toMatchObject({
+      notices: ["lifetime", "suspend", "resume", "activity"],
+      registered: [],
+    });
+
+    const apps = standIn();
+    const only = listen(apps, ["lifetime"]);
+    apps.fire("suspend");
+    apps.fire("lifetime", start(620));
+    expect(apps.registered()).toEqual(["lifetime"]);
+    expect(kinds(only.heard)).toEqual([["app.start", 620, true]]);
+  });
+
+  it("changes nothing when a listener's remover is called again", () => {
+    const client = standIn();
+    const lifecycle = client.lifecycle();
+    const off = lifecycle.subscribe(() => {});
+    const heard: AppLifecycleEvent[] = [];
+    const second = lifecycle.subscribe((event) => heard.push(event));
+    off();
+    off();
+    client.fire("lifetime", start(620));
+    expect(heard).toHaveLength(1);
+    expect(client.counts.removed).toBe(0);
+    second();
+    second();
+    expect(client.counts.removed).toBe(4);
+  });
+
+  it("registers the other notices when one registration throws and one gives no handle", () => {
+    const client = standIn();
+    const refusing = () => {
+      throw new Error("refused");
+    };
+    Object.assign(client.scripting, {
+      WebChat: { RegisterForComputerActiveStateChange: refusing },
+      User: {
+        RegisterForPrepareForSystemSuspendProgress: () => ({ unregister: () => undefined }),
+        RegisterForResumeSuspendedGamesProgress: () => undefined,
+      },
+    });
+    const { lifecycle, off } = listen(client);
+    expect(lifecycle.report()).toEqual({
+      notices: ["lifetime", "suspend", "resume", "activity"],
+      registered: ["lifetime", "suspend"],
+      runningList: true,
+    });
+    off();
+    expect(lifecycle.report().registered).toEqual([]);
+  });
+
+  it("leaves the user's activity to the lifecycle that registered last, or to the one that asks for it", () => {
+    const both = sharedClient();
+    const told = { first: [] as AppLifecycleEvent[], second: [] as AppLifecycleEvent[] };
+    both.lifecycle().subscribe((event) => told.first.push(event));
+    both.lifecycle().subscribe((event) => told.second.push(event));
+    both.active(1);
+    expect(kinds(told.first)).toEqual([]);
+    expect(kinds(told.second)).toEqual([["active", undefined, true]]);
+
+    const one = sharedClient();
+    const apps: AppLifecycleEvent[] = [];
+    const watching: AppLifecycleEvent[] = [];
+    one.lifecycle().subscribe((event) => watching.push(event));
+    one.lifecycle(["lifetime", "suspend", "resume"]).subscribe((event) => apps.push(event));
+    one.active(2);
+    one.started(620);
+    expect(kinds(watching)).toEqual([
+      ["idle", undefined, true],
+      ["app.start", 620, true],
+    ]);
+    expect(kinds(apps)).toEqual([["app.start", 620, true]]);
+  });
+
+  it("lets the apps' names go when the last listener leaves, and keeps a bounded number", () => {
+    const client = standIn();
+    client.list({ appid: 620, display_name: "Portal" });
+    const { heard, lifecycle, off } = listen(client);
+    off();
+    client.list();
+    lifecycle.subscribe((event) => heard.push(event));
+    client.fire("lifetime", start(620));
+    expect(heard).toEqual([{ kind: "app.start", appId: 620, at: 1_000_000, exact: true }]);
+
+    const many = standIn();
+    many.list(
+      ...Array.from({ length: 200 }, (_, at) => ({ appid: at + 1, display_name: `App ${at + 1}` })),
+    );
+    const named = listen(many);
+    many.fire("lifetime", stop(1));
+    many.fire("lifetime", stop(200));
+    expect(named.heard.map((event) => event.name)).toEqual([undefined, "App 200"]);
+  });
+
+  it("keeps telling the others when a listener throws at every kind of event", () => {
+    const client = standIn();
+    const lifecycle = client.lifecycle();
+    lifecycle.subscribe(() => {
+      throw new Error("listener");
+    });
+    const heard: AppLifecycleEvent[] = [];
+    lifecycle.subscribe((event) => heard.push(event));
+    client.fire("lifetime", start(620));
+    client.fire("lifetime", stop(620));
+    client.fire("suspend");
+    client.fire("resume");
+    client.clocks.wall += 600_000;
+    client.fire("resume");
+    client.fire("activity", 1);
+    client.fire("activity", 2);
+    expect(kinds(heard)).toEqual([
+      ["app.start", 620, true],
+      ["app.stop", 620, true],
+      ["suspend", undefined, true],
+      ["resume", undefined, true],
+      ["suspend", undefined, false],
+      ["resume", undefined, true],
+      ["active", undefined, true],
+      ["idle", undefined, true],
+    ]);
+  });
+
+  it("claims no sleep for a wall clock set back, nor for one set ahead before any wake", () => {
+    const client = standIn();
+    client.list({ appid: 620 });
+    const { heard } = listen(client);
+    client.clocks.wall -= 3_600_000;
+    client.fire("lifetime", stop(620));
+    client.clocks.wall += 7_200_000;
+    client.fire("activity", 1);
+    expect(kinds(heard)).toEqual([
+      ["app.stop", 620, true],
+      ["active", undefined, true],
+    ]);
+  });
+
+  it("tells a wake with no suspend notice and no sleep on the clocks as a wake alone", () => {
+    const client = standIn();
+    const { heard } = listen(client);
+    client.clocks.wall += 5_000;
+    client.clocks.awake += 5_000;
+    client.fire("resume");
+    expect(kinds(heard)).toEqual([["resume", undefined, true]]);
+  });
+
   it("reports the notices the client offers and works without the ones it lacks", () => {
     const client = standIn({ handles: false });
     Reflect.deleteProperty(client.scripting, "WebChat");
     const { heard, lifecycle, off } = listen(client);
     expect(lifecycle.report()).toEqual({
       notices: ["lifetime", "suspend", "resume"],
+      registered: [],
       runningList: true,
     });
     client.fire("lifetime", start(620));
@@ -452,6 +649,7 @@ describe("the app lifecycle", () => {
     }
     expect(createAppLifecycle({ global: {} }).report()).toEqual({
       notices: [],
+      registered: [],
       runningList: false,
     });
   });

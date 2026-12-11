@@ -3,16 +3,10 @@ import { describe, expect, it } from "vitest";
 import { clientBuildOf } from "../src/build";
 import { RECORDED_CODES, buttonCodesFrom } from "../src/button-codes";
 import type { ConfirmationContext, ReliedMember } from "../src/confirm";
-import {
-  type Candidate,
-  type CriteriaRecord,
-  type Criterion,
-  type CustomCriterionKeys,
-  elementsIn,
-  outputCarries,
-  validateCriteriaRecord,
-} from "../src/criteria";
-import { fingerprintOf } from "../src/fingerprint";
+import type { CriteriaRecord, Criterion } from "../src/criteria";
+import { type Candidate, elementsIn, outputCarries } from "../src/criteria-evaluation";
+import { type CustomCriterionKeys, validateCriteriaRecord } from "../src/criteria-validation";
+import { EVALUATION_VERSION, fingerprintAt, fingerprintOf } from "../src/fingerprint";
 import { kindOf } from "../src/inspect";
 import { MEMBER_RECORDS, RELIED_PROPS } from "../src/members";
 import { type MountedIndex, dataProvidedAbove, indexTimed, indexMounted } from "../src/mounted";
@@ -62,7 +56,7 @@ function contextOver(extra: Partial<ConfirmationContext> = {}): ConfirmationCont
   return {
     valueOf: () => undefined,
     render: (component, props) => {
-      const result = simulateRender(component, props, { now, renderMs: 5, slot });
+      const result = simulateRender(component, props, { now, renderLimit: 5, slot });
       return result.ok ? { ok: true, output: result.output } : { ok: false };
     },
     makeElement: () => h("span"),
@@ -87,7 +81,7 @@ async function traceOf(now: () => number, started?: number): Promise<string> {
     trace.push("j");
     return false;
   };
-  const timer = timerFrom({ now, busyMs: 8, later: async () => void trace.push("l") }, started);
+  const timer = timerFrom({ now, limit: 8, next: async () => void trace.push("l") }, started);
   const refused = record({ groups: [group("client", { is: "custom", name: "tied" })] });
   const pool = Array.from({ length: 600 }, () => candidate(() => null));
   await perform(settling(refused, pool, contextOver({ judge }), { describe: false }), timer);
@@ -208,6 +202,19 @@ describe("the engine", () => {
 
     expect(validateCriteriaRecord(renamed, {}, moved)).toEqual([]);
     expect(fingerprintOf(renamed, moved)).toMatch(/^[0-9a-f]{8}$/);
+  });
+
+  it("asks for a new verification once what the evaluation means changes, and not for text", () => {
+    const searched = record({ groups: [group("shape", { is: "kind", oneOf: ["function"] })] });
+    const raised = fingerprintAt(searched, [], EVALUATION_VERSION + 1);
+
+    expect(raised).not.toBe(fingerprintOf(searched));
+    expect(validateCriteriaRecord({ ...searched, fingerprint: raised })).toEqual([
+      expect.stringContaining("changed since it was verified"),
+    ]);
+    expect(fingerprintOf({ ...searched, withheld: "one reason" })).toBe(
+      fingerprintOf({ ...searched, withheld: "another" }),
+    );
   });
 
   it("holds its own records as they were verified, with the props each is confirmed by", () => {
@@ -361,7 +368,7 @@ describe("the engine", () => {
     expect(indexMounted(roots, 3).records).toHaveLength(3);
   });
 
-  it("builds on a timer the same index it builds at once", async () => {
+  it("builds the same index whatever its timer says", async () => {
     const panel = quickAccessPanel();
     mountClient(panel.draw(), 100);
     const roots = rootContainersOf(document).map((root) => root.record);
@@ -371,8 +378,8 @@ describe("the engine", () => {
     let acted = 0;
     const timer = timerFrom({
       now: () => (clock += 10),
-      busyMs: 8,
-      later: async () => void acted++,
+      limit: 8,
+      next: async () => void acted++,
     });
     const timed = await indexTimed(roots, 10_000, () => true, timer);
     const same = (ours: readonly unknown[], theirs: readonly unknown[]) =>
@@ -393,13 +400,13 @@ describe("the engine", () => {
     expect(same(bounded.records, indexMounted(both, bound).records)).toBe(true);
   });
 
-  it("acts at its first check on a caller's timer already 6 ms old", async () => {
+  it("moves to a new task at its first check on a caller's timer already spent", async () => {
     const still = () => 100;
     expect(await traceOf(still, 94)).toMatch(/^lj{600}$/);
     expect(await traceOf(still)).toMatch(/^j{600}$/);
   });
 
-  it("checks the clock at least every 50 candidates it judges", async () => {
+  it("checks its timer between the candidates it judges", async () => {
     // Every look at the clock is past the limit, so the timer acts at every check.
     let clock = 0;
     expect(await traceOf(() => (clock += 10))).toMatch(/^(lj{50}){12}l$/);
@@ -410,11 +417,11 @@ describe("the engine", () => {
     mountClient(null, 5);
     const roots = rootContainersOf(document).map((root) => root.record);
     const records = indexMounted(roots, 10_000).records.length;
-    const clock = { at: 0, tickMs: 0 };
+    const clock = { at: 0, advance: 0 };
     const onClock = () => clock.at;
     let acted = 0;
     let visited = 0;
-    const timer = timerFrom({ now: onClock, busyMs: 8, later: async () => void acted++ });
+    const timer = timerFrom({ now: onClock, limit: 8, next: async () => void acted++ });
     const indexed = indexTimed(roots, 10_000, () => ++visited > 0, timer);
     // Both root containers are indexed before the caller goes on with its task.
     expect(visited).toBe(records);
@@ -427,11 +434,11 @@ describe("the engine", () => {
     expect(await traced).toMatch(/^j{600}$/);
   });
 
-  it("resets its timer as the read goes on", async () => {
+  it("resets its timer in each new task", async () => {
     let clock = 0;
     let acted = 0;
-    // The task the read goes on in has 20 ms more of its own queued.
-    const later = () =>
+    // The task the read goes on in has more of its own queued.
+    const next = () =>
       new Promise<void>((resolve) => {
         acted++;
         setTimeout(() => {
@@ -446,7 +453,7 @@ describe("the engine", () => {
       yield "check";
       return clock;
     };
-    const timer = timerFrom({ now: () => clock, busyMs: 8, later });
+    const timer = timerFrom({ now: () => clock, limit: 8, next });
     expect(await perform(work(), timer)).toBe(0);
     expect(acted).toBe(1);
   });
@@ -461,8 +468,8 @@ describe("the engine", () => {
     let acted = 0;
     const timer = timerFrom({
       now: () => (clock += 10),
-      busyMs: 8,
-      later: async () => void acted++,
+      limit: 8,
+      next: async () => void acted++,
     });
     const settled = await perform(settling(often, pool, contextOver(), { describe: false }), timer);
     expect(settled.outcome).toMatchObject({ reason: "not-found", detail: "0 of the 40 asked" });
@@ -492,7 +499,7 @@ describe("the engine", () => {
         return h("b", null, this.props.label);
       }
     }
-    const deps = { now, renderMs: 5, slot };
+    const deps = { now, renderLimit: 5, slot };
     const holder = (slot as { holder: Record<string, unknown>; key: string }).holder;
     const key = (slot as { key: string }).key;
     const before = holder[key];

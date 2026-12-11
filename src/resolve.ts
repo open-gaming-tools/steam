@@ -2,10 +2,9 @@
 // render, the renders of the few left, the wrappers passed over, then the confirmation of the one
 // that stands. Nothing here is handed out unconfirmed or from a record never verified.
 import { type ConfirmationContext, type ConfirmationResult, confirm } from "./confirm";
+import type { CriteriaRecord, Criterion } from "./criteria";
 import {
   type Candidate,
-  type CriteriaRecord,
-  type Criterion,
   type GroupResult,
   type Outcome,
   type SearchReason,
@@ -16,7 +15,7 @@ import {
   evaluateDeferred,
   outputShape,
   resolveRecord,
-} from "./criteria";
+} from "./criteria-evaluation";
 import { functionMarkers, innerOf, kindOf, parameterCountOf } from "./inspect";
 import { type MountedIndex, mountedCount, receivedProps, wrappersAmong } from "./mounted";
 import { contextScope } from "./scope";
@@ -27,9 +26,9 @@ import { JUDGED_EVERY, type Work, mapChecked, perform, timerOf } from "./work";
 const RENDER_CAP = 32;
 const OUTPUTS_DESCRIBED = 8;
 
-// How often a reader looks again for a part the client mounts only once it shows its place: within
-// the first few tabs or pages the user opens, or not in this session.
-export const LATER_READS = 8;
+// How many more times a reader looks for a part the client mounts only once it shows its place:
+// within the first few tabs or pages the user opens, or not in this session.
+export const RETRIES = 8;
 
 export interface ResolveOptions {
   readonly now: () => number;

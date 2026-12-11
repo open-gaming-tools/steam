@@ -2,7 +2,7 @@
 // user going idle and coming back, from the notices of the client's scripting object. It registers
 // with the client only while someone listens, and reads the client's running list when the first
 // listener comes, after each wake and when asked for the running apps.
-import { isAppId } from "./game-menu";
+import { appIdOf } from "./app-id";
 import { readProperty } from "./inspect";
 import type { ClientScope } from "./scope";
 
@@ -11,6 +11,7 @@ export type AppLifecycleKind = "app.start" | "app.stop" | "suspend" | "resume" |
 
 /** One thing the lifecycle tells its listeners. */
 export interface AppLifecycleEvent {
+  /** What happened. */
   readonly kind: AppLifecycleKind;
   /** On an app's start and stop. */
   readonly appId?: number;
@@ -24,7 +25,9 @@ export interface AppLifecycleEvent {
 
 /** An app the client lists as running. */
 export interface RunningApp {
+  /** The app's id. */
   readonly appId: number;
+  /** The name the running list gives the app, when it gives one. */
   readonly name?: string;
   /** When its start was heard; absent for an app whose start no listener was there for. */
   readonly since?: number;
@@ -37,6 +40,12 @@ export type LifecycleNotice = "lifetime" | "suspend" | "resume" | "activity";
 export interface AppLifecycleReport {
   /** The notices the client offers a registration for; a kind whose notice it lacks never comes. */
   readonly notices: readonly LifecycleNotice[];
+  /**
+   * The notices whose registration stands now: registered, with a handle the client gave, from the
+   * first listener until the last one leaves.
+   * @since 0.2.0
+   */
+  readonly registered?: readonly LifecycleNotice[];
   /** Whether the client holds a running list. */
   readonly runningList: boolean;
 }
@@ -51,6 +60,7 @@ export interface AppLifecycle {
   subscribe(listener: (event: AppLifecycleEvent) => void): () => void;
   /** The apps the client lists as running, less the ones whose stop was heard. */
   running(): readonly RunningApp[];
+  /** What the client offers the lifecycle now, and what is registered. */
   report(): AppLifecycleReport;
 }
 
@@ -60,6 +70,8 @@ export interface LifecycleDeps {
   // `now` is a clock that stops while the device sleeps.
   readonly scope: Pick<ClientScope, "now" | "later">;
   readonly wall: () => number;
+  // The notices to register for; all of them by default.
+  readonly notices?: readonly LifecycleNotice[];
 }
 
 type Listener = (event: AppLifecycleEvent) => void;
@@ -93,6 +105,9 @@ const LISTED = { appId: "appid", name: "display_name" } as const;
 const SLEEP_MIN_MS = 2_000;
 const SLEEP_CLAIM_MS = 120_000;
 
+// The most app names kept from the running list.
+const NAMES_MOST = 128;
+
 // The activity notice's values: 1 after an input, 2 once the user has gone idle.
 const ACTIVITY: Readonly<Record<number, "active" | "idle">> = { 1: "active", 2: "idle" };
 
@@ -107,12 +122,6 @@ function memberOf(holder: unknown, name: string): unknown {
 }
 
 const only = <T>(items: readonly T[]): T | undefined => (items.length === 1 ? items[0] : undefined);
-
-/** An app id as the client gives it, a number or its decimal text; undefined for anything else. */
-export function appIdOf(value: unknown): number | undefined {
-  const id = typeof value === "string" && /^\d{1,10}$/.test(value) ? Number(value) : value;
-  return isAppId(id) ? id : undefined;
-}
 
 interface Lifetime {
   readonly appId: number;
@@ -208,13 +217,17 @@ function register(global: object, notice: LifecycleNotice, heard: (value: unknow
 
 interface State {
   readonly deps: LifecycleDeps;
+  // The notices registered for, in the order the client is asked.
+  readonly notices: readonly LifecycleNotice[];
   readonly listeners: Set<Listener>;
   // The apps believed running, each with when its start was heard.
   readonly believed: Map<number, number | undefined>;
   // The apps whose stop was heard: the running list may go on naming an app past its stop.
   readonly stopped: Set<number>;
+  // The names the running list gave, kept only while someone listens.
   readonly names: Map<number, string>;
-  readonly registered: (() => void)[];
+  readonly registered: Map<LifecycleNotice, () => void>;
+  listening: boolean;
   // The last of a sleep's two events told.
   sleep: "suspend" | "resume" | undefined;
   activity: "active" | "idle" | undefined;
@@ -240,8 +253,17 @@ function readClocks(state: State): void {
   if (ahead >= SLEEP_MIN_MS) state.slept = { at: Math.round(now.wall - ahead), seen: now.awake };
 }
 
+// The oldest name is let go once the names pass their limit.
+function keepName(names: Map<number, string>, appId: number, name: string): void {
+  names.delete(appId);
+  names.set(appId, name);
+  const [oldest] = names.keys();
+  if (names.size > NAMES_MOST && oldest !== undefined) names.delete(oldest);
+}
+
 function learnNames(state: State, list: readonly Listed[]): void {
-  for (const { appId, name } of list) if (name !== undefined) state.names.set(appId, name);
+  if (!state.listening) return;
+  for (const { appId, name } of list) if (name !== undefined) keepName(state.names, appId, name);
 }
 
 // A stopped app the list no longer names is let go.
@@ -341,19 +363,23 @@ const HEARD: Readonly<Record<LifecycleNotice, (state: State, value: unknown) => 
 };
 
 function start(state: State): void {
+  state.listening = true;
   state.last = { wall: state.deps.wall(), awake: state.deps.scope.now() };
   state.slept = undefined;
   for (const { appId } of readList(state) ?? []) state.believed.set(appId, undefined);
-  for (const notice of NOTICES) {
+  for (const notice of state.notices) {
     const off = register(state.deps.global, notice, (value) => HEARD[notice](state, value));
-    if (off) state.registered.push(off);
+    if (off) state.registered.set(notice, off);
   }
 }
 
 function stop(state: State): void {
-  for (const off of state.registered.splice(0)) off();
+  for (const off of state.registered.values()) off();
+  state.registered.clear();
+  state.listening = false;
   state.believed.clear();
   state.stopped.clear();
+  state.names.clear();
   state.sleep = undefined;
   state.activity = undefined;
 }
@@ -377,13 +403,16 @@ function runningOf(state: State, entry: Listed): RunningApp {
 }
 
 export function lifecycleOver(deps: LifecycleDeps): AppLifecycle {
+  const asked = deps.notices ?? NOTICES;
   const state: State = {
     deps,
+    notices: NOTICES.filter((notice) => asked.includes(notice)),
     listeners: new Set(),
     believed: new Map(),
     stopped: new Set(),
     names: new Map(),
-    registered: [],
+    registered: new Map(),
+    listening: false,
     sleep: undefined,
     activity: undefined,
     last: { wall: 0, awake: 0 },
@@ -404,6 +433,7 @@ export function lifecycleOver(deps: LifecycleDeps): AppLifecycle {
         .map((entry) => runningOf(state, entry)),
     report: () => ({
       notices: NOTICES.filter((notice) => registrationOf(deps.global, notice) !== undefined),
+      registered: [...state.registered.keys()],
       runningList: runningListOf(deps.global) !== undefined,
     }),
   };

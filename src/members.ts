@@ -65,7 +65,7 @@ export const MEMBER_RECORDS: readonly CriteriaRecord[] = Object.freeze<CriteriaR
     required: 2,
     confirm: { by: "criteria", criteria: [{ is: "node-ref" }] },
     verified: FOCUS_BUILDS,
-    fingerprint: "a99265ac",
+    fingerprint: "221481d9",
   },
   withheld("focus.moveTo", "the request to move focus is a method of each navigation node"),
   withheld(
@@ -92,7 +92,7 @@ export const MEMBER_RECORDS: readonly CriteriaRecord[] = Object.freeze<CriteriaR
     // render stands in for the mounted record.
     capability: "choice.PickerRow",
     target: "mounted-type",
-    mountsLater: true,
+    mountsOnShow: true,
     needs: ["react"],
     optional: true,
     innermost: true,
@@ -111,7 +111,7 @@ export const MEMBER_RECORDS: readonly CriteriaRecord[] = Object.freeze<CriteriaR
     required: 2,
     confirm: { by: "relied-props", member: "choice.PickerRow" },
     verified: ON_ES_BUILD,
-    fingerprint: "9e705fca",
+    fingerprint: "10e4426f",
   },
   {
     // A forward ref whose records hand their click handler and children to the forward ref below
@@ -119,7 +119,7 @@ export const MEMBER_RECORDS: readonly CriteriaRecord[] = Object.freeze<CriteriaR
     // its wrapper.
     capability: "controls.ActionButton",
     target: "mounted-type",
-    mountsLater: true,
+    mountsOnShow: true,
     needs: ["react"],
     optional: true,
     innermost: true,
@@ -135,7 +135,7 @@ export const MEMBER_RECORDS: readonly CriteriaRecord[] = Object.freeze<CriteriaR
     required: 3,
     confirm: { by: "relied-props", member: "controls.ActionButton" },
     verified: ON_ES_BUILD,
-    fingerprint: "a76c61fd",
+    fingerprint: "12ee6468",
   },
   withheld(
     "controls.LabeledRow",
@@ -145,7 +145,7 @@ export const MEMBER_RECORDS: readonly CriteriaRecord[] = Object.freeze<CriteriaR
     // The client's own toggles draw it and are functions, so it is the one class that passes.
     capability: "controls.ToggleRow",
     target: "mounted-type",
-    mountsLater: true,
+    mountsOnShow: true,
     needs: ["react"],
     optional: true,
     innermost: true,
@@ -165,14 +165,14 @@ export const MEMBER_RECORDS: readonly CriteriaRecord[] = Object.freeze<CriteriaR
     required: 2,
     confirm: { by: "relied-props", member: "controls.ToggleRow" },
     verified: ON_ES_BUILD,
-    fingerprint: "5bf273d1",
+    fingerprint: "64b92c7c",
   },
   {
     // The client's own rows that draw it as their first record pass these groups too, and are
     // passed over as its wrappers.
     capability: "controls.SliderRow",
     target: "mounted-type",
-    mountsLater: true,
+    mountsOnShow: true,
     needs: ["react"],
     optional: true,
     innermost: true,
@@ -191,13 +191,13 @@ export const MEMBER_RECORDS: readonly CriteriaRecord[] = Object.freeze<CriteriaR
     required: 2,
     confirm: { by: "relied-props", member: "controls.SliderRow", samples: RANGE },
     verified: ON_ES_BUILD,
-    fingerprint: "75f72020",
+    fingerprint: "2dcf58c7",
   },
   {
     // The forward ref given a text and a change callback whose render is the input element itself.
     capability: "controls.TextInput",
     target: "mounted-type",
-    mountsLater: true,
+    mountsOnShow: true,
     needs: ["react"],
     optional: true,
     groups: [
@@ -215,7 +215,7 @@ export const MEMBER_RECORDS: readonly CriteriaRecord[] = Object.freeze<CriteriaR
     required: 3,
     confirm: { by: "relied-props", member: "controls.TextInput" },
     verified: ON_ES_BUILD,
-    fingerprint: "65934564",
+    fingerprint: "442725bf",
   },
   withheld("page.ContentArea", "no record tells it apart yet"),
   {
@@ -224,7 +224,7 @@ export const MEMBER_RECORDS: readonly CriteriaRecord[] = Object.freeze<CriteriaR
     // already drew, so the few left are rendered. The record is not verified on any build yet.
     capability: "page.ControlGroup",
     target: "mounted-type",
-    mountsLater: true,
+    mountsOnShow: true,
     needs: ["react"],
     optional: true,
     innermost: true,
@@ -246,7 +246,7 @@ export const MEMBER_RECORDS: readonly CriteriaRecord[] = Object.freeze<CriteriaR
     required: 3,
     confirm: { by: "relied-props", member: "page.ControlGroup" },
     verified: UNVERIFIED,
-    fingerprint: "3f26cf6c",
+    fingerprint: "af2f5377",
   },
   withheld(
     "page.TabStrip",
@@ -258,7 +258,7 @@ export const MEMBER_RECORDS: readonly CriteriaRecord[] = Object.freeze<CriteriaR
     // element. Found while a news item or an update's notes show.
     capability: "text.RichText",
     target: "mounted-type",
-    mountsLater: true,
+    mountsOnShow: true,
     needs: ["react"],
     optional: true,
     groups: [
@@ -274,7 +274,7 @@ export const MEMBER_RECORDS: readonly CriteriaRecord[] = Object.freeze<CriteriaR
     required: 3,
     confirm: { by: "relied-props", member: "text.RichText" },
     verified: ON_ES_BUILD,
-    fingerprint: "76da5d02",
+    fingerprint: "12611011",
   },
   withheld("dialogs.open", "no read-only confirmation of an opener is known yet"),
   withheld("choice.openMenu", "no read-only confirmation of an opener is known yet"),

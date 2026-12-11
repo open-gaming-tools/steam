@@ -1,13 +1,9 @@
 // The client's game menu: the class that draws the context menu of one app, the entry and submenu
 // components its top-level list holds, and the check that finds that list, with its app, among the
 // arrays of an output. Reads only; a read that throws answers nothing.
-import type {
-  Candidate,
-  CriteriaRecord,
-  Criterion,
-  EvaluationContext,
-  VerifiedBuild,
-} from "./criteria";
+import { isAppId } from "./app-id";
+import type { CriteriaRecord, Criterion, VerifiedBuild } from "./criteria";
+import type { Candidate, EvaluationContext } from "./criteria-evaluation";
 import { isElement, kindOf } from "./inspect";
 import { propsOf } from "./mounted";
 
@@ -33,7 +29,9 @@ export interface MenuParts {
 
 /** A game menu's top-level list and the app it is about. */
 export interface MenuList {
+  /** The list itself, as the menu's class drew it. */
   readonly list: readonly unknown[];
+  /** The app the menu is about. */
   readonly appId: number;
 }
 
@@ -44,11 +42,7 @@ const OWN_MOST = 64;
 // How far into an output the check looks for the list.
 const DEPTH = 8;
 const ELEMENTS = 500;
-const APP_ID_MOST = 4_294_967_295;
 const OTHER_KINDS = new Set(["function", "memo", "forward-ref"]);
-
-export const isAppId = (value: unknown): value is number =>
-  typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= APP_ID_MOST;
 
 // A plain read: a getter that throws ends the whole check, which then answers nothing.
 const read = (holder: unknown, name: string): unknown =>
@@ -290,7 +284,7 @@ const MENU_BUILDS: readonly VerifiedBuild[] = Object.freeze([{ build: "179556770
 export const GAME_MENU_RECORD = Object.freeze<CriteriaRecord>({
   capability: "game-menu",
   target: "mounted-type",
-  mountsLater: true,
+  mountsOnShow: true,
   groups: [
     { name: "shape", criteria: [{ is: "kind", oneOf: ["class"] }], verified: MENU_BUILDS },
     {
@@ -314,5 +308,5 @@ export const GAME_MENU_RECORD = Object.freeze<CriteriaRecord>({
   required: 3,
   confirm: { by: "mounted" },
   verified: MENU_BUILDS,
-  fingerprint: "70584cd5",
+  fingerprint: "b777c2ee",
 });

@@ -1,5 +1,5 @@
-// A record's fingerprint: a short text that follows what the record searches for and how it
-// confirms what it found, and nothing written only to be read.
+// A record's fingerprint: a short text that follows what the record searches for, how it confirms
+// what it found and what the package's evaluation means, and nothing written only to be read.
 import type { ReliedMember } from "./confirm";
 import type { Confirmation, CriteriaRecord } from "./criteria";
 
@@ -30,13 +30,16 @@ function confirmationOf(confirm: Confirmation, relied: readonly ReliedMember[]):
   return { ...rest, props: relied.find((row) => row.path === member)?.props };
 }
 
-// Covers where the candidates come from, the groups' criteria, how many must pass, the rest of the
-// search and the confirmation, with the relied props of the member table it reads. Names and
-// reasons are written for people and the verified builds are what it guards, so none of them
-// counts.
-export function fingerprintOf(
+// What the package's criteria, groups and confirmations mean. Raised when one of them comes to mean
+// something else, so a record verified under the earlier meaning is verified again; a change of
+// text, names or builds leaves it as it is.
+export const EVALUATION_VERSION = 1;
+
+// The fingerprint under a given evaluation version.
+export function fingerprintAt(
   record: CriteriaRecord,
-  relied: readonly ReliedMember[] = [],
+  relied: readonly ReliedMember[],
+  evaluation: number,
 ): string {
   const { capability, verified, fingerprint, withheld, groups, confirm, ...search } = record;
   return hashOf(
@@ -44,6 +47,18 @@ export function fingerprintOf(
       ...search,
       groups: groups.map(({ criteria, essential }) => ({ criteria, essential })),
       confirm: confirmationOf(confirm, relied),
+      evaluation,
     }),
   );
+}
+
+// Covers where the candidates come from, the groups' criteria, how many must pass, the rest of the
+// search and the confirmation, with the relied props of the member table it reads, and the
+// evaluation version. Names and reasons are written for people and the verified builds are what
+// it guards, so none of them counts.
+export function fingerprintOf(
+  record: CriteriaRecord,
+  relied: readonly ReliedMember[] = [],
+): string {
+  return fingerprintAt(record, relied, EVALUATION_VERSION);
 }
