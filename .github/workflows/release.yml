@@ -19,4 +19,4 @@ jobs:
     permissions:
       contents: write
       id-token: write
-    uses: open-gaming-tools/.github/.github/workflows/release-npm.yml@650ca406eec38cb9faa2a478e0cbbb910b7f2363 # main, 2026-12-04
+    uses: open-gaming-tools/.github/.github/workflows/release-npm.yml@7bf5b7a131885e3b91d76a34f001a3a5fe890991 # main, 2026-12-11
