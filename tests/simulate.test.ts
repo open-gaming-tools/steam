@@ -24,7 +24,7 @@ const Counted = (props: { label: string }) => {
 
 // A simulated render through a slot of the test's own.
 const through = (holder: object, key = "current") =>
-  simulateRender(Counted, { label: "x" }, { now, renderMs: 5, slot: { holder, key } });
+  simulateRender(Counted, { label: "x" }, { now, renderLimit: 5, slot: { holder, key } });
 
 const textOf = (result: ReturnType<typeof simulateRender>): unknown =>
   result.ok ? (result.output as { props: { children: unknown } }).props.children : undefined;
@@ -32,7 +32,7 @@ const textOf = (result: ReturnType<typeof simulateRender>): unknown =>
 describe("the simulated render", () => {
   it("gives the slot back when the component throws or runs long", () => {
     const slot = realSlot();
-    const deps = { now, renderMs: 5, slot };
+    const deps = { now, renderLimit: 5, slot };
     const before = held(slot);
     const throwing = () => {
       React.useState(0);
@@ -110,14 +110,14 @@ describe("the simulated render", () => {
     // What React's own slot would hold if it came to mean something else.
     for (const other of [{ version: 3 }, "text", 7, undefined, []]) {
       holder[slot.key] = other;
-      expect(simulateRender(Counted, { label: "x" }, { now, renderMs: 5, slot }).ok).toBe(false);
+      expect(simulateRender(Counted, { label: "x" }, { now, renderLimit: 5, slot }).ok).toBe(false);
       expect(holder[slot.key]).toBe(other);
     }
   });
 
   it("gives a render under way its own dispatcher back", () => {
     const slot = realSlot();
-    const deps = { now, renderMs: 5, slot };
+    const deps = { now, renderLimit: 5, slot };
     const seen: unknown[] = [];
     // A component that asks for a simulated render while React draws it, then goes on drawing.
     const Drawing = () => {
@@ -135,7 +135,7 @@ describe("the simulated render", () => {
 
   it("gives an outer simulated render its dispatcher back after an inner one", () => {
     const slot = realSlot();
-    const deps = { now, renderMs: 5, slot };
+    const deps = { now, renderLimit: 5, slot };
     const before = held(slot);
     const Outer = () => {
       const inner = textOf(simulateRender(Counted, { label: "in" }, deps));
@@ -150,7 +150,7 @@ describe("the simulated render", () => {
   it("runs no effect and no handler of the component", () => {
     const slot = realSlot();
     const ran: string[] = [];
-    const Busy = () => {
+    const Effectful = () => {
       React.useEffect(() => void ran.push("effect"));
       React.useLayoutEffect(() => void ran.push("layout effect"));
       React.useInsertionEffect(() => void ran.push("insertion effect"));
@@ -169,9 +169,9 @@ describe("the simulated render", () => {
         return h("span");
       }
     }
-    const deps = { now, renderMs: 5, slot };
+    const deps = { now, renderLimit: 5, slot };
 
-    expect(simulateRender(Busy, {}, deps).ok).toBe(true);
+    expect(simulateRender(Effectful, {}, deps).ok).toBe(true);
     expect(simulateRender(Mounting, {}, deps).ok).toBe(true);
     expect(ran).toEqual([]);
   });

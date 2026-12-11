@@ -42,9 +42,10 @@
     "lint": "biome lint",
     "format": "biome format --write",
     "format:check": "biome format",
-    "test": "vitest run",
-    "check:pack": "publint && attw --pack . --profile node16 --entrypoints . ./engine",
-    "check": "pnpm run format:check && pnpm run typecheck && pnpm run lint && pnpm run test"
+    "test": "vitest run --project unit",
+    "test:coverage": "vitest run --project unit --coverage",
+    "check:pack": "publint && attw --pack . --profile node16 --entrypoints . ./engine && vitest run --project packed",
+    "check": "pnpm run format:check && pnpm run typecheck && pnpm run lint && pnpm run test:coverage"
   },
   "keywords": [
     "steam",
@@ -74,6 +75,7 @@
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "@typescript/native": "npm:typescript@^7.0.2",
+    "@vitest/coverage-v8": "^5.1.2",
     "jsdom": "^31.0.1",
     "publint": "^0.3.25",
     "react": "^19.3.1",

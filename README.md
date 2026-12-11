@@ -186,11 +186,22 @@ and tells what started or stopped meanwhile as not exact; a wake that came with 
 told after a `suspend` dated from the clocks, not exact either. That `suspend` carries the time the
 sleep began, so it can follow an event that carries a later one. An app the client keeps listing
 for a moment after its stop is not taken for running again. `report()` names the notices the client
-offers; a kind whose notice is missing never comes.
+offers, in `notices`, and the ones registered now, in `registered`; a kind whose notice is missing
+never comes.
 
-The client keeps a single listener for the user's activity. When anything else in the client
-registers for it after the reader did, another reader included, `active` and `idle` stop coming to
-the earlier one, and nothing tells it so. Starts, stops, sleeps and wakes reach every reader.
+`notices` in the options lists what the reader registers for: `lifetime` (starts and stops),
+`suspend`, `resume` and `activity` (`active` and `idle`), all four by default. A notice left out is
+never registered. Its events then come only as another notice infers them: a wake still dates a
+sleep the clocks showed and still reads the running list again.
+
+```ts
+const apps = createAppLifecycle({ notices: ["lifetime", "suspend", "resume"] });
+```
+
+The client keeps a single listener for the user's activity: whoever registered for it last hears it.
+When anything else in the client registers for it after the reader did, another reader included,
+`active` and `idle` stop coming to the earlier one, and nothing tells it so. A reader that leaves
+`activity` out never takes it from anyone. Starts, stops, sleeps and wakes reach every reader.
 
 ## The engine entry
 
@@ -201,9 +212,12 @@ and of a lifetime notice. A host that reaches more of the client than the tree c
 from them. A plugin has no use for it, and it makes no stability promise before 1.0.
 
 A searched record carries its fingerprint, a short text over what it searches for, how it confirms
-what it found and the props its member relies on. `validateCriteriaRecord` refuses a record whose
-fingerprint is not the one it reads now, so a record that changes is verified again;
-`fingerprintOf` gives the new one. Names, reasons and the list of verified builds do not count.
+what it found, the props its member relies on and the version of the package's evaluation.
+`validateCriteriaRecord` refuses a record whose fingerprint is not the one it reads now, so a record
+that changes, or one verified while a criterion meant something else, is verified again;
+`fingerprintOf` gives the new one. Names, reasons and the list of verified builds do not count. The
+records a host hands to `readerOver` or `placesOver` are validated once, as the reader is made: one
+refused is never searched and reads `unverified`, with what the rules found.
 
 ## Development
 

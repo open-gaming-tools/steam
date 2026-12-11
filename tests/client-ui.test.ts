@@ -2,6 +2,7 @@ import * as React from "react";
 import { describe, expect, it, vi } from "vitest";
 import { RECORDED_CODES } from "../src/button-codes";
 import { type ClientUi, readerOver } from "../src/client-ui";
+import type { CriteriaRecord } from "../src/criteria";
 import { MEMBER_RECORDS, RELIED_PROPS } from "../src/members";
 import {
   BUILD,
@@ -16,6 +17,8 @@ import {
   notingScope,
   plainTree,
   pluginRoot,
+  recordsBelow,
+  refusing,
   repeated,
   scopeOver,
   verifiedRecords,
@@ -215,6 +218,77 @@ describe("the reader", () => {
     expect(client.report().reads).toBe(1);
   });
 
+  it("refuses a host's record that changed since it was verified, once, as the reader is made", async () => {
+    mountClient(clientRows().all);
+    let looks = 0;
+    // Only the validation reads a record's fingerprint, so its looks count the validations.
+    const counted = (record: CriteriaRecord): CriteriaRecord => {
+      const { fingerprint, ...rest } = record;
+      const stale = record.capability === "controls.ToggleRow" ? "00000000" : fingerprint;
+      const get = () => {
+        looks++;
+        return stale;
+      };
+      return Object.defineProperty(rest, "fingerprint", { get });
+    };
+    const client = reader({ records: verifiedRecords().map(counted) });
+    const made = looks;
+    const refused = {
+      found: false,
+      reason: "unverified",
+      readsLeft: 0,
+      durationMs: 0,
+      detail: expect.stringContaining("changed since it was verified"),
+    };
+
+    expect(lineOf(client, "controls.ToggleRow")).toMatchObject(refused);
+    await client.read();
+    await client.read();
+    expect(lineOf(client, "controls.ToggleRow")).toMatchObject(refused);
+    expect(client.map.controls?.ToggleRow).toBeUndefined();
+    expect(client.map.controls?.SliderRow).toBeDefined();
+    expect(made).toBeGreaterThan(0);
+    expect(looks).toBe(made);
+  });
+
+  it("throws nothing at a getter or a proxy that throws, and hands out what it settled first", async () => {
+    mountClient(clientRows().all);
+    const records = recordsBelow();
+    const toggles = records.filter((record) => {
+      const props = record.memoizedProps;
+      return typeof props === "object" && props !== null && "checked" in props;
+    });
+    const kept = toggles.map((record) => record.memoizedProps);
+    const throwing = () => {
+      throw new Error("refused");
+    };
+    for (const record of toggles)
+      record.memoizedProps = Object.defineProperty({}, "checked", {
+        get: throwing,
+        enumerable: true,
+      });
+    const client = reader();
+    await client.read();
+    toggles.forEach((record, at) => {
+      record.memoizedProps = kept[at];
+    });
+
+    expect(found(client)).toEqual(EVERY_MEMBER.slice(0, 4));
+    expect(client.map.focus?.FocusTarget).toBe(FocusTarget);
+    expect(lineOf(client, "controls.ToggleRow").reason).toBe("not-read");
+    await client.read();
+    expect(found(client)).toEqual(EVERY_MEMBER);
+
+    const parent = records.find((record) => record.child !== null) as (typeof records)[number];
+    const child = parent.child;
+    parent.child = refusing as typeof child;
+    const blocked = reader();
+    const report = await blocked.read();
+    parent.child = child;
+    expect(found(blocked)).toEqual([]);
+    expect(report.members.map((line) => line.reason)).toEqual(report.members.map(() => "not-read"));
+  });
+
   it("finds a member once the client mounts its place, within nine searches", async () => {
     const rows = clientRows();
     const mounted = mountClient([rows.places.toggle]);
@@ -237,7 +311,7 @@ describe("the reader", () => {
 
     for (let i = 0; i < 12; i++) await client.read();
     expect(lineOf(client, "text.RichText")).toMatchObject({ reason: "not-found", readsLeft: 0 });
-    // The first read and eight later ones, then none.
+    // The first read and eight more, then none.
     expect(client.report().reads).toBe(9);
     const before = scope.scheduled();
     await client.read();
@@ -371,7 +445,7 @@ describe("the reader", () => {
   it("leaves what a long read did not reach for the next, and reads no tree as none", async () => {
     mountClient(clientRows().all);
     let clock = 0;
-    // Every look at the clock is half a second later.
+    // Every look at the clock finds it half a second on.
     const slow = reader({ scope: scopeOver(undefined, () => (clock += 500)) });
     const report = await slow.read();
     const left = report.members.filter((member) => member.reason === "not-reached");
@@ -385,57 +459,57 @@ describe("the reader", () => {
     expect(Object.keys(bare.map)).toEqual(["reportFailure"]);
   });
 
-  it("finds every member, keeping the client busy no more than 8 ms at once", async () => {
-    const clock = { at: 0, tickMs: 0.0005 };
+  it("finds every member within its timer's limit in every task", async () => {
+    const clock = { at: 0, advance: 0.0005 };
     const rows = clientRows({ onRender: () => (clock.at += 0.4) });
     mountClient(rows.all);
     plainTree(clock);
     const scope = notingScope(clock);
     const client = reader({ scope });
     await client.read();
-    const busy = scope.busy();
-    const work = busy.reduce((total, spell) => total + spell, 0);
+    const taskTimes = scope.taskTimes();
+    const work = taskTimes.reduce((total, time) => total + time, 0);
 
     expect(found(client)).toEqual(EVERY_MEMBER);
-    expect(Math.max(...busy)).toBeLessThanOrEqual(8);
-    // A later task before each search, and one for every 6 ms of work at most.
-    expect(busy.length - 1).toBeLessThanOrEqual(SEARCHES + Math.floor(work / 6));
+    expect(Math.max(...taskTimes)).toBeLessThanOrEqual(8);
+    // One more task before each search, and no more than the work asks for.
+    expect(taskTimes.length - 1).toBeLessThanOrEqual(SEARCHES + Math.floor(work / 6));
   });
 
   it("does not count what the asking task does once the call returns", async () => {
-    const clock = { at: 0, tickMs: 0.0005 };
+    const clock = { at: 0, advance: 0.0005 };
     // The client's own root container is indexed in the asking task, then the tree that costs.
     mountClient(clientRows({ onRender: () => (clock.at += 0.4) }).all);
     plainTree(clock);
-    const busyOf = async (afterAsking: () => void) => {
+    const taskTimesOf = async (afterAsking: () => void) => {
       const scope = notingScope(clock);
       const client = reader({ scope });
       const reading = client.read();
       // The asking task's share is over when the call returns.
-      const first = scope.busy()[0];
+      const first = scope.taskTimes()[0];
       afterAsking();
       await reading;
-      expect(scope.busy()[0]).toBe(first);
+      expect(scope.taskTimes()[0]).toBe(first);
       expect(found(client)).toEqual(EVERY_MEMBER);
       // Each share is a whole number of the clock's ticks, so four decimals tell them apart.
-      return scope.busy().map((spell) => spell.toFixed(4));
+      return scope.taskTimes().map((time) => time.toFixed(4));
     };
-    const idle = await busyOf(() => undefined);
-    expect(await busyOf(() => workOn(clock))).toEqual(idle);
+    const idle = await taskTimesOf(() => undefined);
+    expect(await taskTimesOf(() => workOn(clock))).toEqual(idle);
   });
 
-  it("goes on in a later task at each check once 6 ms are gone", async () => {
+  it("moves to a new task at each check once its timer is spent", async () => {
     const events: string[] = [];
     const rows = clientRows({ onRender: () => events.push("render") });
     mountClient([rows.places.input], 0);
     // React drew the input once to mount it.
     events.length = 0;
-    // Every look at the clock is 6 ms later, so every check finds the timer spent.
+    // Every look at the clock finds the timer spent.
     let clock = 0;
     const scope = {
       ...scopeOver(undefined, () => (clock += 6)),
       later: (task: () => void) => {
-        events.push("later");
+        events.push("task");
         setTimeout(task, 0);
       },
     };
@@ -446,11 +520,11 @@ describe("the reader", () => {
     expect(client.map.controls?.TextInput).toBe(rows.TextInput);
     // Before the index, the check of React, the search, the listing, the judging and the
     // candidate's render; then before the resolving and before the confirmation.
-    expect(events).toEqual([...Array(6).fill("later"), "render", "later", "later", "render"]);
+    expect(events).toEqual([...Array(6).fill("task"), "render", "task", "task", "render"]);
   });
 
-  it("indexes a record once when the walk reaches it again in a later task", async () => {
-    const clock = { at: 0, tickMs: 0.0005 };
+  it("indexes a record once when the walk reaches it again", async () => {
+    const clock = { at: 0, advance: 0.0005 };
     mountClient(clientRows().all);
     const tree = plainTree(clock);
     const whole = await reader({ scope: notingScope(clock) }).read();
@@ -501,7 +575,7 @@ describe("the reader", () => {
     expect(Object.getOwnPropertyNames(globalThis).sort()).toEqual(globals);
     expect(document.querySelectorAll("*").length).toBe(nodes);
     expect(listen).not.toHaveBeenCalled();
-    // Each later task is one of the scheduler it was given, and none is left once the read answers.
+    // Each timer is one of the scheduler it was given, and none is left once the read answers.
     expect(timer).toHaveBeenCalledTimes(scope.scheduled());
     expect(scope.outstanding()).toBe(0);
     expect(repeating).not.toHaveBeenCalled();

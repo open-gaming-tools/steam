@@ -6,17 +6,19 @@ import {
   type PluginRoot,
   RECORDS_LIMIT,
   type Reading,
-  TOTAL_MS,
+  TOTAL_LIMIT,
   absentDetail,
   buildsOf,
   classOfDocument,
   isUnnamedBuild,
   outsideRoots,
+  refusalOf,
   rootsOf,
   tell,
 } from "./client-ui";
 import type { ConfirmationContext } from "./confirm";
-import type { Candidate, CriteriaRecord, Outcome, VerifiedBuild } from "./criteria";
+import type { CriteriaRecord, VerifiedBuild } from "./criteria";
+import type { Candidate, Outcome } from "./criteria-evaluation";
 import {
   GAME_MENU_PROPS,
   GAME_MENU_RECORD,
@@ -42,13 +44,13 @@ import {
   tabsInList,
   tabsOver,
 } from "./quick-access-tabs";
-import { LATER_READS, type Resolution, listRecords, listTypes, settling } from "./resolve";
+import { RETRIES, type Resolution, listRecords, listTypes, settling } from "./resolve";
 import type { ClientScope } from "./scope";
 import { hookStates } from "./tree";
 import { type Work, perform, timerOf } from "./work";
 
 /**
- * Why a place is not handed out. A later read may still find one left `not-read`, `not-found`,
+ * Why a place is not handed out. A next read may still find one left `not-read`, `not-found`,
  * `several-candidates`, `confirmation-failed`, `no-tree` or `not-reached`, which is a place the
  * read ended before it looked for; `unverified` stands.
  */
@@ -66,8 +68,11 @@ export type PlaceName = "quickAccess" | "gameMenu" | "quickAccessTabs";
 
 /** One place, as the last read left it. */
 export interface PlaceReport {
+  /** The place, as `ClientPlaces` names it. */
   readonly name: PlaceName;
+  /** Whether the place is handed out now. */
   readonly found: boolean;
+  /** Why the place is absent; only while it is. */
   readonly reason?: PlaceReason;
   /** Counts and kinds that say more about the reason; never a name or a text of the client's. */
   readonly detail?: string;
@@ -85,10 +90,13 @@ export interface ClientPlacesReport {
   readonly build: string | null;
   /** True when no place's record names that build. */
   readonly unnamedBuild: boolean;
+  /** How many reads have run. */
   readonly reads: number;
   /** The mounted records the last read indexed. */
   readonly records: number;
+  /** What the last read took, in milliseconds. */
   readonly durationMs: number;
+  /** One line per place. */
   readonly places: readonly PlaceReport[];
 }
 
@@ -113,9 +121,11 @@ export interface QuickAccessMeasure {
  * tree; `read` the places again then.
  */
 export interface QuickAccessBox {
+  /** The element of the main window that holds the panel's window. */
   element(): Element | null;
   /** The document the panel's tabs draw in. */
   panelDocument(): Document | null;
+  /** Where the box lies now. */
   measure(): QuickAccessMeasure | null;
 }
 
@@ -123,8 +133,9 @@ export interface QuickAccessBox {
 export interface GameMenu {
   /** The client's component that draws the context menu of one app. */
   readonly menu: unknown;
-  /** The client's menu entry and submenu components. */
+  /** The client's menu entry component. */
   readonly entry: unknown;
+  /** The client's submenu component. */
   readonly submenu: unknown;
   /** The menu's top-level list among the arrays of `output`, and its app; null when none is. */
   topLevelOf(output: unknown): MenuList | null;
@@ -177,7 +188,7 @@ export const PLACES_READ_ALONE: Readonly<Record<PlaceName, readonly VerifiedBuil
     quickAccessTabs: [],
   });
 
-const SEARCHES = 1 + LATER_READS;
+const SEARCHES = 1 + RETRIES;
 
 const OPEN: ReadonlySet<PlaceReason> = new Set([
   "not-read",
@@ -247,7 +258,7 @@ interface PlacesState {
   readonly tabs: Place;
   reads: number;
   indexed: number;
-  lastMs: number;
+  lastDuration: number;
 }
 
 const placeOf = (name: PlaceName, record: CriteriaRecord): Place => ({
@@ -263,6 +274,15 @@ const placeOf = (name: PlaceName, record: CriteriaRecord): Place => ({
 });
 
 const placesIn = (state: PlacesState): Place[] => [state.quick, state.menu, state.tabs];
+
+// A host's records, validated once as its reader is made: one refused is never searched and
+// reads `unverified`, with what the rules found.
+function refuseInvalid(places: readonly Place[]): void {
+  for (const at of places) {
+    const refusal = refusalOf(at.record);
+    if (refusal) leave(at, "unverified", refusal);
+  }
+}
 
 function leave(at: Place, reason: PlaceReason, detail?: string): void {
   at.found = false;
@@ -430,7 +450,7 @@ function* search(state: PlacesState, at: Place, reading: Reading): Work<boolean>
 }
 
 function* readPlace(state: PlacesState, at: Place, reading: Reading): Work<boolean> {
-  if (state.scope.now() - reading.started > TOTAL_MS) {
+  if (state.scope.now() - reading.started > TOTAL_LIMIT) {
     leave(at, "not-reached");
     return false;
   }
@@ -482,7 +502,7 @@ function reportOf(state: PlacesState): ClientPlacesReport {
     unnamedBuild: isUnnamedBuild(build, lines),
     reads: state.reads,
     records: state.indexed,
-    durationMs: state.lastMs,
+    durationMs: state.lastDuration,
     places: lines,
   };
 }
@@ -505,21 +525,24 @@ export function placesOver(deps: PlacesDeps): ClientPlaces {
     tabs: placeOf("quickAccessTabs", tabsRecord),
     reads: 0,
     indexed: 0,
-    lastMs: 0,
+    lastDuration: 0,
   };
+  if (deps.records) refuseInvalid(placesIn(state));
   const listeners = new Set<() => void>();
   let running: Promise<ClientPlacesReport> | null = null;
 
   async function read(): Promise<ClientPlacesReport> {
     const started = state.scope.now();
+    const held = placesIn(state).map((at) => at.value);
     state.reads++;
     let changed = false;
     try {
       changed = await perform(readOnce(state, started), timerOf(state.scope, started));
     } catch {
-      // A read never throws: what it had not settled stays as it was.
+      // A read never throws: what it settled stays, and what it had not stays as it was.
+      changed = placesIn(state).some((at, index) => at.value !== held[index]);
     }
-    state.lastMs = state.scope.now() - started;
+    state.lastDuration = state.scope.now() - started;
     if (changed) tell(listeners);
     return reportOf(state);
   }

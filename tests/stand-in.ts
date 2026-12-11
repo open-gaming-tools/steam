@@ -9,6 +9,7 @@ import { onTestFinished } from "vitest";
 import type { CriteriaRecord, VerifiedBuild } from "../src/criteria";
 import { MEMBER_RECORDS } from "../src/members";
 import type { ClientScope } from "../src/scope";
+import { rootContainersOf } from "../src/tree";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -277,7 +278,7 @@ export function mountClient(content: Children, focusTargets = 60): Mounted {
 }
 
 export interface TestScope extends ClientScope {
-  // How many tasks the reader asked to run later, and how many of them have not run yet.
+  // How many tasks the reader asked the scheduler for, and how many of them have not run yet.
   readonly scheduled: () => number;
   readonly outstanding: () => number;
 }
@@ -523,7 +524,7 @@ export function gameMenu() {
 // A clock only the test moves: by hand, and by what a read of a plain record costs.
 export interface TestClock {
   at: number;
-  tickMs: number;
+  advance: number;
 }
 
 const PLAIN_RECORDS = 6_000;
@@ -538,7 +539,7 @@ export function plainTree(clock: TestClock, hooks = 0) {
   const costed = (fields: Props): Props =>
     new Proxy<Props>(fields, {
       get(target, key, receiver) {
-        clock.at += clock.tickMs;
+        clock.at += clock.advance;
         return Reflect.get(target, key, receiver);
       },
     });
@@ -606,8 +607,8 @@ export function plainTree(clock: TestClock, hooks = 0) {
   return { box, first: plain[1], last: panelRoot };
 }
 
-// What a caller goes on to do once its call for a read returned: 20 ms of the task that asked,
-// and 20 more in a task it queues.
+// What a caller goes on to do once its call for a read returned: more work in the task that
+// asked, and more in a task it queues.
 export function workOn(clock: TestClock): void {
   clock.at += 20;
   queueMicrotask(() => {
@@ -616,31 +617,65 @@ export function workOn(clock: TestClock): void {
 }
 
 export interface NotingScope extends ClientScope {
-  // How long the read kept the client busy each time: from the start, or from the task it went on
-  // in, to the next task it asked for, or to now.
-  busy(): number[];
+  // The clock's advance up to each task the read asked for: from the start, or from the task it
+  // went on in, to the next one, or to now.
+  taskTimes(): number[];
 }
 
-// What the client takes between two tasks of a read.
-const GAP_MS = 50;
+// What the client's other work takes between two tasks of a read.
+const OTHER_WORK = 50;
 
 // A scope on the test's clock. Its scheduler notes the clock as each task is asked for, and runs
 // it once the client has taken its time, which counts against no task of the read.
 export function notingScope(clock: TestClock): NotingScope {
-  const busy: number[] = [];
+  const taskTimes: number[] = [];
   let since = clock.at;
   return {
     document,
     userAgent: USER_AGENT,
     now: () => clock.at,
     later: (task) => {
-      busy.push(clock.at - since);
+      taskTimes.push(clock.at - since);
       setTimeout(() => {
-        clock.at += GAP_MS;
+        clock.at += OTHER_WORK;
         since = clock.at;
         task();
       }, 0);
     },
-    busy: () => [...busy, clock.at - since],
+    taskTimes: () => [...taskTimes, clock.at - since],
   };
 }
+
+export interface LinkedRecord {
+  child: LinkedRecord | null;
+  sibling: LinkedRecord | null;
+  memoizedProps: unknown;
+}
+
+// Every record below the document's root containers.
+export function recordsBelow(): LinkedRecord[] {
+  const queue = rootContainersOf(document).map((root) => root.record as LinkedRecord);
+  const all: LinkedRecord[] = [];
+  while (queue.length > 0) {
+    const record = queue.shift() as LinkedRecord;
+    all.push(record);
+    for (let child = record.child; child; child = child.sibling) queue.push(child);
+  }
+  return all;
+}
+
+const refuse = (): never => {
+  throw new Error("refused");
+};
+
+// A value every trap of which throws, as another party's proxy may.
+export const refusing: object = new Proxy(
+  {},
+  {
+    get: refuse,
+    has: refuse,
+    ownKeys: refuse,
+    getOwnPropertyDescriptor: refuse,
+    getPrototypeOf: refuse,
+  },
+);

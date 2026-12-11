@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { type ClientPlaces, PLACES_READ_ALONE, placesOver } from "../src/client-places";
-import { type CriteriaRecord, validateCriteriaRecord } from "../src/criteria";
+import type { CriteriaRecord } from "../src/criteria";
+import { validateCriteriaRecord } from "../src/criteria-validation";
 import { GAME_MENU_RECORD } from "../src/game-menu";
 import { PANEL_ROOT_RECORD } from "../src/quick-access";
 import {

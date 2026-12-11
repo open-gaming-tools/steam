@@ -1,5 +1,6 @@
 // What the reader is built from, for a host that composes a wider port over the same engine.
-export { appIdOf, lifetimeOf } from "./app-lifecycle";
+export { appIdOf, isAppId } from "./app-id";
+export { lifetimeOf } from "./app-lifecycle";
 export { clientBuildOf } from "./build";
 export {
   type ButtonCodes,
@@ -18,22 +19,23 @@ export {
   confirm,
   documentHasRecord,
 } from "./confirm";
+export type {
+  Confirmation,
+  CriteriaGroup,
+  CriteriaRecord,
+  Criterion,
+  CustomConfirmation,
+  CustomCriterion,
+  PropKind,
+  RecordKind,
+  VerifiedBuild,
+} from "./criteria";
 export {
   type Candidate,
-  type Confirmation,
-  type CriteriaGroup,
-  type CriteriaRecord,
-  type Criterion,
-  type CustomConfirmation,
-  type CustomCriterion,
-  type CustomCriterionKeys,
   type EvaluationContext,
   type GroupResult,
   type Outcome,
-  type PropKind,
-  type RecordKind,
   type SearchReason,
-  type VerifiedBuild,
   classAritiesOf,
   classMembersOf,
   classStaticsOf,
@@ -49,8 +51,8 @@ export {
   prototypesOf,
   renderPasses,
   resolveRecord,
-  validateCriteriaRecord,
-} from "./criteria";
+} from "./criteria-evaluation";
+export { type CustomCriterionKeys, validateCriteriaRecord } from "./criteria-validation";
 export { fingerprintOf } from "./fingerprint";
 export {
   GAME_MENU_PROPS,
@@ -60,7 +62,6 @@ export {
   type MenuParts,
   type OwnElement,
   appOfOverview,
-  isAppId,
   menuListOf,
   menuPartsOf,
   topLevelListOf,
@@ -127,7 +128,7 @@ export {
   tabsOver,
 } from "./quick-access-tabs";
 export {
-  LATER_READS,
+  RETRIES,
   type Resolution,
   type ResolveOptions,
   mountedRecords,

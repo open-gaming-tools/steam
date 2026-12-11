@@ -1,7 +1,8 @@
 // The index of the mounted tree (every record below the root containers, the document each one
 // draws into, the records of each component type) and the criteria that judge where a record
 // sits. Reads only.
-import type { Candidate, Criterion, EvaluationContext, PropKind, RecordKind } from "./criteria";
+import type { Criterion, PropKind, RecordKind } from "./criteria";
+import type { Candidate, EvaluationContext } from "./criteria-evaluation";
 import { isElement, isNodeLike, isObjectOrFunction, isPlainObject, kindOf } from "./inspect";
 import { startWalk, typesOf, walk, walkOn } from "./tree";
 import { CHECK_EVERY, type Timer, type Work, perform } from "./work";

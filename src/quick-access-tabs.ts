@@ -40,6 +40,7 @@ export type QuickAccessTabMiss =
 export interface QuickAccessTabRows {
   /** The element whose children are the tab's rows. */
   readonly holder: Element;
+  /** The rows, in their order. */
   readonly rows: readonly Element[];
 }
 
