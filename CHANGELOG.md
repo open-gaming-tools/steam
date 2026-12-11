@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.0 - 2026-12-11
+
+- **Breaking:** Validate host records and choose the lifecycle notices
+- Add a logo, an icon and badges
+- Pin the release workflow that runs check:pack
+
 ## 0.1.1 - 2026-12-09
 
 - State where the code comes from and add a trademark notice
