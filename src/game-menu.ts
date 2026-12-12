@@ -7,27 +7,37 @@ import type { Candidate, EvaluationContext } from "./criteria-evaluation";
 import { isElement, kindOf } from "./inspect";
 import { propsOf } from "./mounted";
 
-// The props a game menu's parts receive: the app's overview and its id on the menu's class and on
-// an element that names the app, and the list of target apps on the two components that carry it.
+/**
+ * The props a game menu's parts receive: the app's overview and its id on the menu's class and on
+ * an element that names the app, and the list of target apps on the two components that carry it.
+ * @category Game menu
+ */
 export const GAME_MENU_PROPS = Object.freeze({
   overview: "overview",
   appId: "appid",
   apps: "rgApps",
 });
 
+/** @category Game menu */
 export interface GameMenuProps {
   readonly overview: string;
   readonly appId: string;
   readonly apps: string;
 }
 
-// The client's entry and submenu components.
+/**
+ * The client's entry and submenu components.
+ * @category Game menu
+ */
 export interface MenuParts {
   readonly entry: unknown;
   readonly submenu: unknown;
 }
 
-/** A game menu's top-level list and the app it is about. */
+/**
+ * A game menu's top-level list and the app it is about.
+ * @category Game menu
+ */
 export interface MenuList {
   /** The list itself, as the menu's class drew it. */
   readonly list: readonly unknown[];
@@ -35,7 +45,10 @@ export interface MenuList {
   readonly appId: number;
 }
 
-/** Tells the elements a caller put in a game menu's list itself. */
+/**
+ * Tells the elements a caller put in a game menu's list itself.
+ * @category Game menu
+ */
 export type OwnElement = (element: unknown) => boolean;
 
 const OWN_MOST = 64;
@@ -50,6 +63,7 @@ const read = (holder: unknown, name: string): unknown =>
     ? (holder as Record<string, unknown>)[name]
     : undefined;
 
+/** @category Game menu */
 export function appOfOverview(overview: unknown, props: GameMenuProps = GAME_MENU_PROPS) {
   const id = read(overview, props.appId);
   return isAppId(id) ? id : null;
@@ -169,8 +183,11 @@ function firstListIn(
   return null;
 }
 
-// A game menu's top-level list among the arrays of `value` (the value itself, and the arrays the
-// props of the elements it holds carry), with the app it is about.
+/**
+ * A game menu's top-level list among the arrays of `value` (the value itself, and the arrays the
+ * props of the elements it holds carry), with the app it is about.
+ * @category Game menu
+ */
 export function topLevelListOf(
   value: unknown,
   parts: MenuParts,
@@ -200,9 +217,12 @@ function sortPart(element: unknown, met: PartsMet): void {
   else if (OTHER_KINDS.has(kind) && Array.isArray(children)) met.submenus.add(type);
 }
 
-// The entry and submenu components a list's own elements give: the one class whose elements have
-// a text as children, and the one component of another kind whose elements hold a list as
-// children. Anything else answers what it met.
+/**
+ * The entry and submenu components a list's own elements give: the one class whose elements have
+ * a text as children, and the one component of another kind whose elements hold a list as
+ * children. Anything else answers what it met.
+ * @category Game menu
+ */
 export function menuPartsOf(list: readonly unknown[], own?: OwnElement): MenuParts | string {
   const met: PartsMet = { entries: new Set(), submenus: new Set() };
   try {
@@ -232,8 +252,11 @@ function readMenuList(
   return found.appId === app ? { ...found, parts } : "the list names another app";
 }
 
-// Of a mounted record of the menu's class, the list the record below it receives as children,
-// when it is the top-level list of the app the record names, with the parts it gives.
+/**
+ * Of a mounted record of the menu's class, the list the record below it receives as children,
+ * when it is the top-level list of the app the record names, with the parts it gives.
+ * @category Game menu
+ */
 export function menuListOf(
   record: unknown,
   props: GameMenuProps = GAME_MENU_PROPS,
@@ -279,8 +302,11 @@ export function menuListPasses(
 // The builds the menu's reading is verified on.
 const MENU_BUILDS: readonly VerifiedBuild[] = Object.freeze([{ build: "1795567705" }]);
 
-// A reader keeps its own list of the builds the menu is verified on as it finds it, and hands the
-// menu out on those alone.
+/**
+ * A reader keeps its own list of the builds the menu is verified on as it finds it, and hands the
+ * menu out on those alone.
+ * @category Game menu
+ */
 export const GAME_MENU_RECORD = Object.freeze<CriteriaRecord>({
   capability: "game-menu",
   target: "mounted-type",

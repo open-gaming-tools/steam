@@ -50,6 +50,24 @@ interface ClientPlacesReport {
     readonly durationMs: number;
     readonly places: readonly PlaceReport[];
 }
+interface ClientSettings {
+    screensaverTimeouts(): IdleTimeouts | undefined;
+    setScreensaverTimeouts(timeouts: IdleTimeouts): SettingsWrite;
+    suspendTimeouts(): IdleTimeouts | undefined;
+    setSuspendTimeouts(timeouts: IdleTimeouts): SettingsWrite;
+    screensaverShown(): boolean | undefined;
+    report(): ClientSettingsReport;
+}
+interface ClientSettingsOptions {
+    readonly global?: object;
+}
+interface ClientSettingsReport {
+    readonly store: boolean;
+    readonly screensaverTimeouts: readonly PowerSource[];
+    readonly suspendTimeouts: readonly PowerSource[];
+    readonly writer: boolean;
+    readonly navigation: boolean;
+}
 interface ClientUi {
     readonly map: ClientUiMap;
     read(): Promise<ClientUiReport>;
@@ -98,12 +116,17 @@ interface ClientUiReport {
 type Component<Path extends string> = ClientComponent<MemberProps<Path>>;
 declare function createAppLifecycle(options?: AppLifecycleOptions): AppLifecycle;
 declare function createClientPlaces(options?: ClientPlacesOptions): ClientPlaces;
+declare function createClientSettings(options?: ClientSettingsOptions): ClientSettings;
 declare function createClientUi(options: ClientUiOptions): ClientUi;
 interface GameMenu {
     readonly menu: unknown;
     readonly entry: unknown;
     readonly submenu: unknown;
     topLevelOf(output: unknown): MenuList | null;
+}
+interface IdleTimeouts {
+    readonly onPower?: number;
+    readonly onBattery?: number;
 }
 interface KindValues {
     readonly text: string;
@@ -145,6 +168,13 @@ interface PlaceReport {
     readonly readsLeft: number;
 }
 type PluginRoot = (element: Element) => boolean;
+type PowerSource = keyof IdleTimeouts;
+type QuickAccessAnchor = "top" | "end" | "after-overlay-level";
+interface QuickAccessAnchorPoint {
+    readonly holder: Element;
+    readonly before: Element | null;
+    readonly navigation: QuickAccessNavigation;
+}
 interface QuickAccessBox {
     element(): Element | null;
     panelDocument(): Document | null;
@@ -159,7 +189,11 @@ interface QuickAccessMeasure {
         readonly height: number;
     };
 }
-type QuickAccessTabMiss = "gone" | "not-in-strip" | "not-mounted" | "no-rows" | "no-level-control";
+interface QuickAccessNavigation {
+    readonly context: object;
+    readonly value: object;
+}
+type QuickAccessTabMiss = "gone" | "not-in-strip" | "not-mounted" | "no-rows" | "no-level-control" | "no-navigation";
 type QuickAccessTabName = "notifications" | "friends" | "quick-settings" | "performance" | "soundtrack" | "help";
 interface QuickAccessTabRows {
     readonly holder: Element;
@@ -169,6 +203,7 @@ interface QuickAccessTabs {
     inStrip(): readonly QuickAccessTabName[];
     rows(tab: QuickAccessTabName): QuickAccessTabRows | QuickAccessTabMiss;
     overlayLevel(): Element | QuickAccessTabMiss;
+    anchor(tab: QuickAccessTabName, anchor: QuickAccessAnchor): QuickAccessAnchorPoint | QuickAccessTabMiss;
 }
 declare const RELIED_PROPS: readonly [
     {
@@ -251,6 +286,13 @@ interface RunningApp {
     readonly name?: string;
     readonly since?: number;
 }
+type SettingsRefusal = "nothing-given" | "out-of-range" | "unknown-setting" | "no-writer" | "refused";
+type SettingsWrite = {
+    readonly ok: true;
+} | {
+    readonly ok: false;
+    readonly reason: SettingsRefusal;
+};
 export {
   AbsentReason,
   AppLifecycle,
@@ -264,11 +306,15 @@ export {
   ClientPlaces,
   ClientPlacesOptions,
   ClientPlacesReport,
+  ClientSettings,
+  ClientSettingsOptions,
+  ClientSettingsReport,
   ClientUi,
   ClientUiMap,
   ClientUiOptions,
   ClientUiReport,
   GameMenu,
+  IdleTimeouts,
   LifecycleNotice,
   MemberProps,
   MemberReport,
@@ -278,14 +324,21 @@ export {
   PlaceReason,
   PlaceReport,
   PluginRoot,
+  PowerSource,
+  QuickAccessAnchor,
+  QuickAccessAnchorPoint,
   QuickAccessBox,
   QuickAccessMeasure,
+  QuickAccessNavigation,
   QuickAccessTabMiss,
   QuickAccessTabName,
   QuickAccessTabRows,
   QuickAccessTabs,
   RunningApp,
+  SettingsRefusal,
+  SettingsWrite,
   createAppLifecycle,
   createClientPlaces,
+  createClientSettings,
   createClientUi,
 };

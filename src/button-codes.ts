@@ -1,6 +1,7 @@
 /**
  * The client's own names for the physical controls, kept as they are; `OK`, `CANCEL`, `SECONDARY`
  * and `OPTIONS` are A, B, X and Y.
+ * @category Client build and button codes
  */
 export type ButtonName =
   | "OK"
@@ -18,10 +19,16 @@ export type ButtonName =
   | "SELECT"
   | "START";
 
-/** The code the client gives each control, by the control's name. */
+/**
+ * The code the client gives each control, by the control's name.
+ * @category Client build and button codes
+ */
 export type ButtonCodes = Readonly<Partial<Record<ButtonName, number>>>;
 
-// The client's codes, by its own names.
+/**
+ * The client's codes, by its own names.
+ * @category Client build and button codes
+ */
 export const RECORDED_CODES: ButtonCodes = Object.freeze({
   OK: 1,
   CANCEL: 2,
@@ -42,8 +49,11 @@ export const RECORDED_CODES: ButtonCodes = Object.freeze({
 const ownValue = (holder: object, key: string): unknown =>
   Object.getOwnPropertyDescriptor(holder, key)?.value;
 
-// A recorded code is handed out only when the client's enumeration holds it both ways, the name
-// under the code and the code under the name; nothing is handed out when it holds none.
+/**
+ * A recorded code is handed out only when the client's enumeration holds it both ways, the name
+ * under the code and the code under the name; nothing is handed out when it holds none.
+ * @category Client build and button codes
+ */
 export function buttonCodesFrom(
   client: unknown,
   recorded: ButtonCodes = RECORDED_CODES,

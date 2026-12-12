@@ -26,10 +26,14 @@ import { JUDGED_EVERY, type Work, mapChecked, perform, timerOf } from "./work";
 const RENDER_CAP = 32;
 const OUTPUTS_DESCRIBED = 8;
 
-// How many more times a reader looks for a part the client mounts only once it shows its place:
-// within the first few tabs or pages the user opens, or not in this session.
+/**
+ * How many more times a reader looks for a part the client mounts only once it shows its place:
+ * within the first few tabs or pages the user opens, or not in this session.
+ * @category Resolution
+ */
 export const RETRIES = 8;
 
+/** @category Resolution */
 export interface ResolveOptions {
   readonly now: () => number;
   // Says what was left when a record resolves to nothing, as a diagnosis wants.
@@ -38,6 +42,7 @@ export interface ResolveOptions {
   readonly confirmWith?: typeof confirm;
 }
 
+/** @category Resolution */
 export interface Resolution {
   readonly outcome: Outcome;
   readonly confirmation: ConfirmationResult | null;
@@ -62,12 +67,18 @@ function recordCandidate(record: unknown): Candidate {
   return { value: type, kind: kindOf(type), record };
 }
 
-// The mounted types as candidates, each with its records.
+/**
+ * The mounted types as candidates, each with its records.
+ * @category Resolution
+ */
 export function mountedTypes(index: MountedIndex): Candidate[] {
   return index.types.map((type) => typeCandidate(index, type));
 }
 
-// The mounted records as candidates, each counting by itself under its type.
+/**
+ * The mounted records as candidates, each counting by itself under its type.
+ * @category Resolution
+ */
 export function mountedRecords(index: MountedIndex): Candidate[] {
   return index.records.map(recordCandidate);
 }
@@ -79,7 +90,10 @@ export const listTypes = (index: MountedIndex): Work<Candidate[]> =>
 export const listRecords = (index: MountedIndex): Work<Candidate[]> =>
   mapChecked(index.records, recordCandidate);
 
-// A candidate's shape in a few words: its kind and parameters, and a class's own members.
+/**
+ * A candidate's shape in a few words: its kind and parameters, and a class's own members.
+ * @category Resolution
+ */
 export function shapeOf(candidate: Candidate): string {
   const own = classMembersOf(candidate.value);
   const shape = `${candidate.kind}/${parameterCountOf(candidate.value) ?? "-"}`;
@@ -334,7 +348,10 @@ export function* settling(
   return { outcome, confirmation, notes };
 }
 
-// The same, on the package's own timing.
+/**
+ * The same, on the package's own timing.
+ * @category Resolution
+ */
 export function settleRecord(
   record: CriteriaRecord,
   pool: readonly Candidate[],

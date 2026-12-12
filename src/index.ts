@@ -1,5 +1,6 @@
 import { type AppLifecycle, type LifecycleNotice, lifecycleOver } from "./app-lifecycle";
 import { type ClientPlaces, placesOver } from "./client-places";
+import { type ClientSettings, settingsOver } from "./client-settings";
 import { type ClientUi, type PluginRoot, readerOver } from "./client-ui";
 import type { OwnElement } from "./game-menu";
 import { contextScope, globalObject } from "./scope";
@@ -25,6 +26,9 @@ export type {
   QuickAccessMeasure,
 } from "./client-places";
 export type {
+  QuickAccessAnchor,
+  QuickAccessAnchorPoint,
+  QuickAccessNavigation,
   QuickAccessTabMiss,
   QuickAccessTabName,
   QuickAccessTabRows,
@@ -39,6 +43,14 @@ export type {
   LifecycleNotice,
   RunningApp,
 } from "./app-lifecycle";
+export type {
+  ClientSettings,
+  ClientSettingsReport,
+  IdleTimeouts,
+  PowerSource,
+  SettingsRefusal,
+  SettingsWrite,
+} from "./client-settings";
 
 /** What `createClientUi` takes. */
 export interface ClientUiOptions {
@@ -150,4 +162,32 @@ export function createAppLifecycle(options: AppLifecycleOptions = {}): AppLifecy
     wall: options.wall ?? (() => Date.now()),
     notices: options.notices,
   });
+}
+
+/** What `createClientSettings` takes; every option may be left out. */
+export interface ClientSettingsOptions {
+  /**
+   * The object the client keeps its settings store, scripting object and gamepad navigation on; the
+   * global one by default.
+   */
+  readonly global?: object;
+}
+
+/**
+ * Makes a reader of the client's idle timeouts: how long the client waits without input before its
+ * own screensaver shows and before it suspends the device, plugged in and on battery. It also
+ * tells whether the screensaver shows now. Nothing is read until you ask, and nothing is written
+ * but what you send.
+ *
+ * @example
+ * ```ts
+ * const settings = createClientSettings();
+ * const before = settings.screensaverTimeouts(); // { onPower: 300, onBattery: 120 }
+ * const sent = settings.setScreensaverTimeouts({ onPower: 0, onBattery: 0 });
+ * if (!sent.ok) console.log(sent.reason);
+ * ```
+ * @since 0.3.0
+ */
+export function createClientSettings(options: ClientSettingsOptions = {}): ClientSettings {
+  return settingsOver({ global: options.global ?? globalObject() });
 }

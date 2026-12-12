@@ -52,10 +52,13 @@ export function fingerprintAt(
   );
 }
 
-// Covers where the candidates come from, the groups' criteria, how many must pass, the rest of the
-// search and the confirmation, with the relied props of the member table it reads, and the
-// evaluation version. Names and reasons are written for people and the verified builds are what
-// it guards, so none of them counts.
+/**
+ * Covers where the candidates come from, the groups' criteria, how many must pass, the rest of the
+ * search and the confirmation, with the relied props of the member table it reads, and the
+ * evaluation version. Names and reasons are written for people and the verified builds are what
+ * it guards, so none of them counts.
+ * @category Criteria records
+ */
 export function fingerprintOf(
   record: CriteriaRecord,
   relied: readonly ReliedMember[] = [],

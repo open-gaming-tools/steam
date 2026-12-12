@@ -9,14 +9,19 @@ box that holds the panel's window were first written, from November 2026, in the
 runtime, and moved into the package. The app lifecycle follows that runtime's reading of the
 client's app notices and of the user's sleep notices.
 
-Two parts follow the author's public Deck Shelves 3.4.2: the game menu's top-level list check
-follows its game menu detection, and the system's sleep notices follow its power reading.
+Three parts follow the author's public Deck Shelves 3.4.2: the game menu's top-level list check
+follows its game menu detection, the system's sleep notices follow its power reading, and the
+screensaver timeouts are read under the keys it reads them by.
 
-The game menu's reading, the reading of the client's Quick Access tabs, the records' fingerprint
-and the types of the map's members were written for the package.
+The game menu's reading, the reading of the client's Quick Access tabs and of the point at each of
+their anchors, the records' fingerprint, the types of the map's members, the write of the idle
+timeouts, the read of the suspend timeouts and the read of whether the screensaver shows were
+written for the package.
 
 To read the Steam client it uses React's public element and component markers, the field names of
 React's own mounted records and hooks, the standard accessibility roles of the elements the client
 draws, the public form of a client's user agent, the props the client's own rows, Quick Access
 panel and game menu receive, the keys of its Quick Access tabs, its button names and codes, and the
-registrations, notices and running list of its scripting object and UI store.
+registrations, notices and running list of its scripting object and UI store, the keys of its
+settings store with the field numbers of its settings message, and the names of its gamepad
+navigation trees.

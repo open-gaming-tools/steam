@@ -36,7 +36,7 @@ const membersOf = (symbol: ts.Symbol): ts.Symbol[] =>
     : [];
 
 // The functions a caller starts from, each shown with an example.
-const STARTS = ["createAppLifecycle", "createClientUi"];
+const STARTS = ["createAppLifecycle", "createClientSettings", "createClientUi"];
 const withExample = (name: string) =>
   exported.some(
     ([exportedName, symbol]) =>

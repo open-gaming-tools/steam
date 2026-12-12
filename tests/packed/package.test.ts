@@ -92,9 +92,10 @@ describe("the packed package", () => {
     }
   });
 
-  it("holds the build, the manifest and the three texts, and no test or source", () => {
+  it("holds the build, the manifest and the four texts, and no test or source", () => {
     const files = filesUnder(installed);
     expect(files.filter((name) => !name.startsWith("dist/"))).toEqual([
+      "CHANGELOG.md",
       "LICENSE",
       "PROVENANCE.md",
       "README.md",

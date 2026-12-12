@@ -161,6 +161,7 @@ export interface ClientPlaces {
   subscribe(listener: () => void): () => void;
 }
 
+/** @category Readers */
 export interface PlacesDeps {
   readonly scope: ClientScope;
   readonly pluginRoot?: PluginRoot;
@@ -179,13 +180,16 @@ const BOX_BUILDS: readonly VerifiedBuild[] = Object.freeze([
 
 const MENU_ALONE_BUILDS: readonly VerifiedBuild[] = Object.freeze([{ build: "1795567705" }]);
 
-// The builds on which each place is verified as this reader finds it. A place without one is
-// searched and reported, never handed out.
+/**
+ * The builds on which each place is verified as this reader finds it. A place without one is
+ * searched and reported, never handed out.
+ * @category Readers
+ */
 export const PLACES_READ_ALONE: Readonly<Record<PlaceName, readonly VerifiedBuild[]>> =
   Object.freeze({
     quickAccess: BOX_BUILDS,
     gameMenu: MENU_ALONE_BUILDS,
-    quickAccessTabs: [],
+    quickAccessTabs: QUICK_ACCESS_TABS_RECORD.verified,
   });
 
 const SEARCHES = 1 + RETRIES;
@@ -507,6 +511,7 @@ function reportOf(state: PlacesState): ClientPlacesReport {
   };
 }
 
+/** @category Readers */
 export function placesOver(deps: PlacesDeps): ClientPlaces {
   const records = deps.records ?? {
     quickAccess: { ...PANEL_ROOT_RECORD, verified: PLACES_READ_ALONE.quickAccess },

@@ -143,7 +143,10 @@ function byShape(notice: Members) {
   return { appId: only(ids), running: only(flags) };
 }
 
-/** An app's start or stop as a lifetime notice tells it; undefined when it tells neither. */
+/**
+ * An app's start or stop as a lifetime notice tells it; undefined when it tells neither.
+ * @category App lifecycle
+ */
 export function lifetimeOf(notice: unknown): Lifetime | undefined {
   const members = asMembers(notice);
   if (!members) return undefined;
