@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.0 - 2026-12-12
+
+- Add sleep timeouts, the screensaver state and tab anchors
+
 ## 0.2.0 - 2026-12-11
 
 - **Breaking:** Validate host records and choose the lifecycle notices
