@@ -1,6 +1,7 @@
 // Reads the shape of a value: its kind, parameters, descriptors and own properties. Nothing here
 // runs a value or reads its text.
 
+/** @category Reads of a value's shape */
 export type ValueKind =
   | "function"
   | "class"
@@ -13,12 +14,14 @@ export type ValueKind =
   | "text"
   | "other";
 
+/** @category Reads of a value's shape */
 export function reactMarker(value: unknown): string | null {
   if (typeof value !== "object" || value === null) return null;
   const tag = (value as { $$typeof?: unknown }).$$typeof;
   return typeof tag === "symbol" ? (Symbol.keyFor(tag) ?? null) : null;
 }
 
+/** @category Reads of a value's shape */
 export function isElement(value: unknown): boolean {
   const marker = reactMarker(value);
   return marker === "react.element" || marker === "react.transitional.element";
@@ -49,8 +52,11 @@ function queueInside(queue: unknown[], value: unknown, limit: number): void {
   else if (isElement(value)) queueValues(queue, (value as { props?: unknown }).props, limit);
 }
 
-// The first array `test` accepts among the values of a props object and of the elements it holds,
-// breadth first, reading at most `limit` values; each value is read under a guard.
+/**
+ * The first array `test` accepts among the values of a props object and of the elements it holds,
+ * breadth first, reading at most `limit` values; each value is read under a guard.
+ * @category Reads of a value's shape
+ */
 export function arrayInElements(
   props: unknown,
   test: (array: unknown[]) => boolean,
@@ -66,6 +72,7 @@ export function arrayInElements(
   return null;
 }
 
+/** @category Reads of a value's shape */
 export function isPlainObject(value: unknown): value is Record<string, unknown> {
   if (!isNonArrayObject(value)) return false;
   const proto: unknown = Object.getPrototypeOf(value);
@@ -96,12 +103,14 @@ function objectKindOf(value: unknown): ValueKind {
   return isPlainObject(value) ? "object" : "other";
 }
 
+/** @category Reads of a value's shape */
 export function kindOf(value: unknown): ValueKind {
   if (typeof value === "function") return isClass(value) ? "class" : "function";
   if (typeof value === "string") return "text";
   return Array.isArray(value) ? "array" : objectKindOf(value);
 }
 
+/** @category Reads of a value's shape */
 export function innerOf(value: unknown): unknown {
   const kind = kindOf(value);
   if (kind === "memo") return innerSlot(value as object)?.value ?? null;
@@ -124,23 +133,27 @@ function dataSlot(
 
 const INNER_KINDS: ReadonlySet<ValueKind> = new Set(["function", "class", "forward-ref", "memo"]);
 
+/** @category Reads of a value's shape */
 export function innerSlot(
   memo: object,
 ): { name: string; descriptor: PropertyDescriptor; value: unknown } | null {
   return dataSlot(memo, (value) => INNER_KINDS.has(kindOf(value)));
 }
 
+/** @category Reads of a value's shape */
 export function renderSlot(
   ref: object,
 ): { name: string; descriptor: PropertyDescriptor; value: unknown } | null {
   return dataSlot(ref, (value) => typeof value === "function");
 }
 
+/** @category Reads of a value's shape */
 export function parameterCountOf(value: unknown): number | null {
   const inner = innerOf(value);
   return typeof inner === "function" ? inner.length : null;
 }
 
+/** @category Reads of a value's shape */
 export interface DescriptorShape {
   readonly getter: boolean;
   readonly setter: boolean;
@@ -149,6 +162,7 @@ export interface DescriptorShape {
   readonly configurable: boolean;
 }
 
+/** @category Reads of a value's shape */
 export function descriptorShape(descriptor: PropertyDescriptor): DescriptorShape {
   return {
     getter: typeof descriptor.get === "function",
@@ -159,7 +173,10 @@ export function descriptorShape(descriptor: PropertyDescriptor): DescriptorShape
   };
 }
 
-// The shape as a short code: g getter, s setter, w writable, e enumerable, c configurable.
+/**
+ * The shape as a short code: g getter, s setter, w writable, e enumerable, c configurable.
+ * @category Reads of a value's shape
+ */
 export function descriptorCode(shape: DescriptorShape): string {
   return [
     shape.getter ? "g" : "",
@@ -170,6 +187,7 @@ export function descriptorCode(shape: DescriptorShape): string {
   ].join("");
 }
 
+/** @category Reads of a value's shape */
 export function ownNames(value: object, limit: number): { names: string[]; beyond: number } {
   const all = Object.getOwnPropertyNames(value);
   return {
@@ -180,13 +198,19 @@ export function ownNames(value: object, limit: number): { names: string[]; beyon
 
 const FUNCTION_OWN = new Set(["length", "name", "prototype", "arguments", "caller"]);
 
-// The own properties a function carries beyond a function's usual ones: another party's markers.
+/**
+ * The own properties a function carries beyond a function's usual ones: another party's markers.
+ * @category Reads of a value's shape
+ */
 export function functionMarkers(fn: unknown): string[] {
   if (typeof fn !== "function") return [];
   return Object.getOwnPropertyNames(fn).filter((name) => !FUNCTION_OWN.has(name));
 }
 
-// A getter may throw; the read then answers `ok: false`.
+/**
+ * A getter may throw; the read then answers `ok: false`.
+ * @category Reads of a value's shape
+ */
 export function readProperty(
   holder: object,
   name: string,
@@ -198,6 +222,7 @@ export function readProperty(
   }
 }
 
+/** @category Reads of a value's shape */
 export function isDocumentLike(value: unknown): value is Document {
   const doc = value as {
     createElement?: unknown;
@@ -213,6 +238,7 @@ export function isDocumentLike(value: unknown): value is Document {
   );
 }
 
+/** @category Reads of a value's shape */
 export function isWindowLike(
   value: unknown,
 ): value is { document: Document; location?: { href?: unknown } } {
@@ -221,6 +247,7 @@ export function isWindowLike(
   return read.ok && isDocumentLike(read.value);
 }
 
+/** @category Reads of a value's shape */
 export function isNodeLike(value: unknown): value is Node {
   const node = value as { nodeType?: unknown; ownerDocument?: unknown } | null;
   return (

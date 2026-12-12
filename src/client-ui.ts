@@ -119,9 +119,13 @@ export interface ClientUi {
   subscribe(listener: () => void): () => void;
 }
 
-/** Tells the element a plugin's drawing hangs from: nothing below it is taken as the client's. */
+/**
+ * Tells the element a plugin's drawing hangs from: nothing below it is taken as the client's.
+ * @category Readers
+ */
 export type PluginRoot = (element: Element) => boolean;
 
+/** @category Readers */
 export interface ReaderDeps {
   // The React the caller draws with.
   readonly react: unknown;
@@ -169,8 +173,11 @@ const readAlone = (record: CriteriaRecord): CriteriaRecord => ({
   verified: READ_ALONE[record.capability] ?? [],
 });
 
-// The index's filter: a record whose element the rule takes as a plugin's root is left out, with
-// everything below it. With no rule nothing is.
+/**
+ * The index's filter: a record whose element the rule takes as a plugin's root is left out, with
+ * everything below it. With no rule nothing is.
+ * @category Readers
+ */
 export function outsideRoots(pluginRoot?: PluginRoot): (record: unknown) => boolean {
   if (!pluginRoot) return () => true;
   return (record) => {
@@ -492,6 +499,7 @@ function reportOf(state: ReadState): ClientUiReport {
   };
 }
 
+/** @category Readers */
 export function readerOver(deps: ReaderDeps): ClientUi {
   const relied = deps.relied ?? RELIED_PROPS;
   const state: ReadState = {

@@ -340,6 +340,8 @@ export interface PanelOptions {
   readonly mounted?: readonly number[];
   // The performance tab draws no level control.
   readonly noLevel?: boolean;
+  // The tabs' contents give no navigation node.
+  readonly noNavigation?: boolean;
 }
 
 export interface RootProps {
@@ -349,25 +351,53 @@ export interface RootProps {
   readonly tabs: readonly number[];
   readonly mounted: readonly number[];
   readonly level: boolean;
+  readonly navigation: boolean;
 }
 
-// A tab's content as the panel's container draws it: a wrapper with the tab panel role, then the
-// rows in one element. The performance tab's rows: the battery, the level control, the button to
-// the other view, a heading and a slider of its own.
-function TabContent(props: { tabKey: number; level: boolean }) {
+// What the client's focusable elements read their place in the gamepad navigation from.
+const NavigationContext = React.createContext<object | null>(null);
+const Group = (props: { children?: Children }) => h(React.Fragment, null, props.children);
+
+// A tab's content as the panel's container draws it: under the tab's navigation, a wrapper with
+// the tab panel role holding an empty first child and then blocks of rows, an empty element
+// between some of them. The performance tab's first block: the battery, the level control and the
+// button to the other view; its second: a heading and a slider of its own.
+function TabContent(props: { tabKey: number; level: boolean; navigation: boolean }) {
+  const node = React.useMemo(() => ({ m_element: null as Element | null, m_rgChildren: [] }), []);
   const row = (key: string, ...children: Children[]) => h("div", { key }, ...children);
+  const gap = (key: string) => h("div", { key });
   const slider = () => h("div", { role: "slider" });
-  const rows =
+  const blocks =
     props.tabKey === 5
       ? [
-          row("battery", "b"),
-          props.level ? row("level", slider()) : row("level", "l"),
-          row("view", h("button", null, "v")),
-          row("heading", "h"),
-          row("limit", slider()),
+          h(
+            "div",
+            { key: "overlay" },
+            row("battery", "b"),
+            gap("after-battery"),
+            props.level ? row("level", slider()) : row("level", "l"),
+            gap("after-level"),
+            row("view", h("button", null, "v")),
+          ),
+          h("div", { key: "limits" }, row("heading", "h"), row("limit", slider())),
         ]
-      : [row("one", "1"), row("two", "2"), row("three", "3")];
-  return h("div", { role: "tabpanel" }, h("div", null, h("div", null, rows)));
+      : [h("div", { key: "list" }, row("one", "1"), row("two", "2"), row("three", "3"))];
+  const panel = h(
+    "div",
+    {
+      role: "tabpanel",
+      ref: (element: Element | null) => {
+        node.m_element = element;
+      },
+    },
+    gap("first"),
+    ...blocks,
+  );
+  return h(
+    NavigationContext.Provider,
+    { value: props.navigation ? node : {} },
+    h(Group, null, panel),
+  );
 }
 
 // The Quick Access panel as the client draws it: the box drawn by a view beside a portal into the
@@ -387,7 +417,9 @@ export function quickAccessPanel() {
       "div",
       { className: "tabs" },
       h("div", { role: "tablist" }, ...tabs.map((tab) => h("button", { key: tab.key }))),
-      ...props.mounted.map((key) => h(TabContent, { key, tabKey: key, level: props.level })),
+      ...props.mounted.map((key) =>
+        h(TabContent, { key, tabKey: key, level: props.level, navigation: props.navigation }),
+      ),
     );
   }
   const PartyRoot = (props: RootProps) => PanelRoot(props);
@@ -416,6 +448,7 @@ export function quickAccessPanel() {
     tabs = [0, 5],
     mounted = [],
     noLevel = false,
+    noNavigation = false,
   }: PanelOptions = {}) => {
     const view = h(
       View,
@@ -428,6 +461,7 @@ export function quickAccessPanel() {
         tabs,
         mounted,
         level: !noLevel,
+        navigation: !noNavigation,
       }),
     );
     return h(layer ? Layer : React.Fragment, { key: "layer" }, view);

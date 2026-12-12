@@ -1,9 +1,10 @@
 // The client's own Quick Access tabs, read from the panel's root: which of them the strip holds,
-// the element each mounted tab's rows sit in, and the row that holds the control setting the
-// performance overlay's level. Reads only, each when called.
+// the element each mounted tab's rows sit in, the row that holds the control setting the
+// performance overlay's level, and the point at each anchor where a host puts a section of its
+// own. Reads only, each when called.
 import type { CriteriaRecord } from "./criteria";
-import { isElementNode } from "./inspect";
-import { hookStates, walk } from "./tree";
+import { isElementNode, reactMarker, readProperty } from "./inspect";
+import { hookStates, recordOf, walk } from "./tree";
 import { PANEL_LIST_INPUTS, PANEL_ROOT_RECORD, committedRoot } from "./quick-access";
 import { memoizedListOf } from "./mounted";
 
@@ -16,7 +17,10 @@ export type QuickAccessTabName =
   | "soundtrack"
   | "help";
 
-// The key the client gives each of its tabs in the panel's list.
+/**
+ * The key the client gives each of its tabs in the panel's list.
+ * @category Quick Access tabs
+ */
 export const QUICK_ACCESS_TAB_KEYS: Readonly<Record<QuickAccessTabName, number>> = Object.freeze({
   notifications: 0,
   friends: 3,
@@ -27,14 +31,38 @@ export const QUICK_ACCESS_TAB_KEYS: Readonly<Record<QuickAccessTabName, number>>
 });
 
 /** Why a tab read answers nothing: the panel's root left the tree, the strip does not hold the
- *  tab, its content is not mounted, no element holding its rows was found under it, or no row of
- *  the performance tab holds the level control. */
+ *  tab, its content is not mounted, no element holding its rows was found under it, no row of the
+ *  performance tab holds the level control, or no gamepad navigation holds the tab's rows. */
 export type QuickAccessTabMiss =
   | "gone"
   | "not-in-strip"
   | "not-mounted"
   | "no-rows"
-  | "no-level-control";
+  | "no-level-control"
+  | "no-navigation";
+
+/** A place among a tab's rows: before the first, after the last, or right after the performance
+ *  overlay's level control. */
+export type QuickAccessAnchor = "top" | "end" | "after-overlay-level";
+
+/** What the client's focusable elements in a tab read their place in the gamepad navigation
+ *  from: one of the client's React contexts, and the value the tab's rows receive from it. */
+export interface QuickAccessNavigation {
+  /** The context, to render a provider of. */
+  readonly context: object;
+  /** The tab's navigation node, the value to provide. */
+  readonly value: object;
+}
+
+/** Where a section goes at an anchor, for the tab's current render. */
+export interface QuickAccessAnchorPoint {
+  /** The element the section's own element goes into. */
+  readonly holder: Element;
+  /** The child of `holder` it goes before; null for after the last. */
+  readonly before: Element | null;
+  /** What the section's content renders inside to join the tab's gamepad navigation. */
+  readonly navigation: QuickAccessNavigation;
+}
 
 /** The rows of one tab, as the client has them mounted. */
 export interface QuickAccessTabRows {
@@ -52,21 +80,31 @@ export interface QuickAccessTabs {
   rows(tab: QuickAccessTabName): QuickAccessTabRows | QuickAccessTabMiss;
   /** The row that holds the control setting the performance overlay's level, or why not. */
   overlayLevel(): Element | QuickAccessTabMiss;
+  /** Where a section goes at an anchor of a tab, for its current render, or why not. */
+  anchor(
+    tab: QuickAccessTabName,
+    anchor: QuickAccessAnchor,
+  ): QuickAccessAnchorPoint | QuickAccessTabMiss;
 }
 
-// Found the way the panel's root is; kept apart so the tab reads are verified on their own.
+/**
+ * Found the way the panel's root is; kept apart so the tab reads are verified on their own.
+ * @category Quick Access tabs
+ */
 export const QUICK_ACCESS_TABS_RECORD = Object.freeze<CriteriaRecord>({
   ...PANEL_ROOT_RECORD,
   capability: "quick-access-tabs",
-  verified: [],
+  verified: Object.freeze([{ build: "1797035034" }]),
 });
 
-// How far below the panel's root the tab contents are looked for, and how far below a record
-// keyed by a tab its content's wrapper sits.
-const ROOT_WALK = 4_000;
-const WRAPPER_WALK = 16;
-// How many single children lead from a tab's wrapper down to the element holding its rows.
+// How many records below the panel's root are read for the tab contents, and how many below a
+// record keyed by a tab for its content's wrapper.
+const ROOT_LIMIT = 4_000;
+const WRAPPER_LIMIT = 16;
+// How many single children lead from a tab's wrapper down to the element holding its rows, and
+// how far above that element the tab's navigation is provided.
 const ROWS_DEPTH = 8;
+const NAVIGATION_DEPTH = 24;
 
 const NAME_OF_KEY = new Map<number, QuickAccessTabName>(
   Object.entries(QUICK_ACCESS_TAB_KEYS).map(([name, key]) => [key, name as QuickAccessTabName]),
@@ -75,7 +113,10 @@ const NAME_OF_KEY = new Map<number, QuickAccessTabName>(
 const keyOf = (entry: unknown): unknown =>
   typeof entry === "object" && entry !== null ? (entry as { key?: unknown }).key : undefined;
 
-// The client tabs among the root's list entries, in the list's order.
+/**
+ * The client tabs among the root's list entries, in the list's order.
+ * @category Quick Access tabs
+ */
 export function tabsInList(list: readonly unknown[]): QuickAccessTabName[] {
   return list
     .map((entry) => NAME_OF_KEY.get(keyOf(entry) as number))
@@ -96,12 +137,15 @@ function wrapperBelow(record: unknown): Element | null {
       if (isTabPanel(at)) found = (at as { stateNode: Element }).stateNode;
       return found !== null;
     },
-    WRAPPER_WALK,
+    WRAPPER_LIMIT,
   );
   return found;
 }
 
-// The mounted content of the tab with this key: the tab panel element below a record keyed by it.
+/**
+ * The mounted content of the tab with this key: the tab panel element below a record keyed by it.
+ * @category Quick Access tabs
+ */
 export function tabContentOf(panelRoot: unknown, key: number): Element | null {
   const root = committedRoot(panelRoot);
   let found: Element | null = null;
@@ -111,12 +155,15 @@ export function tabContentOf(panelRoot: unknown, key: number): Element | null {
       if (keyOf(at) === String(key)) found = wrapperBelow(at);
       return found !== null;
     },
-    ROOT_WALK,
+    ROOT_LIMIT,
   );
   return found;
 }
 
-// Down the single children of a tab's content to the first element with two or more.
+/**
+ * Down the single children of a tab's content to the first element with two or more.
+ * @category Quick Access tabs
+ */
 export function tabRowsOf(content: Element): QuickAccessTabRows | null {
   let at: Element = content;
   for (let depth = 0; depth < ROWS_DEPTH && at.childElementCount === 1; depth++)
@@ -125,30 +172,125 @@ export function tabRowsOf(content: Element): QuickAccessTabRows | null {
   return { holder: at, rows: Array.from(at.children) };
 }
 
-const holds = (row: Element | undefined, selector: string): boolean =>
+const holds = (row: Element | null, selector: string): boolean =>
   row?.querySelector(selector) != null;
 
-// In the performance tab, the level control's row: the first that holds a slider and is followed
-// by a row holding a button, the one that switches the tab's view.
+// A separator between rows holds nothing.
+const isEmpty = (element: Element): boolean => element.childNodes.length === 0;
+
+function nextFilled(row: Element): Element | null {
+  let next = row.nextElementSibling;
+  while (next && isEmpty(next)) next = next.nextElementSibling;
+  return next;
+}
+
+const isLevelControl = (row: Element): boolean => {
+  const next = nextFilled(row);
+  return holds(row, '[role="slider"]') && holds(next, "button") && !holds(next, '[role="slider"]');
+};
+
+/**
+ * In the performance tab, the level control's row: among the rows each of its blocks holds, the
+ * first with a slider whose next row holds a button and no slider, the one that switches the
+ * tab's view.
+ * @category Quick Access tabs
+ */
 export const overlayLevelOf = (rows: QuickAccessTabRows): Element | null =>
-  rows.rows.find((row, i) => holds(row, '[role="slider"]') && holds(rows.rows[i + 1], "button")) ??
-  null;
+  rows.rows.flatMap((block) => Array.from(block.children)).find(isLevelControl) ?? null;
+
+/**
+ * Where a section goes at an anchor among a tab's rows: `top` before the first row that holds
+ * anything, `end` after the last, `after-overlay-level` right after the level control's row, in
+ * its block. Null when the tab has no level control.
+ * @category Quick Access tabs
+ */
+export function anchorPlaceOf(
+  rows: QuickAccessTabRows,
+  anchor: QuickAccessAnchor,
+): Omit<QuickAccessAnchorPoint, "navigation"> | null {
+  if (anchor === "top")
+    return { holder: rows.holder, before: rows.rows.find((row) => !isEmpty(row)) ?? null };
+  if (anchor === "end") return { holder: rows.holder, before: null };
+  const level = overlayLevelOf(rows);
+  const block = level?.parentElement;
+  return level && block ? { holder: block, before: level.nextElementSibling } : null;
+}
+
+const memberOf = (holder: unknown, name: string): unknown => {
+  if (typeof holder !== "object" || holder === null) return undefined;
+  const read = readProperty(holder, name);
+  return read.ok ? read.value : undefined;
+};
+
+// The context a record provides, as its type holds it, and the value it gives.
+function providedBy(record: unknown): { context: object; value: unknown } | null {
+  const type = memberOf(record, "type");
+  const marker = reactMarker(type);
+  const context = marker === "react.provider" ? memberOf(type, "_context") : type;
+  if (marker !== "react.context" && marker !== "react.provider") return null;
+  const value = memberOf(memberOf(record, "memoizedProps"), "value");
+  return typeof context === "object" && context !== null ? { context, value } : null;
+}
+
+// A navigation node of the tab: it lists children, and its element holds the rows' holder within
+// the tab's content.
+function isNavigationOf(value: unknown, holder: Element, content: Element): value is object {
+  const element = memberOf(value, "m_element");
+  if (!Array.isArray(memberOf(value, "m_rgChildren")) || !isElementNode(element)) return false;
+  return element === holder || (element.contains(holder) && content.contains(element));
+}
+
+/**
+ * The tab's gamepad navigation: the nearest record above the rows' holder, at most 24 up, that
+ * provides a context whose value is the navigation node of the holder or of an element above it
+ * within the tab's content.
+ * @category Quick Access tabs
+ */
+export function tabNavigationOf(holder: Element, content: Element): QuickAccessNavigation | null {
+  let record = recordOf(holder);
+  for (let up = 0; record && up <= NAVIGATION_DEPTH; up++) {
+    const provided = providedBy(record);
+    if (provided && isNavigationOf(provided.value, holder, content))
+      return { context: provided.context, value: provided.value };
+    record = memberOf(record, "return");
+  }
+  return null;
+}
 
 const listOf = (panelRoot: unknown): readonly unknown[] | null => {
   const root = committedRoot(panelRoot);
   return root && memoizedListOf(root, PANEL_LIST_INPUTS, { hookStates });
 };
 
+function contentIn(panelRoot: unknown, tab: QuickAccessTabName): Element | QuickAccessTabMiss {
+  const list = listOf(panelRoot);
+  if (!list) return "gone";
+  if (!tabsInList(list).includes(tab)) return "not-in-strip";
+  return tabContentOf(panelRoot, QUICK_ACCESS_TAB_KEYS[tab]) ?? "not-mounted";
+}
+
 function rowsIn(
   panelRoot: unknown,
   tab: QuickAccessTabName,
 ): QuickAccessTabRows | QuickAccessTabMiss {
-  const list = listOf(panelRoot);
-  if (!list) return "gone";
-  if (!tabsInList(list).includes(tab)) return "not-in-strip";
-  const content = tabContentOf(panelRoot, QUICK_ACCESS_TAB_KEYS[tab]);
-  if (!content) return "not-mounted";
+  const content = contentIn(panelRoot, tab);
+  if (typeof content === "string") return content;
   return tabRowsOf(content) ?? "no-rows";
+}
+
+function pointIn(
+  panelRoot: unknown,
+  tab: QuickAccessTabName,
+  anchor: QuickAccessAnchor,
+): QuickAccessAnchorPoint | QuickAccessTabMiss {
+  const content = contentIn(panelRoot, tab);
+  if (typeof content === "string") return content;
+  const rows = tabRowsOf(content);
+  if (!rows) return "no-rows";
+  const place = anchorPlaceOf(rows, anchor);
+  if (!place) return "no-level-control";
+  const navigation = tabNavigationOf(rows.holder, content);
+  return navigation ? { ...place, navigation } : "no-navigation";
 }
 
 const guarded =
@@ -161,6 +303,7 @@ const guarded =
     }
   };
 
+/** @category Quick Access tabs */
 export function tabsOver(panelRoot: unknown): QuickAccessTabs {
   const rows = (tab: QuickAccessTabName): QuickAccessTabRows | QuickAccessTabMiss =>
     rowsIn(panelRoot, tab);
@@ -172,5 +315,9 @@ export function tabsOver(panelRoot: unknown): QuickAccessTabs {
       if (typeof read === "string") return read;
       return overlayLevelOf(read) ?? "no-level-control";
     }, "gone"),
+    anchor: guarded(
+      (tab: QuickAccessTabName, anchor: QuickAccessAnchor) => pointIn(panelRoot, tab, anchor),
+      "gone",
+    ),
   });
 }

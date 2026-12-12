@@ -4,6 +4,7 @@
 // a value to the client) is a host criterion, which the host's reader answers.
 import type { ValueKind } from "./inspect";
 
+/** @category Criteria records */
 export interface VerifiedBuild {
   readonly build: string;
 }
@@ -26,18 +27,26 @@ export interface RenderExpectation {
   readonly holdsClass?: readonly string[];
 }
 
-// The kind of a record's type: a host element's tag is "host".
+/**
+ * The kind of a record's type: a host element's tag is "host".
+ * @category Criteria records
+ */
 export type RecordKind = ValueKind | "host";
 
+/** @category Criteria records */
 export type PropKind = "text" | "element" | "function" | "number" | "boolean" | "object" | "list";
 
-// A criterion the reader's caller judges, under a name of its own.
+/**
+ * A criterion the reader's caller judges, under a name of its own.
+ * @category Criteria records
+ */
 export interface CustomCriterion {
   readonly is: "custom";
   readonly name: string;
   readonly [key: string]: unknown;
 }
 
+/** @category Criteria records */
 export type Criterion =
   | { readonly is: "kind"; readonly oneOf: readonly ValueKind[] }
   | {
@@ -149,6 +158,7 @@ export type Criterion =
     }
   | CustomCriterion;
 
+/** @category Criteria records */
 export interface CriteriaGroup {
   readonly name: string;
   readonly criteria: readonly Criterion[];
@@ -157,13 +167,17 @@ export interface CriteriaGroup {
   readonly essential?: boolean;
 }
 
-// A confirmation the reader's caller makes, under a name of its own.
+/**
+ * A confirmation the reader's caller makes, under a name of its own.
+ * @category Criteria records
+ */
 export interface CustomConfirmation {
   readonly by: "custom";
   readonly name: string;
   readonly [key: string]: unknown;
 }
 
+/** @category Criteria records */
 export type Confirmation =
   | { readonly by: "react-marker" }
   | { readonly by: "react-bases" }
@@ -187,6 +201,7 @@ export type Confirmation =
   | { readonly by: "mounted" }
   | CustomConfirmation;
 
+/** @category Criteria records */
 export interface CriteriaRecord {
   readonly capability: string;
   // Where the reader takes the candidates from. The engine knows `mounted` (each record counts by

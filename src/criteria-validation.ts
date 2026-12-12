@@ -34,8 +34,11 @@ const CRITERION_KEYS: Readonly<Record<CoreCriterion["is"], readonly string[]>> =
   "menu-list": ["overview", "id", "apps"],
 };
 
-// The keys each custom criterion may carry besides its name; the caller gives them when it
-// validates.
+/**
+ * The keys each custom criterion may carry besides its name; the caller gives them when it
+ * validates.
+ * @category Criteria records
+ */
 export type CustomCriterionKeys = Readonly<Record<string, readonly string[]>>;
 
 function criterionProblems(
@@ -97,7 +100,10 @@ function fingerprintProblems(record: CriteriaRecord, relied: readonly ReliedMemb
   return [`the record changed since it was verified: its fingerprint reads ${reads}`];
 }
 
-// `relied` is the member table a record's confirmation reads, whose props its fingerprint covers.
+/**
+ * `relied` is the member table a record's confirmation reads, whose props its fingerprint covers.
+ * @category Criteria records
+ */
 export function validateCriteriaRecord(
   record: CriteriaRecord,
   customKeys: CustomCriterionKeys = {},

@@ -1,5 +1,6 @@
 type AbsentReason = "not-read" | "not-found" | "several-candidates" | "confirmation-failed" | "unverified" | "unconfirmed-build" | "not-clients-react" | "no-tree" | "withheld" | "failed" | "not-reached";
 declare function ancestorsOf(record: unknown, depth: number): unknown[];
+declare function anchorPlaceOf(rows: QuickAccessTabRows, anchor: QuickAccessAnchor): Omit<QuickAccessAnchorPoint, "navigation"> | null;
 declare function appIdOf(value: unknown): number | undefined;
 declare function appOfOverview(overview: unknown, props?: GameMenuProps): number | null;
 declare function arrayInElements(props: unknown, test: (array: unknown[]) => boolean, limit: number): unknown[] | null;
@@ -40,6 +41,21 @@ interface ClientScope {
     readonly userAgent: string;
     now(): number;
     later(task: () => void): void;
+}
+interface ClientSettings {
+    screensaverTimeouts(): IdleTimeouts | undefined;
+    setScreensaverTimeouts(timeouts: IdleTimeouts): SettingsWrite;
+    suspendTimeouts(): IdleTimeouts | undefined;
+    setSuspendTimeouts(timeouts: IdleTimeouts): SettingsWrite;
+    screensaverShown(): boolean | undefined;
+    report(): ClientSettingsReport;
+}
+interface ClientSettingsReport {
+    readonly store: boolean;
+    readonly screensaverTimeouts: readonly PowerSource[];
+    readonly suspendTimeouts: readonly PowerSource[];
+    readonly writer: boolean;
+    readonly navigation: boolean;
 }
 declare function clientsReact(React: unknown, roots: readonly unknown[], limit: number): ConfirmationResult;
 interface ClientUi {
@@ -341,6 +357,13 @@ interface GroupResult {
 }
 declare function hasAlternate(record: unknown): boolean;
 declare function hookStates(record: unknown): unknown[];
+interface IdleTimeouts {
+    readonly onPower?: number;
+    readonly onBattery?: number;
+}
+declare function idleTimeoutsMessage(timer: IdleTimer, timeouts: IdleTimeouts): string;
+declare function idleTimeoutsOf(settings: unknown, timer: IdleTimer): IdleTimeouts | undefined;
+type IdleTimer = "screensaver" | "suspend";
 declare function indexMounted(roots: readonly unknown[], limit: number, within?: (record: unknown) => boolean): MountedIndex;
 declare function innerOf(value: unknown): unknown;
 declare function innerSlot(memo: object): {
@@ -486,6 +509,7 @@ interface PlacesDeps {
 }
 declare function placesOver(deps: PlacesDeps): ClientPlaces;
 type PluginRoot = (element: Element) => boolean;
+type PowerSource = keyof IdleTimeouts;
 type PropKind = "text" | "element" | "function" | "number" | "boolean" | "object" | "list";
 declare function propsOf(record: unknown): Record<string, unknown> | null;
 type PropToken = "$text" | "$element" | "$callback" | "$number";
@@ -496,6 +520,12 @@ type Provided = (context: unknown) => {
 } | null;
 declare const QUICK_ACCESS_TAB_KEYS: Readonly<Record<QuickAccessTabName, number>>;
 declare const QUICK_ACCESS_TABS_RECORD: Readonly<CriteriaRecord>;
+type QuickAccessAnchor = "top" | "end" | "after-overlay-level";
+interface QuickAccessAnchorPoint {
+    readonly holder: Element;
+    readonly before: Element | null;
+    readonly navigation: QuickAccessNavigation;
+}
 interface QuickAccessBox {
     element(): Element | null;
     panelDocument(): Document | null;
@@ -510,7 +540,11 @@ interface QuickAccessMeasure {
         readonly height: number;
     };
 }
-type QuickAccessTabMiss = "gone" | "not-in-strip" | "not-mounted" | "no-rows" | "no-level-control";
+interface QuickAccessNavigation {
+    readonly context: object;
+    readonly value: object;
+}
+type QuickAccessTabMiss = "gone" | "not-in-strip" | "not-mounted" | "no-rows" | "no-level-control" | "no-navigation";
 type QuickAccessTabName = "notifications" | "friends" | "quick-settings" | "performance" | "soundtrack" | "help";
 interface QuickAccessTabRows {
     readonly holder: Element;
@@ -520,6 +554,7 @@ interface QuickAccessTabs {
     inStrip(): readonly QuickAccessTabName[];
     rows(tab: QuickAccessTabName): QuickAccessTabRows | QuickAccessTabMiss;
     overlayLevel(): Element | QuickAccessTabMiss;
+    anchor(tab: QuickAccessTabName, anchor: QuickAccessAnchor): QuickAccessAnchorPoint | QuickAccessTabMiss;
 }
 declare function reactMarker(value: unknown): string | null;
 declare const READ_ALONE: Readonly<Record<string, readonly VerifiedBuild[]>>;
@@ -668,6 +703,17 @@ type RowOf<Path extends string> = Extract<Row, {
     readonly path: Path;
 }>;
 type SearchReason = "not-found" | "several-candidates" | "confirmation-failed" | "unverified";
+interface SettingsDeps {
+    readonly global: object;
+}
+declare function settingsOver(deps: SettingsDeps): ClientSettings;
+type SettingsRefusal = "nothing-given" | "out-of-range" | "unknown-setting" | "no-writer" | "refused";
+type SettingsWrite = {
+    readonly ok: true;
+} | {
+    readonly ok: false;
+    readonly reason: SettingsRefusal;
+};
 declare function settleRecord(record: CriteriaRecord, pool: readonly Candidate[], ctx: ConfirmationContext, options: ResolveOptions): Promise<Resolution>;
 declare function shapeOf(candidate: Candidate): string;
 interface SimulateDeps {
@@ -693,6 +739,7 @@ interface SlotFound {
     readonly restored: boolean;
 }
 declare function tabContentOf(panelRoot: unknown, key: number): Element | null;
+declare function tabNavigationOf(holder: Element, content: Element): QuickAccessNavigation | null;
 declare function tabRowsOf(content: Element): QuickAccessTabRows | null;
 declare function tabsInList(list: readonly unknown[]): QuickAccessTabName[];
 declare function tabsOver(panelRoot: unknown): QuickAccessTabs;
@@ -730,6 +777,7 @@ export {
   GAME_MENU_RECORD,
   GameMenuProps,
   GroupResult,
+  IdleTimer,
   MEMBER_RECORDS,
   MenuList,
   MenuParts,
@@ -760,9 +808,11 @@ export {
   ResolveOptions,
   RootContainer,
   SearchReason,
+  SettingsDeps,
   ValueKind,
   VerifiedBuild,
   ancestorsOf,
+  anchorPlaceOf,
   appIdOf,
   appOfOverview,
   arrayInElements,
@@ -793,6 +843,8 @@ export {
   functionMarkers,
   hasAlternate,
   hookStates,
+  idleTimeoutsMessage,
+  idleTimeoutsOf,
   indexMounted,
   innerOf,
   innerSlot,
@@ -839,10 +891,12 @@ export {
   resolveRecord,
   rootCommitted,
   rootContainersOf,
+  settingsOver,
   settleRecord,
   shapeOf,
   simulateRender,
   tabContentOf,
+  tabNavigationOf,
   tabRowsOf,
   tabsInList,
   tabsOver,

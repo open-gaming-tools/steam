@@ -13,16 +13,23 @@ import {
 import { innerOf, isObjectOrFunction, kindOf, reactMarker, readProperty } from "./inspect";
 import { containerRecordOf, recordOf, typesOf, walk } from "./tree";
 
-// The kind of value a relied prop takes; `node` is anything React draws.
+/**
+ * The kind of value a relied prop takes; `node` is anything React draws.
+ * @category Confirmation
+ */
 export type ReliedKind = "text" | "number" | "boolean" | "function" | "node" | "list";
 
-// One row of the member table, as the confirmation reads it: the member's path and the props a
-// caller relies on it taking.
+/**
+ * One row of the member table, as the confirmation reads it: the member's path and the props a
+ * caller relies on it taking.
+ * @category Confirmation
+ */
 export interface ReliedMember {
   readonly path: string;
   readonly props?: Readonly<Record<string, ReliedKind>>;
 }
 
+/** @category Confirmation */
 export interface ConfirmationContext extends EvaluationContext {
   // The member table, whose rows name each component's relied props.
   readonly members: readonly ReliedMember[];
@@ -33,6 +40,7 @@ export interface ConfirmationContext extends EvaluationContext {
   confirm?(how: CustomConfirmation, candidate: Candidate): ConfirmationResult;
 }
 
+/** @category Confirmation */
 export interface ConfirmationResult {
   readonly ok: boolean;
   readonly name: string;
@@ -140,8 +148,11 @@ function baseMismatch(React: unknown, roots: readonly unknown[], limit: number):
   return bases.includes(base) ? null : "another class base";
 }
 
-// Any copy of React 19 makes elements with the live marker; only the client's own namespace holds
-// the bases its mounted classes extend.
+/**
+ * Any copy of React 19 makes elements with the live marker; only the client's own namespace holds
+ * the bases its mounted classes extend.
+ * @category Confirmation
+ */
 export function clientsReact(
   React: unknown,
   roots: readonly unknown[],
@@ -181,7 +192,10 @@ function jsxMarkerConfirms(candidate: Candidate, ctx: ConfirmationContext): Conf
   return { ok, name: "jsx-marker", notes: [] };
 }
 
-// A node's own record or a root container's counts; only the first nodes are scanned.
+/**
+ * A node's own record or a root container's counts; only the first nodes are scanned.
+ * @category Confirmation
+ */
 export function documentHasRecord(document: Document): boolean {
   const nodes = Array.from(document.querySelectorAll("*")).slice(0, NODE_SCAN);
   return nodes.some((node) => recordOf(node) !== null || containerRecordOf(node) !== null);
@@ -367,7 +381,10 @@ const CONFIRMERS: Readonly<Record<CoreConfirmation["by"], Confirmer>> = {
   mounted: () => ({ ok: true, name: "mounted", notes: [] }),
 };
 
-// Only ever run on the one candidate that passed its groups.
+/**
+ * Only ever run on the one candidate that passed its groups.
+ * @category Confirmation
+ */
 export function confirm(
   record: CriteriaRecord,
   candidate: Candidate,

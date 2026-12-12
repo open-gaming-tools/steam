@@ -3,6 +3,7 @@
 // a slot that is not a plain property holding a dispatcher is never written.
 import { innerOf, kindOf, readProperty, renderSlot } from "./inspect";
 
+/** @category Simulated render */
 export interface DispatcherSlot {
   readonly holder: object;
   readonly key: string;
@@ -102,8 +103,11 @@ function* runtimeSlots(React: object): Generator<DispatcherSlot> {
   }
 }
 
-// The dispatcher slot: the empty slot of one of the runtime's internal objects through which a
-// hook call reaches the dispatcher put there.
+/**
+ * The dispatcher slot: the empty slot of one of the runtime's internal objects through which a
+ * hook call reaches the dispatcher put there.
+ * @category Simulated render
+ */
 export function dispatcherSlotOf(React: object): SlotFound {
   let tried = 0;
   let restored = true;
@@ -234,6 +238,7 @@ function runner(component: unknown): ((props: unknown) => unknown) | null {
 
 class Overran extends Error {}
 
+/** @category Simulated render */
 export function simulateRender(
   component: unknown,
   props: unknown,

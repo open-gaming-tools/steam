@@ -9,6 +9,13 @@ export {
   buttonCodesFrom,
 } from "./button-codes";
 export { PLACES_READ_ALONE, type PlacesDeps, placesOver } from "./client-places";
+export {
+  type IdleTimer,
+  type SettingsDeps,
+  idleTimeoutsMessage,
+  idleTimeoutsOf,
+  settingsOver,
+} from "./client-settings";
 export { type PluginRoot, type ReaderDeps, outsideRoots, readerOver } from "./client-ui";
 export {
   type ConfirmationContext,
@@ -121,8 +128,10 @@ export {
 export {
   QUICK_ACCESS_TABS_RECORD,
   QUICK_ACCESS_TAB_KEYS,
+  anchorPlaceOf,
   overlayLevelOf,
   tabContentOf,
+  tabNavigationOf,
   tabRowsOf,
   tabsInList,
   tabsOver,

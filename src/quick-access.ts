@@ -6,16 +6,22 @@ import { isElementNode, isNodeLike } from "./inspect";
 import { propsOf } from "./mounted";
 import { firstHostNode } from "./tree";
 
-// The props the panel's root receives: whether it shows, whether it is wide, whether its header
-// shows. `active` follows every opening and closing; `visible` can stay true long after the panel
-// closed.
+/**
+ * The props the panel's root receives: whether it shows, whether it is wide, whether its header
+ * shows. `active` follows every opening and closing; `visible` can stay true long after the panel
+ * closed.
+ * @category Quick Access panel
+ */
 export const PANEL_ROOT = Object.freeze({
   shown: "active",
   wide: "expanded",
   header: "showHeaderAndFooter",
 });
 
-// How many inputs the root memoizes its tab list over.
+/**
+ * How many inputs the root memoizes its tab list over.
+ * @category Quick Access panel
+ */
 export const PANEL_LIST_INPUTS = 12;
 
 // The builds the panel root's record is verified on.
@@ -26,6 +32,7 @@ const ROOT_BUILDS: readonly VerifiedBuild[] = Object.freeze([
   { build: "1795567705" },
 ]);
 
+/** @category Quick Access panel */
 export const PANEL_ROOT_RECORD = Object.freeze<CriteriaRecord>({
   capability: "panel-root",
   target: "mounted",
@@ -50,8 +57,10 @@ const TREE_DEPTH = 1_024;
 const LAYER_LINKS = 4;
 // Box edges within half a pixel of the window's count as inside it.
 const EDGE = 0.5;
-const HOST_WALK = 2_000;
+// How many records below the panel's root are read for the first host node.
+const HOST_LIMIT = 2_000;
 
+/** @category Quick Access panel */
 export interface RecordLike {
   readonly return?: unknown;
   readonly child?: unknown;
@@ -62,6 +71,7 @@ export interface RecordLike {
   readonly memoizedState?: unknown;
 }
 
+/** @category Quick Access panel */
 export const asRecord = (value: unknown): RecordLike | null =>
   typeof value === "object" && value !== null ? (value as RecordLike) : null;
 
@@ -93,11 +103,17 @@ function committed(record: RecordLike): RecordLike | null {
   return pair.find((candidate) => candidate !== null && reachesCurrent(candidate)) ?? null;
 }
 
-// The panel root's record the committed tree holds, or null.
+/**
+ * The panel root's record the committed tree holds, or null.
+ * @category Quick Access panel
+ */
 export const committedRoot = (panelRoot: unknown): RecordLike | null =>
   committed(asRecord(panelRoot) ?? {});
 
-// Whether the root's record, or its pair, is still in the committed tree.
+/**
+ * Whether the root's record, or its pair, is still in the committed tree.
+ * @category Quick Access panel
+ */
 export const rootCommitted = (panelRoot: unknown): boolean => committedRoot(panelRoot) !== null;
 
 function hostOf(links: readonly RecordLike[]): Element | null {
@@ -109,6 +125,7 @@ function hostOf(links: readonly RecordLike[]): Element | null {
   return null;
 }
 
+/** @category Quick Access panel */
 export interface PanelChain {
   readonly rootProps: Record<string, unknown>;
   // The records above the portal, nearest first.
@@ -135,7 +152,10 @@ function linksAbove(record: RecordLike, count: number): RecordLike[] {
   return links;
 }
 
-// The root's committed record, `count` records above its portal and the panel's box.
+/**
+ * The root's committed record, `count` records above its portal and the panel's box.
+ * @category Quick Access panel
+ */
 export function panelChain(panelRoot: unknown, count: number): PanelChain | string {
   const root = committedRoot(panelRoot);
   const rootProps = root ? propsOf(root) : null;
@@ -146,12 +166,16 @@ export function panelChain(panelRoot: unknown, count: number): PanelChain | stri
   return { rootProps, links, host: hostOf(links) };
 }
 
-// The panel window's document: the one the root's first host node sits in.
+/**
+ * The panel window's document: the one the root's first host node sits in.
+ * @category Quick Access panel
+ */
 export function panelDocumentOf(panelRoot: unknown): Document | null {
   const root = committedRoot(panelRoot);
-  return (root && firstHostNode(root, HOST_WALK)?.ownerDocument) || null;
+  return (root && firstHostNode(root, HOST_LIMIT)?.ownerDocument) || null;
 }
 
+/** @category Quick Access panel */
 export interface PanelRead {
   // The panel shows its whole window: the box lies inside the main window.
   readonly wide: boolean;
@@ -165,8 +189,11 @@ export interface PanelRead {
 // The client takes the box out of layout while the panel is closed: it then has no size.
 const outOfLayout = (box: DOMRect): boolean => box.width === 0 && box.height === 0;
 
-// The panel is wide when its box lies wholly inside the main window. A box out of layout lies
-// nowhere, so a closed panel reads neither wide nor narrow.
+/**
+ * The panel is wide when its box lies wholly inside the main window. A box out of layout lies
+ * nowhere, so a closed panel reads neither wide nor narrow.
+ * @category Quick Access panel
+ */
 export function readPanel(host: Element, panel: Document | null): PanelRead | string {
   const main = host.ownerDocument.defaultView;
   const panelWindow = panel?.defaultView;

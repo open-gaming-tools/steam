@@ -39,9 +39,12 @@ const withheld = (path: string, reason: string): CriteriaRecord => ({
 // A range whose numbers no other prop of a slider row would hold.
 const RANGE = Object.freeze({ min: 1.25, max: 91.75, step: 0.25, value: 41.5 });
 
-// In the table's order, by family. Each component is taken from the mounted types, once the client
-// has drawn a place that holds it; a reader ties it to the client by its own means before it hands
-// it out.
+/**
+ * In the table's order, by family. Each component is taken from the mounted types, once the client
+ * has drawn a place that holds it; a reader ties it to the client by its own means before it hands
+ * it out.
+ * @category Member table
+ */
 export const MEMBER_RECORDS: readonly CriteriaRecord[] = Object.freeze<CriteriaRecord[]>([
   {
     // The client's focus target: a provider of its navigation node, then the component that draws
@@ -280,8 +283,11 @@ export const MEMBER_RECORDS: readonly CriteriaRecord[] = Object.freeze<CriteriaR
   withheld("choice.openMenu", "no read-only confirmation of an opener is known yet"),
 ]);
 
-// The props a caller relies on each component taking: the client's own props, which a plugin
-// drawing the component passes. The types of the map's members are read off this table.
+/**
+ * The props a caller relies on each component taking: the client's own props, which a plugin
+ * drawing the component passes. The types of the map's members are read off this table.
+ * @category Member table
+ */
 export const RELIED_PROPS = Object.freeze([
   {
     path: "choice.PickerRow",
@@ -332,8 +338,11 @@ export const RELIED_PROPS = Object.freeze([
 const ALONE_BUILD: VerifiedBuild = Object.freeze({ build: "1795567705" });
 const ON_ALONE_BUILD: readonly VerifiedBuild[] = Object.freeze([ALONE_BUILD]);
 
-// The builds on which each member is verified as this reader finds it. A member without one is
-// searched and reported, never handed out.
+/**
+ * The builds on which each member is verified as this reader finds it. A member without one is
+ * searched and reported, never handed out.
+ * @category Member table
+ */
 export const READ_ALONE: Readonly<Record<string, readonly VerifiedBuild[]>> = Object.freeze({
   "focus.FocusTarget": Object.freeze([ES_BUILD, ALONE_BUILD]),
   "controls.ActionButton": ON_ALONE_BUILD,
@@ -342,5 +351,8 @@ export const READ_ALONE: Readonly<Record<string, readonly VerifiedBuild[]>> = Ob
   "controls.TextInput": ON_ALONE_BUILD,
 });
 
-// The builds whose button enumeration holds the recorded codes.
+/**
+ * The builds whose button enumeration holds the recorded codes.
+ * @category Member table
+ */
 export const CODES_BUILDS: readonly VerifiedBuild[] = ON_ES_BUILD;

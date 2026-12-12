@@ -16,14 +16,16 @@
 Finds the Steam client's own UI components by reading the React tree the client has mounted, so a
 plugin that draws in the client can use the client's rows and the gamepad's focus. It also finds
 where the client holds the Quick Access panel, the rows of its own Quick Access tabs and the parts
-of its game menu, and tells when apps start and stop, the system sleeps and wakes and the user goes
-idle.
+of its game menu, tells when apps start and stop, the system sleeps and wakes and the user goes
+idle, reads and writes how long the client waits before its own screensaver shows and before it
+suspends, and tells whether that screensaver shows.
 
 It replaces no function and adds no global. To confirm a component it runs it once outside the
 client's tree; while that lasts it puts its own dispatcher in React's hooks slot, and gives the slot
 back as it found it. To tell the apps' lifecycle it registers with the client, only while you
-listen. Apart from that it only reads. A component it cannot tie to the client is left out, with the
-reason, and you draw your own piece in its place.
+listen. It writes the client's idle timeouts only when you send them. Apart from that it only reads.
+A component it cannot tie to the client is left out, with the reason, and you draw your own piece in
+its place.
 
 It needs a client build whose interface runs as ES modules.
 
@@ -131,9 +133,9 @@ over, from your error boundary; the member then leaves the map for the life of t
 
 A second reader finds where the client draws things a plugin often works beside: the Quick Access
 panel's box, the element of the main window that holds the panel's window; the client's own tabs in
-that panel, with the rows of each mounted tab and the row of the control that sets the performance
-overlay's level; and, while one shows, the parts of the client's game menu. It renders nothing and
-needs no React.
+that panel, with the rows of each mounted tab, the row of the control that sets the performance
+overlay's level and the point at each anchor where a section of yours goes; and, while one shows,
+the parts of the client's game menu. It renders nothing and needs no React.
 
 ```ts
 import { createClientPlaces } from "@open-gaming-tools/steam";
@@ -147,18 +149,28 @@ await places.read();
 const box = places.quickAccess?.measure(); // shown, wide, the narrow width, the panel window's size
 const tabs = places.quickAccessTabs; // the client's tabs in the strip, a mounted tab's rows
 tabs?.overlayLevel(); // the level control's row in the performance tab, or why not
+const point = tabs?.anchor("performance", "top"); // where a section of yours goes, or why not
 const menu = places.gameMenu; // the menu's class, its entry and submenu components
 menu?.topLevelOf(output); // the top-level list in what the menu's class drew, and its app
 ```
 
 `quickAccess` and `quickAccessTabs` follow the panel's root and read null once the client remounts
-it; `read()` again finds the new one. A tab's content is mounted only once the tab was shown, so
+it; `read()` again finds the new one. A tab's rows are drawn only once the tab was shown, so
 `rows(tab)` answers why it has none: `not-in-strip`, `not-mounted`, `no-rows` or `gone`.
-`quickAccessTabs` is not handed out on any build yet: until its reading is verified on one, the
-report reads it `unverified`. `gameMenu` is found only by a read made while a game menu shows, and
-stays found. `ownElement` tells the entries you put in a menu's list yourself, so they are not
-counted. `places.report()` says why a place is absent, by the same reasons, and the client builds
-its reading was verified on.
+
+`anchor(tab, anchor)` takes `top`, before the tab's first row that holds anything, `end`, after its
+last, or `after-overlay-level`, right after the level control's row. It gives the element your
+section's own element goes into, the child it goes before (null for last), and the tab's gamepad
+navigation: the client's React context and the value the tab's rows receive from it. Render your
+section's content inside that context with that value and its focusable elements join the tab's
+navigation. The point holds for the tab's current render: ask again after the tab draws anew. It
+also answers `no-level-control`, or `no-navigation` when no context above the rows gives the tab's
+navigation node.
+
+`quickAccessTabs` is verified on one client build so far, the one its report line names. `gameMenu`
+is found only by a read made while a game menu shows, and stays found. `ownElement` tells the
+entries you put in a menu's list yourself, so they are not counted. `places.report()` says why a
+place is absent, by the same reasons, and the client builds its reading was verified on.
 
 ## The app lifecycle
 
@@ -203,13 +215,45 @@ When anything else in the client registers for it after the reader did, another 
 `active` and `idle` stop coming to the earlier one, and nothing tells it so. A reader that leaves
 `activity` out never takes it from anyone. Starts, stops, sleeps and wakes reach every reader.
 
+## Client settings
+
+A fourth reader gives how long the client waits without input before its own screensaver shows and
+before it suspends the device, plugged in and on battery, in seconds, and sets them when you ask. It
+also tells whether the screensaver shows now. It reads the client each time you ask, keeps nothing
+and registers nothing.
+
+```ts
+import { createClientSettings } from "@open-gaming-tools/steam";
+
+const settings = createClientSettings();
+settings.screensaverTimeouts(); // { onPower: 300, onBattery: 120 }, 0 for never
+settings.setScreensaverTimeouts({ onPower: 0, onBattery: 0 }); // { ok: true }
+settings.suspendTimeouts(); // { onPower: 0, onBattery: 600 }
+settings.screensaverShown(); // false
+```
+
+A side the client does not hold is left out, and with neither the answer is `undefined`. A write
+sends the sides you give in one message to the client, once each is a whole number from 0 to
+2,147,483,647 and the client holds it; otherwise nothing is sent and the answer says why:
+`nothing-given`, `out-of-range`, `unknown-setting`, `no-writer` or `refused`. `{ ok: true }` means
+the client took the message: its store shows the new values once the client has applied them, so a
+read right after may still give the earlier ones. To give the user's timeouts back later, keep what
+you read before you write. `setSuspendTimeouts` works the same way and changes when the device
+sleeps, so send it only what the user chose.
+
+`screensaverShown()` is `true` while the client's screensaver popup is mounted, and `undefined`
+when the client offers no gamepad navigation to tell it by. `report()` says whether the client holds
+the store, which sides it holds for each timer, whether it offers the write and whether it offers
+the navigation.
+
 ## The engine entry
 
 `@open-gaming-tools/steam/engine` exports what the readers are built from: the reads of a value's
 shape, the index of the mounted tree, the criteria records with their validation and evaluation,
-the simulated render, the member table, the places' records and reads, and the reads of an app id
-and of a lifetime notice. A host that reaches more of the client than the tree composes a wider port
-from them. A plugin has no use for it, and it makes no stability promise before 1.0.
+the simulated render, the member table, the places' records and reads, the reads of an app id and
+of a lifetime notice, and the read and the message of the idle timeouts. A host that reaches more of
+the client than the tree composes a wider port from them. A plugin has no use for it, and it makes
+no stability promise before 1.0.
 
 A searched record carries its fingerprint, a short text over what it searches for, how it confirms
 what it found, the props its member relies on and the version of the package's evaluation.

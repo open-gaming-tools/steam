@@ -16,6 +16,7 @@ interface RecordLike {
   readonly alternate?: unknown;
 }
 
+/** @category Index of the mounted tree */
 export interface MountedIndex {
   readonly records: readonly unknown[];
   // The records whose declared or resolved type is this one.
@@ -76,7 +77,10 @@ function indexOver({ records, documents, byType }: IndexParts): MountedIndex {
   };
 }
 
-// `within` leaves a record out of the index, with everything below it.
+/**
+ * `within` leaves a record out of the index, with everything below it.
+ * @category Index of the mounted tree
+ */
 export function indexMounted(
   roots: readonly unknown[],
   limit: number,
@@ -147,7 +151,10 @@ export function indexTimed(
   return perform(indexing(roots, limit, within), timer);
 }
 
-// The record's ancestors, nearest first, up to `depth` links.
+/**
+ * The record's ancestors, nearest first, up to `depth` links.
+ * @category Index of the mounted tree
+ */
 export function ancestorsOf(record: unknown, depth: number): unknown[] {
   const out: unknown[] = [];
   let current = (record as RecordLike | null)?.return;
@@ -158,6 +165,7 @@ export function ancestorsOf(record: unknown, depth: number): unknown[] {
   return out;
 }
 
+/** @category Index of the mounted tree */
 export function propsOf(record: unknown): Record<string, unknown> | null {
   const props = (record as RecordLike | null)?.memoizedProps;
   return typeof props === "object" && props !== null ? (props as Record<string, unknown>) : null;
@@ -188,13 +196,17 @@ function providedAbove(record: unknown, context: unknown): { value: unknown } | 
   return null;
 }
 
-// What the nearest provider above a record gives a context, when that is data. Anything else is
-// one of the client's live objects, which a simulated render must not reach.
+/**
+ * What the nearest provider above a record gives a context, when that is data. Anything else is
+ * one of the client's live objects, which a simulated render must not reach.
+ * @category Index of the mounted tree
+ */
 export function dataProvidedAbove(record: unknown, context: unknown): { value: unknown } | null {
   const provided = providedAbove(record, context);
   return provided && isData(provided.value) ? provided : null;
 }
 
+/** @category Index of the mounted tree */
 export function isOfType(record: unknown, type: unknown): boolean {
   const types = typesOf(record);
   return type != null && (types.declared === type || types.resolved === type);
@@ -242,7 +254,10 @@ function recordsOfCandidate(candidate: Candidate, ctx: EvaluationContext): reado
   return ctx.mounted().recordsOf(candidate.value);
 }
 
-// The records of the candidate that sit where the criterion says, or none when one is elsewhere.
+/**
+ * The records of the candidate that sit where the criterion says, or none when one is elsewhere.
+ * @category Index of the mounted tree
+ */
 export function mountedCount(
   criterion: Extract<Criterion, { is: "mounted" }>,
   candidate: Candidate,
@@ -280,7 +295,10 @@ const boundaryPart = (record: unknown): boolean =>
   isSuspense(record) ||
   (typesOf(record).resolved == null && isSuspense((record as RecordLike | null)?.return));
 
-// The record a mounted record hangs from, past the parts of a suspense boundary between them.
+/**
+ * The record a mounted record hangs from, past the parts of a suspense boundary between them.
+ * @category Index of the mounted tree
+ */
 export function placeAbove(record: unknown): unknown {
   let parent = (record as RecordLike | undefined)?.return;
   for (let depth = 0; depth < 2 && boundaryPart(parent); depth++)
@@ -423,8 +441,11 @@ function receivedKind(value: unknown): string {
   return `list of {${held.join(", ")}}`;
 }
 
-// What a type's mounted records receive, by name and kind, and for a list of objects the names
-// and kinds its first item holds: never a value.
+/**
+ * What a type's mounted records receive, by name and kind, and for a list of objects the names
+ * and kinds its first item holds: never a value.
+ * @category Index of the mounted tree
+ */
 export function receivedProps(records: readonly unknown[]): string {
   const kinds = new Map<string, Set<string>>();
   for (const record of records.slice(0, RECEIVED_RECORDS)) {
@@ -511,7 +532,10 @@ function drawsWithin(record: unknown, types: readonly unknown[]): boolean {
   return false;
 }
 
-// Of these mounted types, the ones whose records draw another of them: its wrappers.
+/**
+ * Of these mounted types, the ones whose records draw another of them: its wrappers.
+ * @category Index of the mounted tree
+ */
 export function wrappersAmong(types: readonly unknown[], index: MountedIndex): Set<unknown> {
   const wrappers = new Set<unknown>();
   for (const type of types) {
@@ -549,7 +573,10 @@ function listsIn(list: readonly unknown[]): unknown[][] {
   return lists;
 }
 
-// A fragment's props are its children; any other record's arrays sit among its props' values.
+/**
+ * A fragment's props are its children; any other record's arrays sit among its props' values.
+ * @category Index of the mounted tree
+ */
 export function arraysIn(props: unknown): unknown[][] {
   if (Array.isArray(props)) return [props];
   if (typeof props !== "object" || props === null) return [];
@@ -557,6 +584,7 @@ export function arraysIn(props: unknown): unknown[][] {
   return lists.flatMap((list) => [list, ...listsIn(list)]);
 }
 
+/** @category Index of the mounted tree */
 export function isKeyedList(list: unknown[], type: unknown, min: number, ofType: number): boolean {
   return (
     list.length >= min &&
@@ -565,7 +593,10 @@ export function isKeyedList(list: unknown[], type: unknown, min: number, ofType:
   );
 }
 
-// The keyed array of at least `min` elements, `ofType` of them of `type`, among the record's props.
+/**
+ * The keyed array of at least `min` elements, `ofType` of them of `type`, among the record's props.
+ * @category Index of the mounted tree
+ */
 export function keyedListOf(
   record: unknown,
   type: unknown,
@@ -611,7 +642,10 @@ function memoizedList(state: unknown, inputs: number): unknown[] | null {
   return Array.isArray(deps) && deps.length === inputs && Array.isArray(value) ? value : null;
 }
 
-// The list a record holds among its hooks, memoized over exactly this many inputs.
+/**
+ * The list a record holds among its hooks, memoized over exactly this many inputs.
+ * @category Index of the mounted tree
+ */
 export function memoizedListOf(
   record: unknown,
   inputs: number,

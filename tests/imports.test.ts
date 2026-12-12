@@ -1,7 +1,14 @@
 import { describe, expect, it, vi } from "vitest";
 
 // The client's own objects on the global object, each a getter that notes a read.
-const CLIENT_GLOBALS = ["SteamClient", "SteamUIStore", "appStore", "collectionStore"];
+const CLIENT_GLOBALS = [
+  "FocusNavController",
+  "SteamClient",
+  "SteamUIStore",
+  "appStore",
+  "collectionStore",
+  "settingsStore",
+];
 
 function trapClient(read: string[]): void {
   for (const name of CLIENT_GLOBALS)
@@ -38,6 +45,7 @@ describe("importing the package", () => {
     expect(Object.keys(main).sort()).toEqual([
       "createAppLifecycle",
       "createClientPlaces",
+      "createClientSettings",
       "createClientUi",
     ]);
     expect(Object.keys(engine).length).toBeGreaterThan(80);

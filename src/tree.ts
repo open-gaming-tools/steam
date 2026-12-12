@@ -22,7 +22,10 @@ function heldRecord(node: object, name: string): RecordLike | null {
   return read.ok ? asRecord(read.value) : null;
 }
 
-// A DOM node's record, or a class instance's: the own value whose record stands for it.
+/**
+ * A DOM node's record, or a class instance's: the own value whose record stands for it.
+ * @category Tree
+ */
 export function recordOf(node: object): unknown {
   for (const name of Object.getOwnPropertyNames(node)) {
     const record = heldRecord(node, name);
@@ -45,9 +48,12 @@ function rootFor(held: RecordLike, node: Node): FiberRootLike | null {
   return root?.containerInfo === node ? root : null;
 }
 
-// The current root record a container node carries. The node's own property holds the record
-// the root was created with, or the root itself; the record React renders from is the root's
-// `current`, which alternates with its pair at each commit.
+/**
+ * The current root record a container node carries. The node's own property holds the record
+ * the root was created with, or the root itself; the record React renders from is the root's
+ * `current`, which alternates with its pair at each commit.
+ * @category Tree
+ */
 export function containerRecordOf(node: Node): unknown {
   for (const name of Object.getOwnPropertyNames(node)) {
     const held = heldRecord(node, name);
@@ -59,11 +65,13 @@ export function containerRecordOf(node: Node): unknown {
 
 const CONTAINER_SCAN = 2_000;
 
+/** @category Tree */
 export interface RootContainer {
   readonly node: Node;
   readonly record: unknown;
 }
 
+/** @category Tree */
 export function rootContainersOf(document: Document): RootContainer[] {
   const roots: RootContainer[] = [];
   const nodes: Node[] = [
@@ -100,10 +108,13 @@ function nextRecord(
   return child;
 }
 
-// Walks the records below `from` depth first, bounded by `limit`; `visit` answers true to stop.
-// Answers how many records it visited. The way back up is the walk's own: a record rendered again
-// can point at the other record of its parent's pair, whose links lead elsewhere. A record `enter`
-// refuses is visited and nothing below it is. Reads only.
+/**
+ * Walks the records below `from` depth first, bounded by `limit`; `visit` answers true to stop.
+ * Answers how many records it visited. The way back up is the walk's own: a record rendered again
+ * can point at the other record of its parent's pair, whose links lead elsewhere. A record `enter`
+ * refuses is visited and nothing below it is. Reads only.
+ * @category Tree
+ */
 export function walk(
   from: unknown,
   visit: (record: unknown) => boolean | undefined,
@@ -154,6 +165,7 @@ export function walkOn(
   return visited;
 }
 
+/** @category Tree */
 export function firstHostNode(record: unknown, limit: number): Node | null {
   let found: Node | null = null;
   walk(
@@ -174,6 +186,7 @@ export function firstHostNode(record: unknown, limit: number): Node | null {
 // The most hook states read from one record.
 const HOOKS_LIMIT = 256;
 
+/** @category Tree */
 export function hookStates(record: unknown): unknown[] {
   const states: unknown[] = [];
   let hook = asRecord(asRecord(record)?.memoizedState);
@@ -184,11 +197,13 @@ export function hookStates(record: unknown): unknown[] {
   return states;
 }
 
+/** @category Tree */
 export function typesOf(record: unknown): { declared: unknown; resolved: unknown } {
   const r = asRecord(record);
   return { declared: r?.elementType ?? null, resolved: r?.type ?? null };
 }
 
+/** @category Tree */
 export function isInstanceOf(record: unknown, type: unknown): boolean {
   const types = typesOf(record);
   return (
@@ -196,7 +211,10 @@ export function isInstanceOf(record: unknown, type: unknown): boolean {
   );
 }
 
-// Whether a record has its alternate, the other record of the pair React keeps per node.
+/**
+ * Whether a record has its alternate, the other record of the pair React keeps per node.
+ * @category Tree
+ */
 export function hasAlternate(record: unknown): boolean {
   return asRecord(asRecord(record)?.alternate) !== null;
 }

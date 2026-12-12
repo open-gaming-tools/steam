@@ -43,6 +43,7 @@ import {
   propsPass,
 } from "./mounted";
 
+/** @category Criteria records */
 export interface Candidate {
   readonly value: unknown;
   readonly kind: ValueKind;
@@ -51,6 +52,7 @@ export interface Candidate {
   readonly records?: readonly unknown[];
 }
 
+/** @category Criteria records */
 export interface EvaluationContext {
   valueOf(capability: string): unknown;
   // `standsFor` is a mounted record of the component: the render reads the data contexts its
@@ -71,6 +73,7 @@ export interface EvaluationContext {
   ownElement?(element: unknown): boolean;
 }
 
+/** @category Criteria records */
 export interface GroupResult {
   readonly passed: readonly string[];
   readonly failed: readonly string[];
@@ -177,15 +180,21 @@ function innerSlotPasses(
   return shape.writable === criterion.writable && shape.configurable === criterion.configurable;
 }
 
-// A class's own prototype members besides the constructor, or null for anything else. Only the
-// names are read: no member runs.
+/**
+ * A class's own prototype members besides the constructor, or null for anything else. Only the
+ * names are read: no member runs.
+ * @category Criteria records
+ */
 export function classMembersOf(value: unknown): number | null {
   if (kindOf(value) !== "class") return null;
   const proto = (value as { prototype: object }).prototype;
   return Object.getOwnPropertyNames(proto).filter((name) => name !== "constructor").length;
 }
 
-// The parameter counts of a class's own prototype methods besides the constructor, in order.
+/**
+ * The parameter counts of a class's own prototype methods besides the constructor, in order.
+ * @category Criteria records
+ */
 export function classAritiesOf(value: unknown): number[] | null {
   if (kindOf(value) !== "class") return null;
   const proto = (value as { prototype: object }).prototype;
@@ -199,7 +208,10 @@ export function classAritiesOf(value: unknown): number[] | null {
 
 const CLASS_OWN = new Set(["length", "name", "prototype"]);
 
-// A class's own static members, or null for anything else.
+/**
+ * A class's own static members, or null for anything else.
+ * @category Criteria records
+ */
 export function classStaticsOf(value: unknown): number | null {
   if (kindOf(value) !== "class") return null;
   return Object.getOwnPropertyNames(value).filter((name) => !CLASS_OWN.has(name)).length;
@@ -207,6 +219,7 @@ export function classStaticsOf(value: unknown): number | null {
 
 const SURFACE_LIMIT = 128;
 
+/** @category Criteria records */
 export function prototypesOf(value: object): object[] {
   const chain: object[] = [];
   for (
@@ -234,6 +247,7 @@ function membersOf(value: object): Record<MemberKind, number> {
   return counts;
 }
 
+/** @category Criteria records */
 export function isInstance(value: unknown): value is object {
   if (!isNonArrayObject(value)) return false;
   const proto: unknown = Object.getPrototypeOf(value);
@@ -292,9 +306,12 @@ function ownDataPasses(
   return countsReach({ arrays, collections }, criterion) && arity;
 }
 
-// An object's own values, its own accessors read under a guard unless only data is asked for;
-// nothing of an object with more own names than a store has (a window's thousand are never
-// walked).
+/**
+ * An object's own values, its own accessors read under a guard unless only data is asked for;
+ * nothing of an object with more own names than a store has (a window's thousand are never
+ * walked).
+ * @category Criteria records
+ */
 export function ownValuesOf(holder: object, dataOnly = false): unknown[] {
   const names = Object.getOwnPropertyNames(holder);
   if (names.length > SURFACE_LIMIT) return [];
@@ -345,6 +362,7 @@ const JUDGES: { readonly [K in Exclude<CoreCriterion["is"], "render">]: Judge<K>
   "menu-list": menuListPasses,
 };
 
+/** @category Criteria records */
 export function criterionPasses(
   criterion: Criterion,
   candidate: Candidate,
@@ -429,6 +447,7 @@ function collectInElement(walk: ElementWalk, element: ElementLike, depth: number
   for (const child of Object.values(element.props ?? {})) collectElements(walk, child, depth + 1);
 }
 
+/** @category Criteria records */
 export function elementsIn(output: unknown): ElementLike[] {
   const walk: ElementWalk = { out: [], arrays: new Set() };
   collectElements(walk, output, 0);
@@ -445,6 +464,7 @@ function elementCarries(element: ElementLike, wanted: unknown): boolean {
   );
 }
 
+/** @category Criteria records */
 export function outputCarries(output: unknown, wanted: unknown): boolean {
   return output === wanted || elementsIn(output).some((element) => elementCarries(element, wanted));
 }
@@ -508,8 +528,11 @@ function outputMeets(
   );
 }
 
-// What a render with these props returns, in a few words, for the diagnostic report: the root's
-// tag or kind, the names of its props and how many elements the output holds.
+/**
+ * What a render with these props returns, in a few words, for the diagnostic report: the root's
+ * tag or kind, the names of its props and how many elements the output holds.
+ * @category Criteria records
+ */
 export function outputShape(
   props: Readonly<Record<string, PropValue>>,
   component: unknown,
@@ -529,6 +552,7 @@ function rootShape(root: ElementLike): string {
   return `${type} with ${names.join(", ") || "no props"}`;
 }
 
+/** @category Criteria records */
 export function renderPasses(
   props: Readonly<Record<string, PropValue>>,
   expect: RenderExpectation,
@@ -571,9 +595,12 @@ function renderVerdict(
   return failedVerdict(group);
 }
 
-// The groups a candidate passes without any render; a group with a render criterion is kept for
-// the deferred phase when its other criteria pass. Once the candidate can no longer reach the
-// required number the rest is not judged, so a costly group runs only for the few that might.
+/**
+ * The groups a candidate passes without any render; a group with a render criterion is kept for
+ * the deferred phase when its other criteria pass. Once the candidate can no longer reach the
+ * required number the rest is not judged, so a costly group runs only for the few that might.
+ * @category Criteria records
+ */
 export function evaluateCheap(
   record: CriteriaRecord,
   candidate: Candidate,
@@ -594,6 +621,7 @@ function failedAll(record: CriteriaRecord): { passed: string[]; failed: string[]
   return { passed: [], failed: record.groups.map((group) => group.name) };
 }
 
+/** @category Criteria records */
 export function evaluateDeferred(
   record: CriteriaRecord,
   candidate: Candidate,
@@ -611,13 +639,17 @@ export function evaluateDeferred(
   return judged;
 }
 
-// Why a search found nothing to hand out. A reader adds its own reasons to these.
+/**
+ * Why a search found nothing to hand out. A reader adds its own reasons to these.
+ * @category Criteria records
+ */
 export type SearchReason =
   | "not-found"
   | "several-candidates"
   | "confirmation-failed"
   | "unverified";
 
+/** @category Criteria records */
 export type Outcome<R extends string = SearchReason> =
   | {
       readonly state: "found" | "degraded";
@@ -631,7 +663,10 @@ export type Outcome<R extends string = SearchReason> =
       readonly detail?: string;
     };
 
-// The numeric keys an enumeration holds, in order.
+/**
+ * The numeric keys an enumeration holds, in order.
+ * @category Criteria records
+ */
 export function enumKeys(value: unknown): number[] {
   if (typeof value !== "object" || value === null) return [];
   return Object.getOwnPropertyNames(value)
@@ -670,8 +705,11 @@ function distinctValues<T extends Judged>(matches: T[]): T[] {
   });
 }
 
-// Exactly one candidate reaching the required number of groups is found or degraded; zero or
-// several are unavailable with the count.
+/**
+ * Exactly one candidate reaching the required number of groups is found or degraded; zero or
+ * several are unavailable with the count.
+ * @category Criteria records
+ */
 export function resolveRecord(
   record: CriteriaRecord,
   results: readonly { candidate: Candidate; groups: GroupResult }[],
