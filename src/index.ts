@@ -1,6 +1,7 @@
 import { type AppLifecycle, type LifecycleNotice, lifecycleOver } from "./app-lifecycle";
 import { type ClientPlaces, placesOver } from "./client-places";
 import { type ClientSettings, settingsOver } from "./client-settings";
+import { type QuickAccessSections, sectionsOver } from "./quick-access-sections";
 import { type ClientUi, type PluginRoot, readerOver } from "./client-ui";
 import type { OwnElement } from "./game-menu";
 import { contextScope, globalObject } from "./scope";
@@ -34,6 +35,7 @@ export type {
   QuickAccessTabRows,
   QuickAccessTabs,
 } from "./quick-access-tabs";
+export type { QuickAccessSectionMiss, QuickAccessSections } from "./quick-access-sections";
 export type { MenuList, OwnElement } from "./game-menu";
 export type {
   AppLifecycle,
@@ -190,4 +192,39 @@ export interface ClientSettingsOptions {
  */
 export function createClientSettings(options: ClientSettingsOptions = {}): ClientSettings {
   return settingsOver({ global: options.global ?? globalObject() });
+}
+
+/** What `createQuickAccessSections` takes. */
+export interface QuickAccessSectionsOptions {
+  /** The places reader whose tabs place gives each anchor's point. */
+  readonly places: ClientPlaces;
+  /** The client's React: the nodes are drawn inside a provider of a tab's navigation. */
+  readonly react: unknown;
+  /** Makes a React root of the client's in an element: an object with `render` and `unmount`. */
+  readonly root: (element: Element) => unknown;
+}
+
+/**
+ * Places nodes of your own at the anchors of the client's Quick Access tabs: at the top of a tab's
+ * rows, after its last row, or after the performance overlay's level control. A node shows only
+ * while the open panel shows its tab, inside the tab's gamepad navigation, and nothing stays in the
+ * client's tabs while the panel is closed. Nothing is read until the first call.
+ *
+ * @example
+ * ```tsx
+ * const sections = createQuickAccessSections({
+ *   places: createClientPlaces(),
+ *   react: React,
+ *   root: (element) => ReactDOM.createRoot(element),
+ * });
+ * if (sections.offer("quick-settings", "top") === true)
+ *   sections.draw("quick-settings", "top", <MyRows />);
+ * sections.draw("quick-settings", "top", null);
+ * ```
+ * @since 0.4.0
+ */
+export function createQuickAccessSections(
+  options: QuickAccessSectionsOptions,
+): QuickAccessSections {
+  return sectionsOver(options);
 }

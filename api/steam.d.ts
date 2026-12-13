@@ -118,6 +118,7 @@ declare function createAppLifecycle(options?: AppLifecycleOptions): AppLifecycle
 declare function createClientPlaces(options?: ClientPlacesOptions): ClientPlaces;
 declare function createClientSettings(options?: ClientSettingsOptions): ClientSettings;
 declare function createClientUi(options: ClientUiOptions): ClientUi;
+declare function createQuickAccessSections(options: QuickAccessSectionsOptions): QuickAccessSections;
 interface GameMenu {
     readonly menu: unknown;
     readonly entry: unknown;
@@ -192,6 +193,18 @@ interface QuickAccessMeasure {
 interface QuickAccessNavigation {
     readonly context: object;
     readonly value: object;
+}
+type QuickAccessSectionMiss = "not-read" | "unverified" | "not-found" | "gone" | "not-in-strip" | "not-mounted" | "no-level-control" | "lost";
+interface QuickAccessSections {
+    offer(tab: QuickAccessTabName, anchor: QuickAccessAnchor): true | QuickAccessSectionMiss;
+    subscribe(listener: () => void): () => void;
+    draw(tab: QuickAccessTabName, anchor: QuickAccessAnchor, node: unknown): void;
+    stop(): void;
+}
+interface QuickAccessSectionsOptions {
+    readonly places: ClientPlaces;
+    readonly react: unknown;
+    readonly root: (element: Element) => unknown;
 }
 type QuickAccessTabMiss = "gone" | "not-in-strip" | "not-mounted" | "no-rows" | "no-level-control" | "no-navigation";
 type QuickAccessTabName = "notifications" | "friends" | "quick-settings" | "performance" | "soundtrack" | "help";
@@ -330,6 +343,9 @@ export {
   QuickAccessBox,
   QuickAccessMeasure,
   QuickAccessNavigation,
+  QuickAccessSectionMiss,
+  QuickAccessSections,
+  QuickAccessSectionsOptions,
   QuickAccessTabMiss,
   QuickAccessTabName,
   QuickAccessTabRows,
@@ -341,4 +357,5 @@ export {
   createClientPlaces,
   createClientSettings,
   createClientUi,
+  createQuickAccessSections,
 };

@@ -1,0 +1,374 @@
+import React, { act, createContext, useContext, useEffect } from "react";
+import { createRoot } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { ClientPlaces, ClientPlacesReport, PlaceReport } from "../src/client-places";
+import { createQuickAccessSections } from "../src/index";
+import {
+  anchorPlaceOf,
+  type QuickAccessAnchor,
+  type QuickAccessTabName,
+  type QuickAccessTabs,
+} from "../src/quick-access-tabs";
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const Navigation = createContext<object | null>(null);
+
+// A tab panel as the client draws it: an empty first child, then blocks of rows.
+function tabPanel(blocks: number): HTMLElement {
+  const holder = document.createElement("div");
+  holder.setAttribute("role", "tabpanel");
+  holder.append(document.createElement("div"));
+  for (let i = 0; i < blocks; i++) {
+    const block = document.createElement("div");
+    block.textContent = `row ${i + 1}`;
+    holder.append(block);
+  }
+  document.body.append(holder);
+  return holder;
+}
+
+function levelBlock(holder: HTMLElement): void {
+  const block = document.createElement("div");
+  block.innerHTML = '<div><div role="slider"></div></div><div></div><div><button></button></div>';
+  holder.append(block);
+}
+
+const showTab = (holder: HTMLElement, shown: boolean) =>
+  Object.defineProperty(holder, "offsetHeight", { configurable: true, value: shown ? 300 : 0 });
+
+interface World {
+  readonly holders: Partial<Record<QuickAccessTabName, HTMLElement>>;
+  strip: QuickAccessTabName[];
+  found: boolean;
+  line: Partial<PlaceReport>;
+}
+
+interface Client extends World {
+  readonly places: ClientPlaces;
+}
+
+const NAVIGATION = { children: [] };
+
+function rowsIn(w: World, tab: QuickAccessTabName) {
+  const holder = w.holders[tab];
+  return holder ? { holder, rows: Array.from(holder.children) } : "not-mounted";
+}
+
+function anchorIn(w: World, tab: QuickAccessTabName, at: QuickAccessAnchor) {
+  const read = w.strip.length === 0 ? "gone" : rowsIn(w, tab);
+  if (typeof read === "string") return read;
+  const point = anchorPlaceOf(read, at);
+  const navigation = { context: Navigation, value: NAVIGATION };
+  return point ? { ...point, navigation } : "no-level-control";
+}
+
+function levelIn(w: World) {
+  const read = rowsIn(w, "performance");
+  if (typeof read === "string") return read;
+  return read.holder.querySelector('[role="slider"]')?.parentElement ?? "no-level-control";
+}
+
+// The places reader as the sections see it, over a world each test changes.
+function placesOver(w: World): ClientPlaces {
+  const listeners = new Set<() => void>();
+  const tabs: QuickAccessTabs = {
+    inStrip: () => w.strip,
+    rows: (tab) => rowsIn(w, tab),
+    overlayLevel: () => levelIn(w),
+    anchor: (tab, at) => anchorIn(w, tab, at),
+  };
+  const report = () =>
+    ({
+      places: [{ name: "quickAccessTabs", found: w.found, readsLeft: 3, ...w.line }],
+    }) as unknown as ClientPlacesReport;
+  return {
+    get quickAccess() {
+      return { element: () => null, panelDocument: () => document, measure: () => null };
+    },
+    gameMenu: null,
+    get quickAccessTabs() {
+      return w.found ? tabs : null;
+    },
+    read: vi.fn(async () => report()),
+    report,
+    subscribe: (listener: () => void) => {
+      listeners.add(listener);
+      return () => void listeners.delete(listener);
+    },
+  };
+}
+
+function client(): Client {
+  const world: World = {
+    holders: {},
+    strip: ["notifications", "friends", "quick-settings", "performance"],
+    found: true,
+    line: {},
+  };
+  return Object.assign(world, { places: placesOver(world) });
+}
+
+let hidden = true;
+const sized: (() => void)[] = [];
+
+class Sizes {
+  constructor(private readonly heard: () => void) {
+    sized.push(() => this.heard());
+  }
+  observe() {}
+  disconnect() {}
+}
+
+async function panel(open: boolean): Promise<void> {
+  hidden = !open;
+  await act(async () => void document.dispatchEvent(new Event("visibilitychange")));
+}
+
+const settle = () => act(async () => {});
+
+const placed = () => Array.from(document.querySelectorAll("[data-quick-access-section]"));
+
+function Rows({ label, mounted }: { label: string; mounted?: (on: boolean) => void }) {
+  const value = useContext(Navigation);
+  useEffect(() => {
+    mounted?.(true);
+    return () => mounted?.(false);
+  }, [mounted]);
+  return <span data-nav={value ? "in" : "out"}>{label}</span>;
+}
+
+const sectionsOf = (c: Client) =>
+  createQuickAccessSections({ places: c.places, react: React, root: createRoot });
+
+beforeEach(() => {
+  hidden = true;
+  Object.defineProperty(document, "hidden", { configurable: true, get: () => hidden });
+  vi.stubGlobal("ResizeObserver", Sizes);
+});
+
+afterEach(() => {
+  document.body.innerHTML = "";
+  sized.length = 0;
+  vi.unstubAllGlobals();
+  Reflect.deleteProperty(document, "hidden");
+});
+
+describe("the Quick Access sections", () => {
+  it("offer each anchor from the tabs place, and read nothing before the first call", () => {
+    const c = client();
+    const sections = sectionsOf(c);
+    expect(c.places.read).not.toHaveBeenCalled();
+    expect(sections.offer("quick-settings", "top")).toBe(true);
+    expect(c.places.read).toHaveBeenCalledTimes(1);
+    expect(sections.offer("notifications", "end")).toBe(true);
+    expect(sections.offer("help", "top")).toBe("not-in-strip");
+    expect(sections.offer("notifications", "after-overlay-level")).toBe("no-level-control");
+    c.strip = [];
+    expect(sections.offer("quick-settings", "top")).toBe("gone");
+    c.found = false;
+    expect(sections.offer("quick-settings", "top")).toBe("not-read");
+    c.line = { reason: "unverified" };
+    expect(sections.offer("quick-settings", "end")).toBe("unverified");
+    c.line = { reason: "not-found", readsLeft: 0 };
+    expect(sections.offer("quick-settings", "end")).toBe("not-found");
+  });
+
+  it("offer the place after the level control once found, also while the tab is not drawn", () => {
+    const c = client();
+    const sections = sectionsOf(c);
+    expect(sections.offer("performance", "after-overlay-level")).toBe("not-mounted");
+    const performance = tabPanel(1);
+    c.holders.performance = performance;
+    expect(sections.offer("performance", "after-overlay-level")).toBe("no-level-control");
+    levelBlock(performance);
+    expect(sections.offer("performance", "after-overlay-level")).toBe(true);
+    c.holders.performance = undefined;
+    expect(sections.offer("performance", "after-overlay-level")).toBe(true);
+  });
+
+  it("draw nothing and hear nothing but the panel's visibility while it is closed", async () => {
+    const c = client();
+    const observed = vi.spyOn(window, "MutationObserver");
+    const heard = vi.spyOn(document, "addEventListener");
+    const sections = sectionsOf(c);
+    sections.offer("quick-settings", "top");
+    await settle();
+    expect(heard).not.toHaveBeenCalled();
+    c.holders["quick-settings"] = tabPanel(2);
+    sections.draw("quick-settings", "top", <Rows label="one" />);
+    await settle();
+    expect(placed()).toEqual([]);
+    expect(observed).not.toHaveBeenCalled();
+    expect(heard.mock.calls.map(([name]) => name)).toEqual(["visibilitychange"]);
+    sections.stop();
+  });
+
+  it("place the node at the top of the shown tab inside its navigation, and take it out on close", async () => {
+    const c = client();
+    const holder = tabPanel(2);
+    showTab(holder, true);
+    c.holders["quick-settings"] = holder;
+    const told = vi.fn();
+    const sections = sectionsOf(c);
+    sections.subscribe(told);
+    const mounted = vi.fn();
+    sections.draw("quick-settings", "top", <Rows label="one" mounted={mounted} />);
+    await settle();
+    await panel(true);
+    expect(told).toHaveBeenCalled();
+    const [element] = placed();
+    expect(element?.parentElement).toBe(holder);
+    expect(holder.children[1]).toBe(element);
+    expect(element?.querySelector("[data-nav]")?.getAttribute("data-nav")).toBe("in");
+    expect(mounted).toHaveBeenLastCalledWith(true);
+
+    await panel(false);
+    expect(placed()).toEqual([]);
+    expect(mounted).toHaveBeenLastCalledWith(false);
+    expect(holder.children).toHaveLength(3);
+    sections.stop();
+  });
+
+  it("mount the node only while its tab shows, and anew at each showing", async () => {
+    const c = client();
+    const holder = tabPanel(2);
+    showTab(holder, false);
+    c.holders.notifications = holder;
+    const mounted = vi.fn();
+    const sections = sectionsOf(c);
+    sections.draw("notifications", "end", <Rows label="two" mounted={mounted} />);
+    await panel(true);
+    expect(placed()).toEqual([]);
+
+    showTab(holder, true);
+    await act(async () => sized.forEach((heard) => heard()));
+    expect(holder.lastElementChild).toBe(placed()[0]);
+    showTab(holder, false);
+    await act(async () => sized.forEach((heard) => heard()));
+    expect(placed()).toEqual([]);
+    showTab(holder, true);
+    await act(async () => sized.forEach((heard) => heard()));
+    expect(mounted.mock.calls).toEqual([[true], [false], [true]]);
+    sections.stop();
+  });
+
+  it("put the node back where the anchor lies after the client draws the tab again", async () => {
+    const c = client();
+    const holder = tabPanel(1);
+    showTab(holder, true);
+    c.holders.notifications = holder;
+    const sections = sectionsOf(c);
+    sections.draw("notifications", "end", <Rows label="end" />);
+    await panel(true);
+    const [element] = placed();
+    expect(holder.lastElementChild).toBe(element);
+
+    const redrawn = document.createElement("div");
+    redrawn.textContent = "the list again";
+    await act(async () => {
+      holder.children[1]?.remove();
+      holder.append(redrawn);
+    });
+    await settle();
+    expect(Array.from(holder.children).slice(-2)).toEqual([redrawn, element]);
+    sections.stop();
+  });
+
+  it("replace the node in place, and take it out when drawn with null", async () => {
+    const c = client();
+    const holder = tabPanel(2);
+    showTab(holder, true);
+    c.holders["quick-settings"] = holder;
+    const sections = sectionsOf(c);
+    sections.draw("quick-settings", "top", <Rows label="one" />);
+    await panel(true);
+    const [element] = placed();
+    sections.draw("quick-settings", "top", <Rows label="two" />);
+    await settle();
+    expect(placed()).toEqual([element]);
+    expect(element?.textContent).toBe("two");
+    sections.draw("quick-settings", "top", null);
+    await settle();
+    expect(placed()).toEqual([]);
+    sections.stop();
+  });
+
+  it("lose an anchor its shown tab lacks for the rest of the session, and tell the listeners", async () => {
+    const c = client();
+    const performance = tabPanel(2);
+    showTab(performance, true);
+    c.holders.performance = performance;
+    const sections = sectionsOf(c);
+    const told = vi.fn();
+    sections.subscribe(told);
+    sections.draw("performance", "after-overlay-level", <Rows label="level" />);
+    await panel(true);
+    told.mockClear();
+    await settle();
+    expect(placed()).toEqual([]);
+    expect(sections.offer("performance", "after-overlay-level")).toBe("lost");
+    levelBlock(performance);
+    expect(sections.offer("performance", "after-overlay-level")).toBe("lost");
+    sections.stop();
+  });
+
+  it("read the places again when the panel's root left the tree", async () => {
+    const c = client();
+    const holder = tabPanel(1);
+    showTab(holder, true);
+    c.holders["quick-settings"] = holder;
+    const sections = sectionsOf(c);
+    sections.draw("quick-settings", "top", <Rows label="one" />);
+    await panel(true);
+    expect(c.places.read).toHaveBeenCalledTimes(1);
+    c.strip = [];
+    await act(async () => void holder.append(document.createElement("div")));
+    await settle();
+    expect(placed()).toEqual([]);
+    expect(c.places.read).toHaveBeenCalledTimes(2);
+    sections.stop();
+  });
+
+  it("ask for a read at each opening while a listener waits and the tabs place is missing", async () => {
+    const c = client();
+    c.found = false;
+    const sections = sectionsOf(c);
+    const unsubscribe = sections.subscribe(() => {});
+    await settle();
+    expect(c.places.read).toHaveBeenCalledTimes(1);
+    await panel(true);
+    expect(c.places.read).toHaveBeenCalledTimes(2);
+    await panel(false);
+    c.found = true;
+    c.strip = [];
+    await panel(true);
+    expect(c.places.read).toHaveBeenCalledTimes(3);
+    await panel(false);
+    unsubscribe();
+    await settle();
+    await panel(true);
+    expect(c.places.read).toHaveBeenCalledTimes(3);
+    sections.stop();
+  });
+
+  it("place nothing where the client gives no root, and stop hearing the panel at stop", async () => {
+    const c = client();
+    const holder = tabPanel(2);
+    showTab(holder, true);
+    c.holders["quick-settings"] = holder;
+    const sections = createQuickAccessSections({
+      places: c.places,
+      react: React,
+      root: () => {
+        throw new Error("no root");
+      },
+    });
+    sections.draw("quick-settings", "top", <Rows label="one" />);
+    await panel(true);
+    expect(placed()).toEqual([]);
+    const unheard = vi.spyOn(document, "removeEventListener");
+    sections.stop();
+    expect(unheard.mock.calls.map(([name]) => name)).toEqual(["visibilitychange"]);
+  });
+});

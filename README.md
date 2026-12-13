@@ -172,6 +172,35 @@ is found only by a read made while a game menu shows, and stays found. `ownEleme
 entries you put in a menu's list yourself, so they are not counted. `places.report()` says why a
 place is absent, by the same reasons, and the client builds its reading was verified on.
 
+## Quick Access sections
+
+To put a node of your own at an anchor of a client tab, without following the panel yourself,
+hand the places reader, the client's React and a way to make one of its roots to
+`createQuickAccessSections`:
+
+```tsx
+import { createClientPlaces, createQuickAccessSections } from "@open-gaming-tools/steam";
+
+const sections = createQuickAccessSections({
+  places: createClientPlaces(),
+  react: React,
+  root: (element) => ReactDOM.createRoot(element),
+});
+sections.offer("quick-settings", "top"); // true, or why not
+sections.draw("quick-settings", "top", <MyRows />);
+sections.draw("quick-settings", "top", null); // takes it away
+```
+
+A node shows only while the open panel shows its tab: it is mounted anew at each showing, drawn in
+an element of its own at the anchor's point and inside the tab's navigation, and put back at the
+point when the client draws the tab again. With the panel closed nothing stays in the client's
+tabs, and only the panel window's visibility is heard, while a node is drawn or a listener is
+subscribed; an opening that finds the tabs place missing asks the places reader to read again. `offer` answers `not-read`, `unverified`,
+`not-found`, `gone`, `not-in-strip`, `not-mounted` (the performance tab not drawn since the client
+started, before its level control was found), `no-level-control`, or `lost`: the anchor was missing
+from its shown tab, and stays out for the life of these sections. `subscribe` hears when an answer
+may have changed. Nothing is read before the first call.
+
 ## The app lifecycle
 
 A third reader tells when apps start and stop, when the system goes to sleep and wakes, and when the
