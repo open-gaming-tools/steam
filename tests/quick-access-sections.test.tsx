@@ -294,7 +294,7 @@ describe("the Quick Access sections", () => {
     sections.stop();
   });
 
-  it("lose an anchor its shown tab lacks for the rest of the session, and tell the listeners", async () => {
+  it("lose an anchor its shown tab lacks for the life of the sections, and tell the listeners", async () => {
     const c = client();
     const performance = tabPanel(2);
     showTab(performance, true);

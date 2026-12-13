@@ -16,7 +16,7 @@ import type {
 /** Why an anchor takes no node now: the tabs place not read yet, not handed out on this build, or
  *  not found with no reads left; the panel's root gone; the tab not in the strip;
  *  the performance tab not drawn since the client started, or drawn with no level control; or the
- *  anchor missing from its shown tab earlier in the client's session. */
+ *  anchor missing from its shown tab earlier in the life of these sections. */
 export type QuickAccessSectionMiss =
   | "not-read"
   | "unverified"
@@ -259,10 +259,8 @@ function render(s: State, at: Placed, point: QuickAccessAnchorPoint, node: unkno
   const { context, value } = point.navigation;
   if (at.drawn?.node === node && at.drawn?.value === value) return;
   at.drawn = { node, value };
-  const provider = methodOf(context, "Provider") ? readProperty(context, "Provider") : undefined;
-  const type = provider?.ok ? provider.value : context;
   tried(() => {
-    const tree = methodOf(s.deps.react, "createElement")?.(type, { value }, node);
+    const tree = methodOf(s.deps.react, "createElement")?.(context, { value }, node);
     methodOf(at.root, "render")?.(tree);
   });
 }

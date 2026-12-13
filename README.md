@@ -193,13 +193,13 @@ sections.draw("quick-settings", "top", null); // takes it away
 
 A node shows only while the open panel shows its tab: it is mounted anew at each showing, drawn in
 an element of its own at the anchor's point and inside the tab's navigation, and put back at the
-point when the client draws the tab again. With the panel closed nothing stays in the client's
-tabs, and only the panel window's visibility is heard, while a node is drawn or a listener is
-subscribed; an opening that finds the tabs place missing asks the places reader to read again. `offer` answers `not-read`, `unverified`,
-`not-found`, `gone`, `not-in-strip`, `not-mounted` (the performance tab not drawn since the client
-started, before its level control was found), `no-level-control`, or `lost`: the anchor was missing
-from its shown tab, and stays out for the life of these sections. `subscribe` hears when an answer
-may have changed. Nothing is read before the first call.
+point when the client draws the tab again. With the panel closed nothing stays in the client's tabs,
+and only the panel window's visibility is heard, while a node is drawn or a listener is subscribed;
+an opening that finds the tabs place missing asks the places reader to read again. `offer` answers
+`not-read`, `unverified`, `not-found`, `gone`, `not-in-strip`, `not-mounted` (the performance tab
+not drawn since the client started, before its level control was found), `no-level-control`, or
+`lost`: the anchor was missing from its shown tab, and stays out for the life of these sections.
+`subscribe` hears when an answer may have changed. Nothing is read before the first call.
 
 ## The app lifecycle
 

@@ -1,9 +1,9 @@
 import { type AppLifecycle, type LifecycleNotice, lifecycleOver } from "./app-lifecycle";
 import { type ClientPlaces, placesOver } from "./client-places";
 import { type ClientSettings, settingsOver } from "./client-settings";
-import { type QuickAccessSections, sectionsOver } from "./quick-access-sections";
 import { type ClientUi, type PluginRoot, readerOver } from "./client-ui";
 import type { OwnElement } from "./game-menu";
+import { type QuickAccessSections, sectionsOver } from "./quick-access-sections";
 import { contextScope, globalObject } from "./scope";
 
 export type {

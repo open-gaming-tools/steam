@@ -14,7 +14,7 @@ follows its game menu detection, the system's sleep notices follow its power rea
 screensaver timeouts are read under the keys it reads them by.
 
 The game menu's reading, the reading of the client's Quick Access tabs and of the point at each of
-their anchors, the records' fingerprint, the types of the map's members, the write of the idle
+their anchors, the placing of a caller's nodes at those points, the records' fingerprint, the types of the map's members, the write of the idle
 timeouts, the read of the suspend timeouts and the read of whether the screensaver shows were
 written for the package.
 
