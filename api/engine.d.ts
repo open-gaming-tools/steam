@@ -1,14 +1,14 @@
 type AbsentReason = "not-read" | "not-found" | "several-candidates" | "confirmation-failed" | "unverified" | "unconfirmed-build" | "not-clients-react" | "no-tree" | "withheld" | "failed" | "not-reached";
-interface Account {
+interface AccountStore {
     user(): SignedInUser | undefined;
     clientCountryCode(): string | undefined;
-    report(): AccountReport;
+    report(): AccountStoreReport;
 }
-interface AccountDeps {
+interface AccountStoreDeps {
     readonly global: object;
 }
-declare function accountOver(deps: AccountDeps): Account;
-interface AccountReport {
+declare function accountStoreOver(deps: AccountStoreDeps): AccountStore;
+interface AccountStoreReport {
     readonly state: boolean;
     readonly signedIn: boolean;
 }
@@ -1081,7 +1081,7 @@ interface VerifiedBuild {
 declare function walk(from: unknown, visit: (record: unknown) => boolean | undefined, limit: number, enter?: (record: unknown) => boolean): number;
 declare function wrappersAmong(types: readonly unknown[], index: MountedIndex): Set<unknown>;
 export {
-  AccountDeps,
+  AccountStoreDeps,
   AppDetailsDeps,
   AppStoreDeps,
   BatteryDeps,
@@ -1150,7 +1150,7 @@ export {
   SystemInfoDeps,
   ValueKind,
   VerifiedBuild,
-  accountOver,
+  accountStoreOver,
   achievementsOf,
   ancestorsOf,
   anchorPlaceOf,

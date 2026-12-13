@@ -1,4 +1,4 @@
-import { type Account, accountOver } from "./account";
+import { type AccountStore, accountStoreOver } from "./account-store";
 import { type AppDetailsStore, appDetailsOver } from "./app-details";
 import { type AppLifecycle, type LifecycleNotice, lifecycleOver } from "./app-lifecycle";
 import { type AppStore, appStoreOver } from "./app-store";
@@ -67,7 +67,7 @@ export type {
   RunningApp,
 } from "./app-lifecycle";
 export type { AppAchievement, AppCopy, AppOverview, AppStore, AppStoreReport } from "./app-store";
-export type { Account, AccountReport, SignedInUser } from "./account";
+export type { AccountStore, AccountStoreReport, SignedInUser } from "./account-store";
 export type { Battery, BatteryReport, BatteryStateReport } from "./battery";
 export type {
   Collection,
@@ -280,13 +280,13 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
  *
  * @example
  * ```ts
- * const account = createAccount();
+ * const account = createAccountStore();
  * account.user()?.steamId; // "76561198000000000"
  * ```
  * @since 0.4.0
  */
-export function createAccount(options: ClientStoreOptions = {}): Account {
-  return accountOver({ global: options.global ?? globalObject() });
+export function createAccountStore(options: ClientStoreOptions = {}): AccountStore {
+  return accountStoreOver({ global: options.global ?? globalObject() });
 }
 
 /**

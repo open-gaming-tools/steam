@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { batteryReportOf } from "../src/battery";
-import { createAccount, createBattery } from "../src/index";
+import { createAccountStore, createBattery } from "../src/index";
 
 const ID = "76561198000000001";
 
@@ -10,7 +10,7 @@ describe("the account reader", () => {
       App: { GetCurrentUser: () => ({ strSteamID: ID, strCountryCode: "BR" }) },
       g_strCountryCode: "US",
     };
-    const account = createAccount({ global });
+    const account = createAccountStore({ global });
     expect(account.user()).toEqual({ steamId: ID, countryCode: "BR" });
     expect(account.clientCountryCode()).toBe("US");
     expect(account.report()).toEqual({ state: true, signedIn: true });
@@ -23,7 +23,7 @@ describe("the account reader", () => {
       },
       m_CurrentUser: { strSteamID: ID, strCountry: "pt" },
     };
-    expect(createAccount({ global: { App: throwing } }).user()).toEqual({
+    expect(createAccountStore({ global: { App: throwing } }).user()).toEqual({
       steamId: ID,
       countryCode: "pt",
     });
@@ -32,10 +32,10 @@ describe("the account reader", () => {
   it("gives nobody while no account is signed in", () => {
     const ids = ["76561197960265728", "123", "", 76561198000000000, "7656119800000000x"];
     for (const strSteamID of ids) {
-      const account = createAccount({ global: { App: { m_CurrentUser: { strSteamID } } } });
+      const account = createAccountStore({ global: { App: { m_CurrentUser: { strSteamID } } } });
       expect(account.user()).toBeUndefined();
     }
-    const none = createAccount({ global: {} });
+    const none = createAccountStore({ global: {} });
     expect(none.user()).toBeUndefined();
     expect(none.clientCountryCode()).toBeUndefined();
     expect(none.report()).toEqual({ state: false, signedIn: false });
@@ -44,8 +44,8 @@ describe("the account reader", () => {
   it("leaves out a country that is not two letters", () => {
     const user = { strSteamID: ID, strCountryCode: "BRA" };
     const global = { App: { m_CurrentUser: user }, g_strCountryCode: 7 };
-    expect(createAccount({ global }).user()).toEqual({ steamId: ID });
-    expect(createAccount({ global }).clientCountryCode()).toBeUndefined();
+    expect(createAccountStore({ global }).user()).toEqual({ steamId: ID });
+    expect(createAccountStore({ global }).clientCountryCode()).toBeUndefined();
   });
 });
 

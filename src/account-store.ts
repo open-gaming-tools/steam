@@ -1,6 +1,6 @@
 // The signed-in account, from the client's own state: its SteamID64 and the country the account
 // and the client name. Read anew at each ask; the client sends no notice of a sign-in, since it
-// starts its whole session again.
+// starts over for one.
 import { callOf, memberOf, textOf } from "./client-reads";
 
 /** The signed-in user as the client's state holds it. */
@@ -12,7 +12,7 @@ export interface SignedInUser {
 }
 
 /** What the client offers the account reader now. */
-export interface AccountReport {
+export interface AccountStoreReport {
   /** Whether the client holds its own state, which holds the user. */
   readonly state: boolean;
   /** Whether a user is signed in now. */
@@ -20,17 +20,17 @@ export interface AccountReport {
 }
 
 /** Reads the signed-in account. */
-export interface Account {
+export interface AccountStore {
   /** The user signed in now; undefined while nobody is. */
   user(): SignedInUser | undefined;
   /** The country the client itself names, as a two-letter code, whoever is signed in. */
   clientCountryCode(): string | undefined;
   /** What the client offers now. */
-  report(): AccountReport;
+  report(): AccountStoreReport;
 }
 
 /** @category Account */
-export interface AccountDeps {
+export interface AccountStoreDeps {
   readonly global: object;
 }
 
@@ -69,7 +69,7 @@ export function signedInUserOf(user: unknown): SignedInUser | undefined {
 }
 
 /** @category Account */
-export function accountOver(deps: AccountDeps): Account {
+export function accountStoreOver(deps: AccountStoreDeps): AccountStore {
   const { global } = deps;
   const user = () => signedInUserOf(userIn(memberOf(global, STATE)));
   return {

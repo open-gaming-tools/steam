@@ -1,10 +1,10 @@
 type AbsentReason = "not-read" | "not-found" | "several-candidates" | "confirmation-failed" | "unverified" | "unconfirmed-build" | "not-clients-react" | "no-tree" | "withheld" | "failed" | "not-reached";
-interface Account {
+interface AccountStore {
     user(): SignedInUser | undefined;
     clientCountryCode(): string | undefined;
-    report(): AccountReport;
+    report(): AccountStoreReport;
 }
-interface AccountReport {
+interface AccountStoreReport {
     readonly state: boolean;
     readonly signedIn: boolean;
 }
@@ -319,7 +319,7 @@ interface ControllersReport {
     readonly notices: number;
     readonly registered: number;
 }
-declare function createAccount(options?: ClientStoreOptions): Account;
+declare function createAccountStore(options?: ClientStoreOptions): AccountStore;
 declare function createAppDetailsStore(options?: ClientStoreOptions): AppDetailsStore;
 declare function createAppLifecycle(options?: AppLifecycleOptions): AppLifecycle;
 declare function createAppStore(options?: AppStoreOptions): AppStore;
@@ -607,8 +607,8 @@ interface SystemInfoReport {
 }
 export {
   AbsentReason,
-  Account,
-  AccountReport,
+  AccountStore,
+  AccountStoreReport,
   AppAchievement,
   AppAssets,
   AppCopy,
@@ -701,7 +701,7 @@ export {
   SystemInfo,
   SystemInfoReader,
   SystemInfoReport,
-  createAccount,
+  createAccountStore,
   createAppDetailsStore,
   createAppLifecycle,
   createAppStore,

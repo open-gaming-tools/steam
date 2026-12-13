@@ -51,7 +51,7 @@ describe("importing the package", () => {
     untrap();
 
     expect(Object.keys(main).sort()).toEqual([
-      "createAccount",
+      "createAccountStore",
       "createAppDetailsStore",
       "createAppLifecycle",
       "createAppStore",

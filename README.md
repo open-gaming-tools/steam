@@ -332,13 +332,13 @@ empty until `ready()`. `appIds` holds every app of a collection, `visibleAppIds`
 
 ```ts
 import {
-  createAccount,
+  createAccountStore,
   createDownloadQueue,
   createFriendStore,
 } from "@open-gaming-tools/steam";
 
-createAccount().user(); // { steamId: "76561198000000000", countryCode: "BR" }
-createAccount().clientCountryCode(); // "BR"
+createAccountStore().user(); // { steamId: "76561198000000000", countryCode: "BR" }
+createAccountStore().clientCountryCode(); // "BR"
 createFriendStore().friends(); // [{ avatarHash, playingAppId: 620, lastSeenPlayingAppId, … }]
 createDownloadQueue().items(); // [{ appId: 620, completed: false }]
 ```
@@ -438,12 +438,12 @@ React's hooks for that call is refused. `report()` says why it is absent: `not-r
 ## The engine entry
 
 `@open-gaming-tools/steam/engine` exports what the readers are built from: the reads of a value's
-shape, the index of the mounted tree, the criteria records with their validation and evaluation,
-the simulated render, the member table, the places' records and reads, the reads of an app id and
-of a lifetime notice, the read and the message of the idle timeouts, and the reads of each store's
-objects with the readers over a given object. A host that reaches more of
-the client than the tree composes a wider port from them. A plugin has no use for it, and it makes
-no stability promise before 1.0.
+shape, the index of the mounted tree, the criteria records with their validation and evaluation, the
+simulated render, the member table, the places' records and reads, the reads of an app id and of a
+lifetime notice, the read and the message of the idle timeouts, and the reads of each store's
+objects with the readers over a given object. A host that reaches more of the client than the tree
+composes a wider port from them. A plugin has no use for it, and it makes no stability promise
+before 1.0.
 
 A searched record carries its fingerprint, a short text over what it searches for, how it confirms
 what it found, the props its member relies on and the version of the package's evaluation.

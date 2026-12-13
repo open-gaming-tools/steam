@@ -27,5 +27,4 @@ draws, the public form of a client's user agent, the props the client's own rows
 panel, game menu and compatibility mark receive, the keys of its Quick Access tabs, its button names
 and codes, and the registrations, notices and running list of its scripting object and UI store, the
 keys of its settings store with the field numbers of its settings message, the names of its gamepad
-navigation trees, and the names of its stores and of the members it keeps apps, collections,
-friends, texts, windows, the signed-in user and the battery under.
+navigation trees, and the names of its stores and of the members it keeps its state under.

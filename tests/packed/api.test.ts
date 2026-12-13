@@ -37,7 +37,7 @@ const membersOf = (symbol: ts.Symbol): ts.Symbol[] =>
 
 // The functions a caller starts from, each shown with an example.
 const STARTS = [
-  "createAccount",
+  "createAccountStore",
   "createAppDetailsStore",
   "createAppLifecycle",
   "createAppStore",
