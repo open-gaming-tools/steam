@@ -18,7 +18,8 @@ plugin that draws in the client can use the client's rows and the gamepad's focu
 where the client holds the Quick Access panel, the rows of its own Quick Access tabs and the parts
 of its game menu, tells when apps start and stop, the system sleeps and wakes and the user goes
 idle, reads and writes how long the client waits before its own screensaver shows and before it
-suspends, and tells whether that screensaver shows.
+suspends, tells whether that screensaver shows, and finds the mark the client draws on game art for
+how well a game runs on the device.
 
 It replaces no function and adds no global. To confirm a component it runs it once outside the
 client's tree; while that lasts it puts its own dispatcher in React's hooks slot, and gives the slot
@@ -274,6 +275,35 @@ sleeps, so send it only what the user chose.
 when the client offers no gamepad navigation to tell it by. `report()` says whether the client holds
 the store, which sides it holds for each timer, whether it offers the write and whether it offers
 the navigation.
+
+## Compatibility mark
+
+Another reader finds the client's own compatibility mark: the dark pill it draws on a game's art,
+with the device's logo beside the verdict of how well the game runs there. Draw it with the client's
+React for any game, given the verdict as `category` (1 unsupported, 2 playable, 3 verified) and your
+class, and your art carries the client's own mark.
+
+```tsx
+import { createCompatibilityMark } from "@open-gaming-tools/steam";
+
+const marks = createCompatibilityMark({
+  pluginRoot: (element) => element.hasAttribute("data-my-plugin"),
+});
+marks.subscribe(() => redraw());
+void marks.read();
+
+const Mark = marks.component;
+return Mark ? <Mark category={3} className="my-mark" /> : <MyMark verdict="verified" />;
+```
+
+The client mounts the mark only where it shows game art, as its recents row and its library do, so
+`read()` finds it only while one of those is drawn: call it as the client moves between pages, and
+draw your own mark until it is found. Once found, the component stays and `read()` does nothing. It
+is taken only when exactly one type outside the plugin roots receives a number `category` and a
+text `className`, and returns, called once outside the client's tree with a verdict and a class of
+the reader's, an element that carries that class and holds two components. A type that needs
+React's hooks for that call is refused. `report()` says why it is absent: `not-read`, `no-tree`,
+`not-found`, `several-candidates` or `confirmation-failed`.
 
 ## The engine entry
 

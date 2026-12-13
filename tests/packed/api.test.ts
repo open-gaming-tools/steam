@@ -40,6 +40,7 @@ const STARTS = [
   "createAppLifecycle",
   "createClientSettings",
   "createClientUi",
+  "createCompatibilityMark",
   "createQuickAccessSections",
 ];
 const withExample = (name: string) =>

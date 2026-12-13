@@ -113,11 +113,36 @@ interface ClientUiReport {
     readonly durationMs: number;
     readonly members: readonly MemberReport[];
 }
+interface CompatibilityMark {
+    readonly component: ClientComponent<CompatibilityMarkProps> | undefined;
+    read(): Promise<CompatibilityMarkReport>;
+    report(): CompatibilityMarkReport;
+    subscribe(listener: () => void): () => void;
+}
+interface CompatibilityMarkOptions {
+    readonly document?: Document;
+    readonly now?: () => number;
+    readonly later?: (task: () => void) => void;
+    readonly pluginRoot?: PluginRoot;
+}
+interface CompatibilityMarkProps {
+    readonly category?: number;
+    readonly className?: string;
+}
+type CompatibilityMarkReason = "not-read" | "no-tree" | "not-found" | "several-candidates" | "confirmation-failed";
+interface CompatibilityMarkReport {
+    readonly found: boolean;
+    readonly reason?: CompatibilityMarkReason;
+    readonly reads: number;
+    readonly records: number;
+    readonly durationMs: number;
+}
 type Component<Path extends string> = ClientComponent<MemberProps<Path>>;
 declare function createAppLifecycle(options?: AppLifecycleOptions): AppLifecycle;
 declare function createClientPlaces(options?: ClientPlacesOptions): ClientPlaces;
 declare function createClientSettings(options?: ClientSettingsOptions): ClientSettings;
 declare function createClientUi(options: ClientUiOptions): ClientUi;
+declare function createCompatibilityMark(options?: CompatibilityMarkOptions): CompatibilityMark;
 declare function createQuickAccessSections(options: QuickAccessSectionsOptions): QuickAccessSections;
 interface GameMenu {
     readonly menu: unknown;
@@ -326,6 +351,11 @@ export {
   ClientUiMap,
   ClientUiOptions,
   ClientUiReport,
+  CompatibilityMark,
+  CompatibilityMarkOptions,
+  CompatibilityMarkProps,
+  CompatibilityMarkReason,
+  CompatibilityMarkReport,
   GameMenu,
   IdleTimeouts,
   LifecycleNotice,
@@ -357,5 +387,6 @@ export {
   createClientPlaces,
   createClientSettings,
   createClientUi,
+  createCompatibilityMark,
   createQuickAccessSections,
 };

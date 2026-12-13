@@ -15,13 +15,14 @@ screensaver timeouts are read under the keys it reads them by.
 
 The game menu's reading, the reading of the client's Quick Access tabs and of the point at each of
 their anchors, the placing of a caller's nodes at those points, the records' fingerprint, the types
-of the map's members, the write of the idle timeouts, the read of the suspend timeouts and the read
-of whether the screensaver shows were written for the package.
+of the map's members, the write of the idle timeouts, the read of the suspend timeouts, the read of
+whether the screensaver shows and the read of the client's compatibility mark were written for the
+package.
 
 To read the Steam client it uses React's public element and component markers, the field names of
 React's own mounted records and hooks, the standard accessibility roles of the elements the client
 draws, the public form of a client's user agent, the props the client's own rows, Quick Access
-panel and game menu receive, the keys of its Quick Access tabs, its button names and codes, and the
-registrations, notices and running list of its scripting object and UI store, the keys of its
-settings store with the field numbers of its settings message, and the names of its gamepad
-navigation trees.
+panel, game menu and compatibility mark receive, the keys of its Quick Access tabs, its button names
+and codes, and the registrations, notices and running list of its scripting object and UI store, the
+keys of its settings store with the field numbers of its settings message, and the names of its
+gamepad navigation trees.

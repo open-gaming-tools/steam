@@ -47,6 +47,7 @@ describe("importing the package", () => {
       "createClientPlaces",
       "createClientSettings",
       "createClientUi",
+      "createCompatibilityMark",
       "createQuickAccessSections",
     ]);
     expect(Object.keys(engine).length).toBeGreaterThan(80);

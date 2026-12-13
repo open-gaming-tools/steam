@@ -2,6 +2,7 @@ import { type AppLifecycle, type LifecycleNotice, lifecycleOver } from "./app-li
 import { type ClientPlaces, placesOver } from "./client-places";
 import { type ClientSettings, settingsOver } from "./client-settings";
 import { type ClientUi, type PluginRoot, readerOver } from "./client-ui";
+import { type CompatibilityMark, compatibilityMarkOver } from "./compatibility-mark";
 import type { OwnElement } from "./game-menu";
 import { type QuickAccessSections, sectionsOver } from "./quick-access-sections";
 import { contextScope, globalObject } from "./scope";
@@ -15,6 +16,12 @@ export type {
   PluginRoot,
 } from "./client-ui";
 export type { ClientComponent, MemberProps } from "./member-types";
+export type {
+  CompatibilityMark,
+  CompatibilityMarkProps,
+  CompatibilityMarkReason,
+  CompatibilityMarkReport,
+} from "./compatibility-mark";
 export type { ButtonCodes, ButtonName } from "./button-codes";
 export type {
   ClientPlaces,
@@ -227,4 +234,37 @@ export function createQuickAccessSections(
   options: QuickAccessSectionsOptions,
 ): QuickAccessSections {
   return sectionsOver(options);
+}
+
+/** What `createCompatibilityMark` takes; every option may be left out. */
+export interface CompatibilityMarkOptions {
+  /** The document of the client's shared context; the global one by default. */
+  readonly document?: Document;
+  /** A clock in milliseconds; `performance.now` by default. */
+  readonly now?: () => number;
+  /** Runs a task after the current one; a zero timeout by default. */
+  readonly later?: (task: () => void) => void;
+  /** Tells the element your drawing hangs from, so nothing you draw is taken for the client's. */
+  readonly pluginRoot?: PluginRoot;
+}
+
+/**
+ * Makes a reader of the client's own compatibility mark: the pill the client draws on a game's
+ * art with the device's logo beside the verdict of how well the game runs on it. The client mounts
+ * it only where it shows game art, so call {@link CompatibilityMark.read} while it does; once found
+ * the component stays, and you draw it for any game with its verdict, or your own mark until then.
+ *
+ * @example
+ * ```tsx
+ * const marks = createCompatibilityMark({
+ *   pluginRoot: (element) => element.hasAttribute("data-my-plugin"),
+ * });
+ * await marks.read();
+ * const Mark = marks.component;
+ * return Mark ? <Mark category={3} className="my-mark" /> : <MyMark verdict="verified" />;
+ * ```
+ * @since 0.4.0
+ */
+export function createCompatibilityMark(options: CompatibilityMarkOptions = {}): CompatibilityMark {
+  return compatibilityMarkOver({ scope: contextScope(options), pluginRoot: options.pluginRoot });
 }
