@@ -530,12 +530,12 @@ describe("the app lifecycle", () => {
 
     const one = sharedClient();
     const apps: AppLifecycleEvent[] = [];
-    const watching: AppLifecycleEvent[] = [];
-    one.lifecycle().subscribe((event) => watching.push(event));
+    const everything: AppLifecycleEvent[] = [];
+    one.lifecycle().subscribe((event) => everything.push(event));
     one.lifecycle(["lifetime", "suspend", "resume"]).subscribe((event) => apps.push(event));
     one.active(2);
     one.started(620);
-    expect(kinds(watching)).toEqual([
+    expect(kinds(everything)).toEqual([
       ["idle", undefined, true],
       ["app.start", 620, true],
     ]);

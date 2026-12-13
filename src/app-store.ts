@@ -1,0 +1,352 @@
+// The apps the client knows, from its app store: each one's overview as the client keeps it, the
+// names of the store's tags, the notice the scripting object sends when an overview changes and the
+// signed-in user's achievements in an app. Everything is read anew at each ask and handed out as a
+// frozen copy; nothing the client holds is changed.
+import {
+  answerOf,
+  callOf,
+  flagOf,
+  held,
+  idOf,
+  itemsOf,
+  memberOf,
+  noticesOver,
+  numberOf,
+  offers,
+  registerWith,
+  textOf,
+} from "./client-reads";
+
+/** One copy of an app the client tracks: this device's or another of the account's devices'. */
+export interface AppCopy {
+  /** The client's id for the device that holds the copy; `"0"` is this one. */
+  readonly clientId?: string;
+  /** Whether the copy is installed. */
+  readonly installed?: boolean;
+  /** The client's number for the copy's state, as its library shows it. */
+  readonly displayStatus?: number;
+  /** How far the copy's current work has gone, from 0 to 100. */
+  readonly statusPercentage?: number;
+  /** The bytes the copy's current work still has to download. */
+  readonly bytesToDownload?: number;
+  /** The bytes it still has to write to the disk. */
+  readonly bytesToStage?: number;
+  /** Whether the app runs on the system of the device that holds the copy. */
+  readonly availableHere?: boolean;
+  /** Whether the client marks the copy as built for another system. */
+  readonly invalidOsType?: boolean;
+}
+
+/**
+ * One app as the client's overview tells it. A field the overview does not hold, or holds as
+ * another kind, is left out. Times are in seconds since the epoch, as the client keeps them.
+ */
+export interface AppOverview {
+  /** The app's id. */
+  readonly appId: number;
+  /** The name the client shows. */
+  readonly name?: string;
+  /** The name the client sorts the app by, when it differs. */
+  readonly sortAs?: string;
+  /** The client's number for the kind of app: a game, a tool, a shortcut… */
+  readonly type?: number;
+  /** False when the user hid the app from the library's lists. */
+  readonly visible?: boolean;
+  /** Whether the app is installed on this device. */
+  readonly installed?: boolean;
+  /** Bytes; the client keeps them as a number or as a text. */
+  readonly sizeOnDisk?: number;
+  /** The minutes played, on every device. */
+  readonly minutesPlayed?: number;
+  /** The minutes played in the last two weeks. */
+  readonly minutesPlayedTwoWeeks?: number;
+  /** The last time the app was played, on any device. */
+  readonly lastPlayed?: number;
+  /** The last time the app was played on this device. */
+  readonly lastPlayedHere?: number;
+  /** When the account got the app. */
+  readonly purchased?: number;
+  /** The last time the library shows activity for the app. */
+  readonly recentActivity?: number;
+  /** When the app first came out. */
+  readonly originalRelease?: number;
+  /** When the app came out on Steam. */
+  readonly steamRelease?: number;
+  /** The app's Metacritic score. */
+  readonly metacriticScore?: number;
+  /** The share of the store's user reviews that are positive. */
+  readonly reviewPercentage?: number;
+  /** The client's compatibility category for the Steam Deck. */
+  readonly deckCompatibility?: number;
+  /** The client's compatibility category for SteamOS. */
+  readonly steamOsCompatibility?: number;
+  /** Every device's compatibility category, two bits each, as the client packs them. */
+  readonly compatibilityPacked?: number;
+  /** The client's level of controller support. */
+  readonly controllerSupport?: number;
+  /** The client's number for the app's state as its library shows it, across the account's copies. */
+  readonly displayStatus?: number;
+  /** How far the app's current work has gone, from 0 to 100. */
+  readonly statusPercentage?: number;
+  /** Whether the client's cloud keeps the app's saves. */
+  readonly cloudAvailable?: boolean;
+  /** Whether the account plays the app through another account's library. */
+  readonly borrowed?: boolean;
+  /** The hash the client names the app's icon by. */
+  readonly iconHash?: string;
+  /** The version of the client's local copies of the app's art; it changes with each fetch. */
+  readonly cacheVersion?: string;
+  /** The file name of the app's portrait art among the client's copies. */
+  readonly capsuleFile?: string;
+  /** The store's feature ids, absent when the overview keeps no list and none was asked. */
+  readonly storeCategories?: readonly number[];
+  /** The store's tag ids. */
+  readonly storeTags?: readonly number[];
+  /** The store's content descriptor ids. */
+  readonly contentDescriptors?: readonly number[];
+  /** The copies the client tracks for this account, this device's among them. */
+  readonly copies?: readonly AppCopy[];
+  /** The copies on the account's other devices, when the client lists them apart. */
+  readonly remoteCopies?: readonly AppCopy[];
+}
+
+/** One achievement of an app, as the client tells the signed-in user's. */
+export interface AppAchievement {
+  /** Whether the user has unlocked it. */
+  readonly achieved: boolean;
+}
+
+/** What the client offers the app store reader now. */
+export interface AppStoreReport {
+  /** Whether the client holds its app store. */
+  readonly store: boolean;
+  /** How many apps the store lists now. */
+  readonly listed: number;
+  /** Whether the store offers the overview of one app by its id. */
+  readonly lookup: boolean;
+  /** Whether the store offers the names of the store's tags. */
+  readonly tagNames: boolean;
+  /** Whether the scripting object offers the notice of an overview changing. */
+  readonly notices: boolean;
+  /** Whether the scripting object offers the user's achievements in an app. */
+  readonly achievements: boolean;
+}
+
+/** Reads the apps the client knows. */
+export interface AppStore {
+  /** The overview of one app, or undefined when the client does not know it. */
+  overview(appId: number): AppOverview | undefined;
+  /** Every app the store lists, in its order; an entry with no id is left out. */
+  overviews(): readonly AppOverview[];
+  /** A store tag's name in the user's language. */
+  tagName(tag: number): string | undefined;
+  /**
+   * The signed-in user's achievements in an app; undefined when the client offers none or does
+   * not answer.
+   */
+  achievements(appId: number): Promise<readonly AppAchievement[] | undefined>;
+  /**
+   * Tells each time the client says an overview changed. The first listener registers with the
+   * client, the last one to leave takes the registration off.
+   */
+  subscribe(listener: () => void): () => void;
+  /** What the client offers now. */
+  report(): AppStoreReport;
+}
+
+/** @category App store */
+export interface AppStoreDeps {
+  readonly global: object;
+  /** The store features an overview that keeps no list of them is asked for, one at a time. */
+  readonly storeCategories?: readonly number[];
+}
+
+const STORE = "appStore";
+const LISTED = "m_mapApps";
+const LOOKUP = "GetAppOverviewByAppID";
+const TAG_NAME = "GetLocalizationForStoreTag";
+const SCRIPTING = "SteamClient";
+const APPS = "Apps";
+const NOTICE = "RegisterForAppOverviewChanges";
+const ACHIEVEMENTS = "GetMyAchievementsForApp";
+// The client has kept whether its cloud holds the app's saves under each of these names.
+const CLOUD = ["bCloudAvailable", "cloud_available", "b_cloud_available"];
+
+const NUMBERS = {
+  type: "app_type",
+  minutesPlayed: "minutes_playtime_forever",
+  minutesPlayedTwoWeeks: "minutes_playtime_last_two_weeks",
+  lastPlayed: "rt_last_time_played",
+  lastPlayedHere: "rt_last_time_locally_played",
+  purchased: "rt_purchased_time",
+  recentActivity: "rt_recent_activity_time",
+  originalRelease: "rt_original_release_date",
+  steamRelease: "rt_steam_release_date",
+  metacriticScore: "metacritic_score",
+  reviewPercentage: "review_percentage",
+  deckCompatibility: "steam_deck_compat_category",
+  steamOsCompatibility: "steam_os_compat_category",
+  compatibilityPacked: "steam_hw_compat_category_packed",
+  controllerSupport: "xbox_controller_support",
+  displayStatus: "display_status",
+  statusPercentage: "status_percentage",
+} as const;
+
+const TEXTS = {
+  name: "display_name",
+  sortAs: "sort_as",
+  iconHash: "icon_hash",
+  capsuleFile: "library_capsule_filename",
+} as const;
+
+const COPY_NUMBERS = {
+  displayStatus: "display_status",
+  statusPercentage: "status_percentage",
+  bytesToDownload: "bytes_to_download",
+  bytesToStage: "bytes_to_stage",
+} as const;
+
+const COPY_FLAGS = {
+  installed: "installed",
+  availableHere: "is_available_on_current_platform",
+  invalidOsType: "is_invalid_os_type",
+} as const;
+
+const readAll = <T>(
+  raw: unknown,
+  names: Readonly<Record<string, string>>,
+  read: (v: unknown) => T,
+) =>
+  Object.fromEntries(
+    Object.entries(names).map(([field, name]) => [field, read(memberOf(raw, name))]),
+  );
+
+const versionOf = (value: unknown) => textOf(value) ?? numberOf(value)?.toString();
+
+function sizeOf(value: unknown): number | undefined {
+  const size = typeof value === "string" && value.trim() !== "" ? Number(value) : value;
+  return numberOf(size);
+}
+
+const numbersIn = (list: unknown): readonly number[] =>
+  Object.freeze(itemsOf(list).flatMap((item) => numberOf(item) ?? []));
+
+function copyOf(raw: unknown): AppCopy {
+  const id = memberOf(raw, "clientid");
+  return held({
+    clientId: typeof id === "string" || typeof id === "number" ? String(id) : undefined,
+    ...readAll(raw, COPY_NUMBERS, numberOf),
+    ...readAll(raw, COPY_FLAGS, flagOf),
+  });
+}
+
+function copiesOf(raw: unknown, name: string): readonly AppCopy[] | undefined {
+  const list = memberOf(raw, name);
+  return list === undefined ? undefined : Object.freeze(itemsOf(list).map(copyOf));
+}
+
+function categoriesOf(raw: unknown, asked: readonly number[]): readonly number[] | undefined {
+  const listed = memberOf(raw, "m_setStoreCategories");
+  if (listed !== undefined) return numbersIn(listed);
+  const has = memberOf(raw, "BHasStoreCategory");
+  if (asked.length === 0 || typeof has !== "function") return undefined;
+  // One answer the overview cannot give leaves every category unknown, not absent.
+  try {
+    return Object.freeze(asked.filter((id) => has.call(raw, id) === true));
+  } catch {
+    return undefined;
+  }
+}
+
+const tagsOf = (raw: unknown) => {
+  const tags = callOf(raw, "GetStoreTags");
+  return tags === undefined ? undefined : numbersIn(tags);
+};
+
+const listOf = (raw: unknown, name: string) => {
+  const list = memberOf(raw, name);
+  return list === undefined ? undefined : numbersIn(list);
+};
+
+const cloudOf = (raw: unknown) =>
+  CLOUD.map((name) => flagOf(memberOf(raw, name))).find((flag) => flag !== undefined);
+
+/**
+ * An overview of the client's as an `AppOverview`; undefined for one with no app id.
+ * @category App store
+ */
+export function appOverviewOf(
+  raw: unknown,
+  storeCategories: readonly number[] = [],
+): AppOverview | undefined {
+  const appId = idOf(memberOf(raw, "appid"));
+  if (appId === undefined) return undefined;
+  return held({
+    appId,
+    ...readAll(raw, TEXTS, textOf),
+    ...readAll(raw, NUMBERS, numberOf),
+    visible: flagOf(memberOf(raw, "visible_in_game_list")),
+    installed: flagOf(memberOf(raw, "installed")),
+    sizeOnDisk: sizeOf(memberOf(raw, "size_on_disk")),
+    cloudAvailable: cloudOf(raw),
+    borrowed: flagOf(callOf(raw, "BIsBorrowed")),
+    cacheVersion: versionOf(memberOf(raw, "local_cache_version")),
+    storeCategories: categoriesOf(raw, storeCategories),
+    storeTags: tagsOf(raw),
+    contentDescriptors: listOf(raw, "m_setContentDescriptors"),
+    copies: copiesOf(raw, "per_client_data"),
+    remoteCopies: copiesOf(raw, "remote_per_client_data"),
+  });
+}
+
+/**
+ * The achievements in the client's answer for one app.
+ * @category App store
+ */
+export function achievementsOf(answer: unknown): readonly AppAchievement[] | undefined {
+  const list = memberOf(memberOf(answer, "data"), "rgAchievements");
+  if (list === undefined) return undefined;
+  return Object.freeze(
+    itemsOf(list).map((one) => Object.freeze({ achieved: memberOf(one, "bAchieved") === true })),
+  );
+}
+
+const appsOf = (global: object) => memberOf(memberOf(global, SCRIPTING), APPS);
+
+async function achievements(global: object, appId: number) {
+  if (idOf(appId) === undefined) return undefined;
+  return achievementsOf(await answerOf(() => callOf(appsOf(global), ACHIEVEMENTS, String(appId))));
+}
+
+/** @category App store */
+export function appStoreOver(deps: AppStoreDeps): AppStore {
+  const { global, storeCategories = [] } = deps;
+  const store = () => memberOf(global, STORE);
+  const notices = noticesOver<void>((tell) =>
+    [registerWith(appsOf(global), NOTICE, () => tell())].flatMap((made) => made ?? []),
+  );
+  return {
+    overview: (appId) =>
+      idOf(appId) === undefined
+        ? undefined
+        : appOverviewOf(callOf(store(), LOOKUP, appId), storeCategories),
+    overviews: () =>
+      Object.freeze(
+        itemsOf(memberOf(store(), LISTED)).flatMap(
+          (raw) => appOverviewOf(raw, storeCategories) ?? [],
+        ),
+      ),
+    tagName: (tag) =>
+      numberOf(tag) === undefined ? undefined : textOf(callOf(store(), TAG_NAME, tag)),
+    achievements: (appId) => achievements(global, appId),
+    subscribe: notices.subscribe,
+    report: () => ({
+      store: memberOf(global, STORE) !== undefined,
+      listed: itemsOf(memberOf(store(), LISTED)).length,
+      lookup: offers(store(), LOOKUP),
+      tagNames: offers(store(), TAG_NAME),
+      notices: offers(appsOf(global), NOTICE),
+      achievements: offers(appsOf(global), ACHIEVEMENTS),
+    }),
+  };
+}

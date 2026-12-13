@@ -1,6 +1,15 @@
 // What the reader is built from, for a host that composes a wider port over the same engine.
+export { type AccountDeps, accountOver, signedInUserOf } from "./account";
+export {
+  type AppDetailsDeps,
+  appDescriptionsOf,
+  appDetailsOf,
+  appDetailsOver,
+} from "./app-details";
 export { appIdOf, isAppId } from "./app-id";
 export { lifetimeOf } from "./app-lifecycle";
+export { type AppStoreDeps, achievementsOf, appOverviewOf, appStoreOver } from "./app-store";
+export { type BatteryDeps, batteryOver, batteryReportOf } from "./battery";
 export { clientBuildOf } from "./build";
 export {
   type ButtonCodes,
@@ -8,6 +17,7 @@ export {
   RECORDED_CODES,
   buttonCodesFrom,
 } from "./button-codes";
+export { type ClientAddressesDeps, clientAddressesOver } from "./client-addresses";
 export { PLACES_READ_ALONE, type PlacesDeps, placesOver } from "./client-places";
 export {
   type IdleTimer,
@@ -15,8 +25,16 @@ export {
   idleTimeoutsMessage,
   idleTimeoutsOf,
   settingsOver,
+  slideshowScreenshotsOf,
 } from "./client-settings";
+export { type ClientTextsDeps, clientTextOf, clientTextsOver } from "./client-texts";
 export { type PluginRoot, type ReaderDeps, outsideRoots, readerOver } from "./client-ui";
+export {
+  type CollectionStoreDeps,
+  collectionAppIdsOf,
+  collectionOf,
+  collectionStoreOver,
+} from "./collection-store";
 export {
   type ConfirmationContext,
   type ConfirmationResult,
@@ -26,6 +44,7 @@ export {
   confirm,
   documentHasRecord,
 } from "./confirm";
+export { type ControllersDeps, controllersOver } from "./controllers";
 export type {
   Confirmation,
   CriteriaGroup,
@@ -60,7 +79,9 @@ export {
   resolveRecord,
 } from "./criteria-evaluation";
 export { type CustomCriterionKeys, validateCriteriaRecord } from "./criteria-validation";
+export { type DownloadQueueDeps, downloadItemOf, downloadQueueOver } from "./download-queue";
 export { fingerprintOf } from "./fingerprint";
+export { type FriendStoreDeps, friendOf, friendStoreOver } from "./friend-store";
 export {
   GAME_MENU_PROPS,
   GAME_MENU_RECORD,
@@ -94,6 +115,7 @@ export {
   readProperty,
   renderSlot,
 } from "./inspect";
+export { type MainWindowDeps, mainWindowOver } from "./main-window";
 export { CODES_BUILDS, MEMBER_RECORDS, READ_ALONE, RELIED_PROPS } from "./members";
 export {
   type MountedIndex,
@@ -145,8 +167,11 @@ export {
   settleRecord,
   shapeOf,
 } from "./resolve";
+export { type RoamingStorageDeps, roamingStorageOver } from "./roaming-storage";
 export { type ClientScope, contextScope } from "./scope";
+export { type ScreenshotsDeps, screenshotOf, screenshotsOver } from "./screenshots";
 export { type DispatcherSlot, dispatcherSlotOf, simulateRender } from "./simulate";
+export { type SystemInfoDeps, systemInfoOf, systemInfoOver } from "./system-info";
 export {
   type RootContainer,
   containerRecordOf,

@@ -2,7 +2,8 @@
 // shows, and before it suspends the device, on power and on battery. They are read from the
 // client's settings store each time they are asked for, and written only when asked, as the
 // client's own settings message handed to its scripting object. Whether the screensaver shows is
-// read from the gamepad navigation of the client's windows.
+// read from the gamepad navigation of the client's windows, and the screenshots its slideshow shows
+// from the screensaver's own settings text.
 import { readProperty } from "./inspect";
 
 /** The seconds without input before one of the client's idle timers runs out; 0 is never. */
@@ -47,6 +48,8 @@ export interface ClientSettingsReport {
   readonly writer: boolean;
   /** Whether the client offers its gamepad navigation, which tells the screensaver shown. */
   readonly navigation: boolean;
+  /** Whether the client settings hold the screensaver's own settings, as a text. */
+  readonly screensaverSettings: boolean;
 }
 
 /** Reads and writes the client's idle timeouts, and tells whether its screensaver shows. */
@@ -71,6 +74,12 @@ export interface ClientSettings {
    * navigation.
    */
   screensaverShown(): boolean | undefined;
+  /**
+   * The choice of the screenshots the client's slideshow screensaver shows, as the client keeps
+   * it; undefined when the client keeps none.
+   * @since 0.4.0
+   */
+  slideshowScreenshots(): string | undefined;
   /** What the client offers now. */
   report(): ClientSettingsReport;
 }
@@ -92,6 +101,7 @@ const WRITER = "SetSetting";
 const NAVIGATION = "FocusNavController";
 const CONTEXTS = "m_rgAllContexts";
 const TREES = "m_rgGamepadNavigationTrees";
+const SCREENSAVER_SETTINGS = "screensaver_settings";
 // The client's screensaver is a popup with a navigation tree of this name, mounted while it shows.
 const SCREENSAVER_POPUP = "ScreensaverPopup";
 
@@ -250,6 +260,26 @@ const isScreensaverShowing = (tree: unknown) =>
 
 const screensaverShown = (global: object) => navigationTrees(global)?.some(isScreensaverShowing);
 
+const screensaverSettingsOf = (global: object) => {
+  const text = memberOf(settingsOf(global), SCREENSAVER_SETTINGS);
+  return typeof text === "string" ? text : undefined;
+};
+
+/**
+ * The slideshow's screenshot choice in the client's screensaver settings text; undefined when the
+ * text is no JSON or holds no such text.
+ * @category Client settings
+ */
+export function slideshowScreenshotsOf(settings: unknown): string | undefined {
+  if (typeof settings !== "string") return undefined;
+  try {
+    const choice = memberOf(memberOf(JSON.parse(settings), "gameslideshow"), "userscreenshots");
+    return typeof choice === "string" ? choice : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 /** @category Client settings */
 export function settingsOver(deps: SettingsDeps): ClientSettings {
   const { global } = deps;
@@ -259,12 +289,14 @@ export function settingsOver(deps: SettingsDeps): ClientSettings {
     suspendTimeouts: () => idleTimeoutsOf(settingsOf(global), "suspend"),
     setSuspendTimeouts: (timeouts) => write(global, "suspend", timeouts),
     screensaverShown: () => screensaverShown(global),
+    slideshowScreenshots: () => slideshowScreenshotsOf(screensaverSettingsOf(global)),
     report: () => ({
       store: isObject(memberOf(global, STORE)),
       screensaverTimeouts: sidesHeld(global, "screensaver"),
       suspendTimeouts: sidesHeld(global, "suspend"),
       writer: writerOf(global) !== undefined,
       navigation: navigationTrees(global) !== undefined,
+      screensaverSettings: screensaverSettingsOf(global) !== undefined,
     }),
   };
 }

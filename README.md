@@ -19,12 +19,15 @@ where the client holds the Quick Access panel, the rows of its own Quick Access 
 of its game menu, tells when apps start and stop, the system sleeps and wakes and the user goes
 idle, reads and writes how long the client waits before its own screensaver shows and before it
 suspends, tells whether that screensaver shows, and finds the mark the client draws on game art for
-how well a game runs on the device.
+how well a game runs on the device. It also reads the client's stores and state: the apps it knows,
+the user's collections, the account, friends, downloads, screenshots, controllers, the battery, the
+main window and the client's own texts.
 
 It replaces no function and adds no global. To confirm a component it runs it once outside the
 client's tree; while that lasts it puts its own dispatcher in React's hooks slot, and gives the slot
-back as it found it. To tell the apps' lifecycle it registers with the client, only while you
-listen. It writes the client's idle timeouts only when you send them. Apart from that it only reads.
+back as it found it. To tell the apps' lifecycle and the client's other notices it registers with
+the client, only while you listen. It writes the client's idle timeouts only when you send them, and
+asks the client to load an app's details only when you ask. Apart from that it only reads.
 A component it cannot tie to the client is left out, with the reason, and you draw your own piece in
 its place.
 
@@ -272,9 +275,136 @@ you read before you write. `setSuspendTimeouts` works the same way and changes w
 sleeps, so send it only what the user chose.
 
 `screensaverShown()` is `true` while the client's screensaver popup is mounted, and `undefined`
-when the client offers no gamepad navigation to tell it by. `report()` says whether the client holds
-the store, which sides it holds for each timer, whether it offers the write and whether it offers
-the navigation.
+when the client offers no gamepad navigation to tell it by. `slideshowScreenshots()` gives the
+choice of screenshots the client's slideshow screensaver shows, as the client keeps it. `report()`
+says whether the client holds the store, which sides it holds for each timer, whether it offers the
+write and the navigation, and whether it holds the screensaver's own settings.
+
+## Client stores
+
+More readers give what the client's stores and scripting object hold, one family each. They share
+one way of working: each takes `{ global }`, the object the client keeps them on, the global one by
+default; each ask reads the client anew and answers a frozen copy, with a field the client does not
+hold, or holds as another kind, left out; nothing throws, and a promise never rejects. A reader with
+a `subscribe` registers with the client for its first listener and takes the registration off with
+its last. Each has a `report()` that says what the client offers now, apart from what it answers.
+
+### Apps
+
+```ts
+import { createAppDetailsStore, createAppStore } from "@open-gaming-tools/steam";
+
+const apps = createAppStore({ storeCategories: [28] });
+apps.overview(620); // { appId: 620, name: "Portal 2", installed: true, minutesPlayed: 754, … }
+apps.overviews(); // every app the store lists
+apps.tagName(492); // "Indie"
+await apps.achievements(620); // [{ achieved: true }, …]
+const stop = apps.subscribe(() => console.log("an overview changed"));
+
+const details = createAppDetailsStore();
+await details.requestDetails(620); // asks the client to load them
+details.details(620); // { developer: "Valve", publisher: "Valve", assets: { header, hero, logo } }
+await details.requestDescriptions(620);
+details.descriptions(620); // { short: "…", full: "…" }
+```
+
+An overview whose client object keeps no list of store features is asked for the ones in
+`storeCategories`, one at a time. `details()` and `descriptions()` give only what the client has
+already loaded: ask it to load first, then read.
+
+### Collections
+
+```ts
+import { createCollectionStore } from "@open-gaming-tools/steam";
+
+const collections = createCollectionStore();
+collections.ready(); // true once the client has filled its list of every app
+collections.collections(); // [{ id: "favorite", name: "Favorites", dynamic: false, appIds }, …]
+collections.collection("favorite");
+collections.hidden(620); // false
+collections.subscribe(() => console.log("the collections changed"));
+```
+
+`collections()` lists the user's own collections, then the one of the apps installed here, and is
+empty until `ready()`. `appIds` holds every app of a collection, `visibleAppIds` the ones it shows.
+
+### The account, friends and downloads
+
+```ts
+import {
+  createAccount,
+  createDownloadQueue,
+  createFriendStore,
+} from "@open-gaming-tools/steam";
+
+createAccount().user(); // { steamId: "76561198000000000", countryCode: "BR" }
+createAccount().clientCountryCode(); // "BR"
+createFriendStore().friends(); // [{ avatarHash, playingAppId: 620, lastSeenPlayingAppId, … }]
+createDownloadQueue().items(); // [{ appId: 620, completed: false }]
+```
+
+`user()` is `undefined` while nobody is signed in, and `friends()` until the client has made its
+list. The queue is this device's.
+
+### Screenshots and roaming storage
+
+```ts
+import { createRoamingStorage, createScreenshots } from "@open-gaming-tools/steam";
+
+const screenshots = createScreenshots();
+const count = (await screenshots.count()) ?? 0;
+await screenshots.range(0, Math.min(count, 10)); // [{ appId: 620, path: "https://…" }]
+
+await createRoamingStorage().read("my-plugin.settings"); // the text, or undefined
+```
+
+Both ask the client each time and settle to `undefined` when it gives nothing. Roaming storage is
+only read here.
+
+### The battery, the system and controllers
+
+```ts
+import { createBattery, createControllers, createSystemInfo } from "@open-gaming-tools/steam";
+
+const battery = createBattery();
+battery.subscribe((report) => console.log(report.level)); // 0 to 1
+battery.last(); // { hasBattery: true, state: 1, power: 1, level: 0.82 }
+
+const system = createSystemInfo();
+await system.info(); // { osVariantId: "steamdeck", steamUiVersion, steamVersion, clientVersion }
+system.subscribeDisplay(() => console.log("the display changed"));
+
+const controllers = createControllers();
+controllers.counts(); // { bound: 1, unbound: 0 }
+controllers.subscribe(() => console.log(controllers.counts()));
+```
+
+The client tells the battery only by its notice, so `last()` is `undefined` until a listener has
+heard one. A registration the client gives no way to take off, the battery's or any other, is kept
+for as long as the reader lives and never made twice.
+
+### The main window and the client's texts
+
+```ts
+import {
+  createClientAddresses,
+  createClientTexts,
+  createMainWindow,
+} from "@open-gaming-tools/steam";
+
+const main = createMainWindow();
+main.view(); // the main window, with its document
+main.path(); // "/library/home"
+main.sideMenu(); // 0 while no side menu is open
+main.subscribe(() => console.log(main.path()));
+
+createClientTexts().text("#Settings_Title"); // the client's text in the user's language
+createClientAddresses().address("StoreFrontPage"); // an address the client keeps by name
+```
+
+The client may make its main window again, so every ask reads it anew; a listener stays with the
+window it was registered on until the last one leaves. A text the client does not know, which it
+answers with the token itself, is `undefined`.
 
 ## Compatibility mark
 
@@ -310,7 +440,8 @@ React's hooks for that call is refused. `report()` says why it is absent: `not-r
 `@open-gaming-tools/steam/engine` exports what the readers are built from: the reads of a value's
 shape, the index of the mounted tree, the criteria records with their validation and evaluation,
 the simulated render, the member table, the places' records and reads, the reads of an app id and
-of a lifetime notice, and the read and the message of the idle timeouts. A host that reaches more of
+of a lifetime notice, the read and the message of the idle timeouts, and the reads of each store's
+objects with the readers over a given object. A host that reaches more of
 the client than the tree composes a wider port from them. A plugin has no use for it, and it makes
 no stability promise before 1.0.
 

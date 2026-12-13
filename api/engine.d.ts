@@ -1,11 +1,150 @@
 type AbsentReason = "not-read" | "not-found" | "several-candidates" | "confirmation-failed" | "unverified" | "unconfirmed-build" | "not-clients-react" | "no-tree" | "withheld" | "failed" | "not-reached";
+interface Account {
+    user(): SignedInUser | undefined;
+    clientCountryCode(): string | undefined;
+    report(): AccountReport;
+}
+interface AccountDeps {
+    readonly global: object;
+}
+declare function accountOver(deps: AccountDeps): Account;
+interface AccountReport {
+    readonly state: boolean;
+    readonly signedIn: boolean;
+}
+declare function achievementsOf(answer: unknown): readonly AppAchievement[] | undefined;
 declare function ancestorsOf(record: unknown, depth: number): unknown[];
 declare function anchorPlaceOf(rows: QuickAccessTabRows, anchor: QuickAccessAnchor): Omit<QuickAccessAnchorPoint, "navigation"> | null;
+interface AppAchievement {
+    readonly achieved: boolean;
+}
+interface AppAssets {
+    readonly header?: string;
+    readonly hero?: string;
+    readonly logo?: string;
+}
+interface AppCopy {
+    readonly clientId?: string;
+    readonly installed?: boolean;
+    readonly displayStatus?: number;
+    readonly statusPercentage?: number;
+    readonly bytesToDownload?: number;
+    readonly bytesToStage?: number;
+    readonly availableHere?: boolean;
+    readonly invalidOsType?: boolean;
+}
+interface AppDescriptions {
+    readonly short?: string;
+    readonly full?: string;
+}
+declare function appDescriptionsOf(raw: unknown): AppDescriptions | undefined;
+interface AppDetails {
+    readonly developer?: string;
+    readonly publisher?: string;
+    readonly assets?: AppAssets;
+}
+interface AppDetailsDeps {
+    readonly global: object;
+}
+declare function appDetailsOf(raw: unknown): AppDetails | undefined;
+declare function appDetailsOver(deps: AppDetailsDeps): AppDetailsStore;
+interface AppDetailsReport {
+    readonly store: boolean;
+    readonly loaded: boolean;
+    readonly descriptions: boolean;
+    readonly detailsRequest: boolean;
+    readonly descriptionsRequest: boolean;
+}
+interface AppDetailsStore {
+    details(appId: number): AppDetails | undefined;
+    descriptions(appId: number): AppDescriptions | undefined;
+    requestDetails(appId: number): Promise<void>;
+    requestDescriptions(appId: number): Promise<void>;
+    report(): AppDetailsReport;
+}
 declare function appIdOf(value: unknown): number | undefined;
 declare function appOfOverview(overview: unknown, props?: GameMenuProps): number | null;
+interface AppOverview {
+    readonly appId: number;
+    readonly name?: string;
+    readonly sortAs?: string;
+    readonly type?: number;
+    readonly visible?: boolean;
+    readonly installed?: boolean;
+    readonly sizeOnDisk?: number;
+    readonly minutesPlayed?: number;
+    readonly minutesPlayedTwoWeeks?: number;
+    readonly lastPlayed?: number;
+    readonly lastPlayedHere?: number;
+    readonly purchased?: number;
+    readonly recentActivity?: number;
+    readonly originalRelease?: number;
+    readonly steamRelease?: number;
+    readonly metacriticScore?: number;
+    readonly reviewPercentage?: number;
+    readonly deckCompatibility?: number;
+    readonly steamOsCompatibility?: number;
+    readonly compatibilityPacked?: number;
+    readonly controllerSupport?: number;
+    readonly displayStatus?: number;
+    readonly statusPercentage?: number;
+    readonly cloudAvailable?: boolean;
+    readonly borrowed?: boolean;
+    readonly iconHash?: string;
+    readonly cacheVersion?: string;
+    readonly capsuleFile?: string;
+    readonly storeCategories?: readonly number[];
+    readonly storeTags?: readonly number[];
+    readonly contentDescriptors?: readonly number[];
+    readonly copies?: readonly AppCopy[];
+    readonly remoteCopies?: readonly AppCopy[];
+}
+declare function appOverviewOf(raw: unknown, storeCategories?: readonly number[]): AppOverview | undefined;
+interface AppStore {
+    overview(appId: number): AppOverview | undefined;
+    overviews(): readonly AppOverview[];
+    tagName(tag: number): string | undefined;
+    achievements(appId: number): Promise<readonly AppAchievement[] | undefined>;
+    subscribe(listener: () => void): () => void;
+    report(): AppStoreReport;
+}
+interface AppStoreDeps {
+    readonly global: object;
+    readonly storeCategories?: readonly number[];
+}
+declare function appStoreOver(deps: AppStoreDeps): AppStore;
+interface AppStoreReport {
+    readonly store: boolean;
+    readonly listed: number;
+    readonly lookup: boolean;
+    readonly tagNames: boolean;
+    readonly notices: boolean;
+    readonly achievements: boolean;
+}
 declare function arrayInElements(props: unknown, test: (array: unknown[]) => boolean, limit: number): unknown[] | null;
 declare function arraysIn(props: unknown): unknown[][];
 declare const asRecord: (value: unknown) => RecordLike | null;
+interface Battery {
+    last(): BatteryReport | undefined;
+    subscribe(listener: (report: BatteryReport) => void): () => void;
+    report(): BatteryStateReport;
+}
+interface BatteryDeps {
+    readonly global: object;
+}
+declare function batteryOver(deps: BatteryDeps): Battery;
+interface BatteryReport {
+    readonly hasBattery: boolean;
+    readonly state?: number;
+    readonly power?: number;
+    readonly level?: number;
+    readonly secondsLeft?: number;
+}
+declare function batteryReportOf(notice: unknown): BatteryReport | undefined;
+interface BatteryStateReport {
+    readonly notice: boolean;
+    readonly registered: boolean;
+}
 type ButtonCodes = Readonly<Partial<Record<ButtonName, number>>>;
 declare function buttonCodesFrom(client: unknown, recorded?: ButtonCodes): ButtonCodes | undefined;
 type ButtonName = "OK" | "CANCEL" | "SECONDARY" | "OPTIONS" | "DIR_UP" | "DIR_DOWN" | "DIR_LEFT" | "DIR_RIGHT" | "BUMPER_LEFT" | "BUMPER_RIGHT" | "TRIGGER_LEFT" | "TRIGGER_RIGHT" | "SELECT" | "START";
@@ -18,6 +157,18 @@ interface Candidate {
 declare function classAritiesOf(value: unknown): number[] | null;
 declare function classMembersOf(value: unknown): number | null;
 declare function classStaticsOf(value: unknown): number | null;
+interface ClientAddresses {
+    address(name: string): string | undefined;
+    report(): ClientAddressesReport;
+}
+interface ClientAddressesDeps {
+    readonly global: object;
+}
+declare function clientAddressesOver(deps: ClientAddressesDeps): ClientAddresses;
+interface ClientAddressesReport {
+    readonly store: boolean;
+    readonly addresses: boolean;
+}
 declare function clientBuildOf(userAgent: string): string | null;
 type ClientComponent<Props> = (props: Props) => null;
 interface ClientPlaces {
@@ -48,6 +199,7 @@ interface ClientSettings {
     suspendTimeouts(): IdleTimeouts | undefined;
     setSuspendTimeouts(timeouts: IdleTimeouts): SettingsWrite;
     screensaverShown(): boolean | undefined;
+    slideshowScreenshots(): string | undefined;
     report(): ClientSettingsReport;
 }
 interface ClientSettingsReport {
@@ -56,8 +208,24 @@ interface ClientSettingsReport {
     readonly suspendTimeouts: readonly PowerSource[];
     readonly writer: boolean;
     readonly navigation: boolean;
+    readonly screensaverSettings: boolean;
 }
 declare function clientsReact(React: unknown, roots: readonly unknown[], limit: number): ConfirmationResult;
+declare function clientTextOf(answer: unknown): string | undefined;
+interface ClientTexts {
+    text(token: string): string | undefined;
+    fallbackText(token: string): string | undefined;
+    report(): ClientTextsReport;
+}
+interface ClientTextsDeps {
+    readonly global: object;
+}
+declare function clientTextsOver(deps: ClientTextsDeps): ClientTexts;
+interface ClientTextsReport {
+    readonly manager: boolean;
+    readonly text: boolean;
+    readonly fallback: boolean;
+}
 interface ClientUi {
     readonly map: ClientUiMap;
     read(): Promise<ClientUiReport>;
@@ -97,6 +265,34 @@ interface ClientUiReport {
     readonly members: readonly MemberReport[];
 }
 declare const CODES_BUILDS: readonly VerifiedBuild[];
+interface Collection {
+    readonly id: string;
+    readonly name?: string;
+    readonly dynamic: boolean;
+    readonly appIds?: readonly number[];
+    readonly visibleAppIds?: readonly number[];
+}
+declare function collectionAppIdsOf(list: unknown): readonly number[] | undefined;
+declare function collectionOf(raw: unknown): Collection | undefined;
+interface CollectionStore {
+    ready(): boolean;
+    collections(): readonly Collection[];
+    collection(id: string): Collection | undefined;
+    hidden(appId: number): boolean | undefined;
+    subscribe(listener: () => void): () => void;
+    report(): CollectionStoreReport;
+}
+interface CollectionStoreDeps {
+    readonly global: object;
+}
+declare function collectionStoreOver(deps: CollectionStoreDeps): CollectionStore;
+interface CollectionStoreReport {
+    readonly store: boolean;
+    readonly stored: boolean;
+    readonly lookup: boolean;
+    readonly hidden: boolean;
+    readonly notices: boolean;
+}
 declare const committedRoot: (panelRoot: unknown) => RecordLike | null;
 type Component<Path extends string> = ClientComponent<MemberProps<Path>>;
 declare function confirm(record: CriteriaRecord, candidate: Candidate, ctx: ConfirmationContext): ConfirmationResult;
@@ -138,6 +334,26 @@ interface ConfirmationResult {
 }
 declare function containerRecordOf(node: Node): unknown;
 declare function contextScope(given?: Partial<ClientScope>): ClientScope;
+interface ControllerCounts {
+    readonly bound: number;
+    readonly unbound?: number;
+}
+interface Controllers {
+    counts(): ControllerCounts | undefined;
+    subscribe(listener: () => void): () => void;
+    report(): ControllersReport;
+}
+interface ControllersDeps {
+    readonly global: object;
+}
+declare function controllersOver(deps: ControllersDeps): Controllers;
+interface ControllersReport {
+    readonly store: boolean;
+    readonly bound: boolean;
+    readonly unbound: boolean;
+    readonly notices: number;
+    readonly registered: number;
+}
 interface CriteriaGroup {
     readonly name: string;
     readonly criteria: readonly Criterion[];
@@ -298,6 +514,23 @@ interface DispatcherSlot {
 }
 declare function dispatcherSlotOf(React: object): SlotFound;
 declare function documentHasRecord(document: Document): boolean;
+interface DownloadItem {
+    readonly appId: number;
+    readonly completed?: boolean;
+}
+declare function downloadItemOf(raw: unknown): DownloadItem | undefined;
+interface DownloadQueue {
+    items(): readonly DownloadItem[];
+    report(): DownloadQueueReport;
+}
+interface DownloadQueueDeps {
+    readonly global: object;
+}
+declare function downloadQueueOver(deps: DownloadQueueDeps): DownloadQueue;
+interface DownloadQueueReport {
+    readonly store: boolean;
+    readonly queue: boolean;
+}
 interface ElementLike {
     readonly type?: unknown;
     readonly key?: unknown;
@@ -333,6 +566,25 @@ interface EvaluationContext {
 }
 declare function fingerprintOf(record: CriteriaRecord, relied?: readonly ReliedMember[]): string;
 declare function firstHostNode(record: unknown, limit: number): Node | null;
+interface Friend {
+    readonly avatarHash?: string;
+    readonly playingAppId?: number;
+    readonly lastSeenPlayingAppId?: number;
+    readonly lastSeenPlaying?: number;
+}
+declare function friendOf(raw: unknown): Friend;
+interface FriendStore {
+    friends(): readonly Friend[] | undefined;
+    report(): FriendStoreReport;
+}
+interface FriendStoreDeps {
+    readonly global: object;
+}
+declare function friendStoreOver(deps: FriendStoreDeps): FriendStore;
+interface FriendStoreReport {
+    readonly store: boolean;
+    readonly list: boolean;
+}
 declare function functionMarkers(fn: unknown): string[];
 declare const GAME_MENU_PROPS: Readonly<{
     overview: "overview";
@@ -401,6 +653,23 @@ interface Lifetime {
     readonly running: boolean;
 }
 declare function lifetimeOf(notice: unknown): Lifetime | undefined;
+interface MainWindow {
+    view(): Window | undefined;
+    path(): string | undefined;
+    sideMenu(): number | undefined;
+    subscribe(listener: () => void): () => void;
+    report(): MainWindowReport;
+}
+interface MainWindowDeps {
+    readonly global: object;
+}
+declare function mainWindowOver(deps: MainWindowDeps): MainWindow;
+interface MainWindowReport {
+    readonly instance: boolean;
+    readonly view: boolean;
+    readonly history: boolean;
+    readonly menus: boolean;
+}
 declare const MEMBER_RECORDS: readonly CriteriaRecord[];
 type MemberProps<Path extends string> = {
     readonly [Name in keyof ReliedOf<Path>]?: KindValues[Extract<ReliedOf<Path>[Name], ReliedKind>];
@@ -692,6 +961,17 @@ declare function resolveRecord(record: CriteriaRecord, results: readonly {
     groups: GroupResult;
 }[]): Outcome;
 declare const RETRIES = 8;
+interface RoamingStorage {
+    read(key: string): Promise<string | undefined>;
+    report(): RoamingStorageReport;
+}
+interface RoamingStorageDeps {
+    readonly global: object;
+}
+declare function roamingStorageOver(deps: RoamingStorageDeps): RoamingStorage;
+interface RoamingStorageReport {
+    readonly read: boolean;
+}
 declare const rootCommitted: (panelRoot: unknown) => boolean;
 interface RootContainer {
     readonly node: Node;
@@ -702,6 +982,24 @@ type Row = (typeof RELIED_PROPS)[number];
 type RowOf<Path extends string> = Extract<Row, {
     readonly path: Path;
 }>;
+interface Screenshot {
+    readonly appId: number;
+    readonly path: string;
+}
+declare function screenshotOf(raw: unknown): Screenshot | undefined;
+interface Screenshots {
+    count(): Promise<number | undefined>;
+    range(start: number, end: number): Promise<readonly Screenshot[] | undefined>;
+    report(): ScreenshotsReport;
+}
+interface ScreenshotsDeps {
+    readonly global: object;
+}
+declare function screenshotsOver(deps: ScreenshotsDeps): Screenshots;
+interface ScreenshotsReport {
+    readonly count: boolean;
+    readonly range: boolean;
+}
 type SearchReason = "not-found" | "several-candidates" | "confirmation-failed" | "unverified";
 interface SettingsDeps {
     readonly global: object;
@@ -716,6 +1014,11 @@ type SettingsWrite = {
 };
 declare function settleRecord(record: CriteriaRecord, pool: readonly Candidate[], ctx: ConfirmationContext, options: ResolveOptions): Promise<Resolution>;
 declare function shapeOf(candidate: Candidate): string;
+interface SignedInUser {
+    readonly steamId: string;
+    readonly countryCode?: string;
+}
+declare function signedInUserOf(user: unknown): SignedInUser | undefined;
 interface SimulateDeps {
     readonly now: () => number;
     readonly renderLimit: number;
@@ -733,10 +1036,32 @@ type SimulationResult = {
     readonly restored: boolean;
     readonly overran: boolean;
 };
+declare function slideshowScreenshotsOf(settings: unknown): string | undefined;
 interface SlotFound {
     readonly slot: DispatcherSlot | null;
     readonly tried: number;
     readonly restored: boolean;
+}
+interface SystemInfo {
+    readonly osVariantId?: string;
+    readonly steamUiVersion?: string;
+    readonly steamVersion?: number;
+    readonly clientVersion?: string;
+}
+interface SystemInfoDeps {
+    readonly global: object;
+}
+declare function systemInfoOf(raw: unknown): SystemInfo | undefined;
+declare function systemInfoOver(deps: SystemInfoDeps): SystemInfoReader;
+interface SystemInfoReader {
+    info(): Promise<SystemInfo | undefined>;
+    subscribeDisplay(listener: () => void): () => void;
+    report(): SystemInfoReport;
+}
+interface SystemInfoReport {
+    readonly info: boolean;
+    readonly displayNotice: boolean;
+    readonly displayRegistered: boolean;
 }
 declare function tabContentOf(panelRoot: unknown, key: number): Element | null;
 declare function tabNavigationOf(holder: Element, content: Element): QuickAccessNavigation | null;
@@ -756,14 +1081,22 @@ interface VerifiedBuild {
 declare function walk(from: unknown, visit: (record: unknown) => boolean | undefined, limit: number, enter?: (record: unknown) => boolean): number;
 declare function wrappersAmong(types: readonly unknown[], index: MountedIndex): Set<unknown>;
 export {
+  AccountDeps,
+  AppDetailsDeps,
+  AppStoreDeps,
+  BatteryDeps,
   ButtonCodes,
   ButtonName,
   CODES_BUILDS,
   Candidate,
+  ClientAddressesDeps,
   ClientScope,
+  ClientTextsDeps,
+  CollectionStoreDeps,
   Confirmation,
   ConfirmationContext,
   ConfirmationResult,
+  ControllersDeps,
   CriteriaGroup,
   CriteriaRecord,
   Criterion,
@@ -772,13 +1105,16 @@ export {
   CustomCriterionKeys,
   DescriptorShape,
   DispatcherSlot,
+  DownloadQueueDeps,
   EvaluationContext,
+  FriendStoreDeps,
   GAME_MENU_PROPS,
   GAME_MENU_RECORD,
   GameMenuProps,
   GroupResult,
   IdleTimer,
   MEMBER_RECORDS,
+  MainWindowDeps,
   MenuList,
   MenuParts,
   MountedIndex,
@@ -806,40 +1142,63 @@ export {
   ReliedMember,
   Resolution,
   ResolveOptions,
+  RoamingStorageDeps,
   RootContainer,
+  ScreenshotsDeps,
   SearchReason,
   SettingsDeps,
+  SystemInfoDeps,
   ValueKind,
   VerifiedBuild,
+  accountOver,
+  achievementsOf,
   ancestorsOf,
   anchorPlaceOf,
+  appDescriptionsOf,
+  appDetailsOf,
+  appDetailsOver,
   appIdOf,
   appOfOverview,
+  appOverviewOf,
+  appStoreOver,
   arrayInElements,
   arraysIn,
   asRecord,
+  batteryOver,
+  batteryReportOf,
   buttonCodesFrom,
   classAritiesOf,
   classMembersOf,
   classStaticsOf,
+  clientAddressesOver,
   clientBuildOf,
+  clientTextOf,
+  clientTextsOver,
   clientsReact,
+  collectionAppIdsOf,
+  collectionOf,
+  collectionStoreOver,
   committedRoot,
   confirm,
   containerRecordOf,
   contextScope,
+  controllersOver,
   criterionPasses,
   dataProvidedAbove,
   descriptorCode,
   descriptorShape,
   dispatcherSlotOf,
   documentHasRecord,
+  downloadItemOf,
+  downloadQueueOver,
   elementsIn,
   enumKeys,
   evaluateCheap,
   evaluateDeferred,
   fingerprintOf,
   firstHostNode,
+  friendOf,
+  friendStoreOver,
   functionMarkers,
   hasAlternate,
   hookStates,
@@ -861,6 +1220,7 @@ export {
   keyedListOf,
   kindOf,
   lifetimeOf,
+  mainWindowOver,
   memoizedListOf,
   menuListOf,
   menuPartsOf,
@@ -889,12 +1249,19 @@ export {
   renderPasses,
   renderSlot,
   resolveRecord,
+  roamingStorageOver,
   rootCommitted,
   rootContainersOf,
+  screenshotOf,
+  screenshotsOver,
   settingsOver,
   settleRecord,
   shapeOf,
+  signedInUserOf,
   simulateRender,
+  slideshowScreenshotsOf,
+  systemInfoOf,
+  systemInfoOver,
   tabContentOf,
   tabNavigationOf,
   tabRowsOf,

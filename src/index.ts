@@ -1,11 +1,25 @@
+import { type Account, accountOver } from "./account";
+import { type AppDetailsStore, appDetailsOver } from "./app-details";
 import { type AppLifecycle, type LifecycleNotice, lifecycleOver } from "./app-lifecycle";
+import { type AppStore, appStoreOver } from "./app-store";
+import { type Battery, batteryOver } from "./battery";
+import { type ClientAddresses, clientAddressesOver } from "./client-addresses";
 import { type ClientPlaces, placesOver } from "./client-places";
 import { type ClientSettings, settingsOver } from "./client-settings";
+import { type ClientTexts, clientTextsOver } from "./client-texts";
 import { type ClientUi, type PluginRoot, readerOver } from "./client-ui";
+import { type CollectionStore, collectionStoreOver } from "./collection-store";
 import { type CompatibilityMark, compatibilityMarkOver } from "./compatibility-mark";
+import { type Controllers, controllersOver } from "./controllers";
+import { type DownloadQueue, downloadQueueOver } from "./download-queue";
+import { type FriendStore, friendStoreOver } from "./friend-store";
 import type { OwnElement } from "./game-menu";
+import { type MainWindow, mainWindowOver } from "./main-window";
 import { type QuickAccessSections, sectionsOver } from "./quick-access-sections";
+import { type RoamingStorage, roamingStorageOver } from "./roaming-storage";
 import { contextScope, globalObject } from "./scope";
+import { type Screenshots, screenshotsOver } from "./screenshots";
+import { type SystemInfoReader, systemInfoOver } from "./system-info";
 
 export type {
   AbsentReason,
@@ -52,6 +66,30 @@ export type {
   LifecycleNotice,
   RunningApp,
 } from "./app-lifecycle";
+export type { AppAchievement, AppCopy, AppOverview, AppStore, AppStoreReport } from "./app-store";
+export type { Account, AccountReport, SignedInUser } from "./account";
+export type { Battery, BatteryReport, BatteryStateReport } from "./battery";
+export type {
+  Collection,
+  CollectionStore,
+  CollectionStoreReport,
+} from "./collection-store";
+export type {
+  AppAssets,
+  AppDescriptions,
+  AppDetails,
+  AppDetailsReport,
+  AppDetailsStore,
+} from "./app-details";
+export type { DownloadItem, DownloadQueue, DownloadQueueReport } from "./download-queue";
+export type { Friend, FriendStore, FriendStoreReport } from "./friend-store";
+export type { Screenshot, Screenshots, ScreenshotsReport } from "./screenshots";
+export type { ClientTexts, ClientTextsReport } from "./client-texts";
+export type { ClientAddresses, ClientAddressesReport } from "./client-addresses";
+export type { SystemInfo, SystemInfoReader, SystemInfoReport } from "./system-info";
+export type { ControllerCounts, Controllers, ControllersReport } from "./controllers";
+export type { MainWindow, MainWindowReport } from "./main-window";
+export type { RoamingStorage, RoamingStorageReport } from "./roaming-storage";
 export type {
   ClientSettings,
   ClientSettingsReport,
@@ -199,6 +237,244 @@ export interface ClientSettingsOptions {
  */
 export function createClientSettings(options: ClientSettingsOptions = {}): ClientSettings {
   return settingsOver({ global: options.global ?? globalObject() });
+}
+
+/** What the readers of the client's stores and state take; every option may be left out. */
+export interface ClientStoreOptions {
+  /** The object the client keeps its stores and scripting object on; the global one by default. */
+  readonly global?: object;
+}
+
+/** What `createAppStore` takes; every option may be left out. */
+export interface AppStoreOptions extends ClientStoreOptions {
+  /**
+   * The store features to ask an overview that keeps no list of them, one at a time; without
+   * them such an overview gives no `storeCategories`.
+   */
+  readonly storeCategories?: readonly number[];
+}
+
+/**
+ * Makes a reader of the apps the client knows: each app's overview, the names of the store's tags,
+ * the signed-in user's achievements in an app and the notice of an overview changing. Each ask
+ * reads the client anew and answers a frozen copy.
+ *
+ * @example
+ * ```ts
+ * const apps = createAppStore();
+ * apps.overview(620)?.name; // "Portal 2"
+ * const stop = apps.subscribe(() => console.log("an overview changed"));
+ * stop();
+ * ```
+ * @since 0.4.0
+ */
+export function createAppStore(options: AppStoreOptions = {}): AppStore {
+  return appStoreOver({
+    global: options.global ?? globalObject(),
+    storeCategories: options.storeCategories,
+  });
+}
+
+/**
+ * Makes a reader of the signed-in account: its SteamID64 and country, read anew at each ask.
+ *
+ * @example
+ * ```ts
+ * const account = createAccount();
+ * account.user()?.steamId; // "76561198000000000"
+ * ```
+ * @since 0.4.0
+ */
+export function createAccount(options: ClientStoreOptions = {}): Account {
+  return accountOver({ global: options.global ?? globalObject() });
+}
+
+/**
+ * Makes a reader of the battery, from the client's notice of each change. Nothing registers with
+ * the client until the first listener subscribes.
+ *
+ * @example
+ * ```ts
+ * const battery = createBattery();
+ * const stop = battery.subscribe((report) => console.log(report.level));
+ * battery.last(); // { hasBattery: true, state: 1, power: 1, level: 0.82 }
+ * ```
+ * @since 0.4.0
+ */
+export function createBattery(options: ClientStoreOptions = {}): Battery {
+  return batteryOver({ global: options.global ?? globalObject() });
+}
+
+/**
+ * Makes a reader of the user's collections: the ones the user keeps and the one of the apps
+ * installed here, with the apps each holds, and whether the user hid an app. Each ask reads the
+ * client anew; nothing listens to the client until the first listener subscribes.
+ *
+ * @example
+ * ```ts
+ * const collections = createCollectionStore();
+ * if (collections.ready()) collections.collections().map((one) => one.name);
+ * const stop = collections.subscribe(() => console.log("the collections changed"));
+ * stop();
+ * ```
+ * @since 0.4.0
+ */
+export function createCollectionStore(options: ClientStoreOptions = {}): CollectionStore {
+  return collectionStoreOver({ global: options.global ?? globalObject() });
+}
+
+/**
+ * Makes a reader of the details and descriptions the client has loaded for an app, and the asks
+ * that make it load them.
+ *
+ * @example
+ * ```ts
+ * const details = createAppDetailsStore();
+ * await details.requestDetails(620);
+ * details.details(620)?.developer; // "Valve"
+ * ```
+ * @since 0.4.0
+ */
+export function createAppDetailsStore(options: ClientStoreOptions = {}): AppDetailsStore {
+  return appDetailsOver({ global: options.global ?? globalObject() });
+}
+
+/**
+ * Makes a reader of this device's download queue.
+ *
+ * @example
+ * ```ts
+ * const queue = createDownloadQueue();
+ * queue.items(); // [{ appId: 620, completed: false }]
+ * ```
+ * @since 0.4.0
+ */
+export function createDownloadQueue(options: ClientStoreOptions = {}): DownloadQueue {
+  return downloadQueueOver({ global: options.global ?? globalObject() });
+}
+
+/**
+ * Makes a reader of what the user's friends play, now and last.
+ *
+ * @example
+ * ```ts
+ * const friends = createFriendStore();
+ * friends.friends()?.filter((friend) => friend.playingAppId === 620).length;
+ * ```
+ * @since 0.4.0
+ */
+export function createFriendStore(options: ClientStoreOptions = {}): FriendStore {
+  return friendStoreOver({ global: options.global ?? globalObject() });
+}
+
+/**
+ * Makes a reader of the screenshots kept on this device, of every app.
+ *
+ * @example
+ * ```ts
+ * const screenshots = createScreenshots();
+ * const count = (await screenshots.count()) ?? 0;
+ * const latest = await screenshots.range(0, Math.min(count, 10));
+ * ```
+ * @since 0.4.0
+ */
+export function createScreenshots(options: ClientStoreOptions = {}): Screenshots {
+  return screenshotsOver({ global: options.global ?? globalObject() });
+}
+
+/**
+ * Makes a reader of the client's own texts by their tokens, in the user's language or in the
+ * client's fallback one.
+ *
+ * @example
+ * ```ts
+ * const texts = createClientTexts();
+ * texts.text("#Settings_Title") ?? "Settings";
+ * ```
+ * @since 0.4.0
+ */
+export function createClientTexts(options: ClientStoreOptions = {}): ClientTexts {
+  return clientTextsOver({ global: options.global ?? globalObject() });
+}
+
+/**
+ * Makes a reader of the addresses the client keeps by name for its own pages.
+ *
+ * @example
+ * ```ts
+ * const addresses = createClientAddresses();
+ * addresses.address("StoreFrontPage"); // "https://store.steampowered.com/"
+ * ```
+ * @since 0.4.0
+ */
+export function createClientAddresses(options: ClientStoreOptions = {}): ClientAddresses {
+  return clientAddressesOver({ global: options.global ?? globalObject() });
+}
+
+/**
+ * Makes a reader of the system and the client's versions, and of the display's changes. Nothing
+ * registers with the client until the first listener subscribes.
+ *
+ * @example
+ * ```ts
+ * const system = createSystemInfo();
+ * (await system.info())?.osVariantId; // "steamdeck"
+ * const stop = system.subscribeDisplay(() => console.log("the display changed"));
+ * stop();
+ * ```
+ * @since 0.4.0
+ */
+export function createSystemInfo(options: ClientStoreOptions = {}): SystemInfoReader {
+  return systemInfoOver({ global: options.global ?? globalObject() });
+}
+
+/**
+ * Makes a reader of the controllers the client knows. Nothing registers with the client until the
+ * first listener subscribes.
+ *
+ * @example
+ * ```ts
+ * const controllers = createControllers();
+ * controllers.counts(); // { bound: 1, unbound: 0 }
+ * const stop = controllers.subscribe(() => console.log(controllers.counts()));
+ * stop();
+ * ```
+ * @since 0.4.0
+ */
+export function createControllers(options: ClientStoreOptions = {}): Controllers {
+  return controllersOver({ global: options.global ?? globalObject() });
+}
+
+/**
+ * Makes a reader of the client's main window: the window, the page it shows and the side menu
+ * open. Each ask reads the client anew, since the client may make the window again.
+ *
+ * @example
+ * ```ts
+ * const main = createMainWindow();
+ * main.path(); // "/library/home"
+ * const stop = main.subscribe(() => console.log(main.path()));
+ * stop();
+ * ```
+ * @since 0.4.0
+ */
+export function createMainWindow(options: ClientStoreOptions = {}): MainWindow {
+  return mainWindowOver({ global: options.global ?? globalObject() });
+}
+
+/**
+ * Makes a reader of the texts the client keeps for the account in its cloud, by key. It never
+ * writes.
+ *
+ * @example
+ * ```ts
+ * const storage = createRoamingStorage();
+ * const kept = await storage.read("my-plugin.settings");
+ * ```
+ * @since 0.4.0
+ */
+export function createRoamingStorage(options: ClientStoreOptions = {}): RoamingStorage {
+  return roamingStorageOver({ global: options.global ?? globalObject() });
 }
 
 /** What `createQuickAccessSections` takes. */

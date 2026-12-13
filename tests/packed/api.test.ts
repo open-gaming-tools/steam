@@ -37,11 +37,25 @@ const membersOf = (symbol: ts.Symbol): ts.Symbol[] =>
 
 // The functions a caller starts from, each shown with an example.
 const STARTS = [
+  "createAccount",
+  "createAppDetailsStore",
   "createAppLifecycle",
+  "createAppStore",
+  "createBattery",
+  "createClientAddresses",
   "createClientSettings",
+  "createClientTexts",
   "createClientUi",
+  "createCollectionStore",
   "createCompatibilityMark",
+  "createControllers",
+  "createDownloadQueue",
+  "createFriendStore",
+  "createMainWindow",
   "createQuickAccessSections",
+  "createRoamingStorage",
+  "createScreenshots",
+  "createSystemInfo",
 ];
 const withExample = (name: string) =>
   exported.some(

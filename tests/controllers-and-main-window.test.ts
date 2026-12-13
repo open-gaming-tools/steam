@@ -1,0 +1,168 @@
+import { describe, expect, it } from "vitest";
+import { createControllers, createMainWindow } from "../src/index";
+import { throwingOn } from "./throwing";
+
+type Listener = () => void;
+
+function input() {
+  const heard = { unbound: [] as Listener[], active: [] as Listener[] };
+  let taken = 0;
+  const register = (list: Listener[]) => (listener: Listener) => {
+    list.push(listener);
+    return { unregister: () => taken++ };
+  };
+  return {
+    Input: {
+      RegisterForUnboundControllerListChanges: register(heard.unbound),
+      RegisterForActiveControllerChanges: register(heard.active),
+    },
+    heard,
+    taken: () => taken,
+  };
+}
+
+describe("the controllers reader", () => {
+  it("counts the bound and unbound controllers, read anew at each ask", () => {
+    const bound = [{}, {}];
+    const store = { GetControllers: () => bound, GetUnboundControllers: () => new Set([{}]) };
+    const controllers = createControllers({ global: { ControllerStore: store } });
+    expect(controllers.counts()).toEqual({ bound: 2, unbound: 1 });
+    bound.pop();
+    expect(controllers.counts()).toEqual({ bound: 1, unbound: 1 });
+    expect(Object.isFrozen(controllers.counts())).toBe(true);
+  });
+
+  it("leaves out the unbound ones, or answers nothing, when the client does not list them", () => {
+    const fail = () => {
+      throw new Error("starting");
+    };
+    const only = { ControllerStore: { GetControllers: () => [], GetUnboundControllers: fail } };
+    expect(createControllers({ global: only }).counts()).toEqual({ bound: 0 });
+    for (const store of [{}, { GetControllers: () => 2 }, { GetControllers: fail }])
+      expect(createControllers({ global: { ControllerStore: store } }).counts()).toBeUndefined();
+    const none = createControllers({ global: {} });
+    expect(none.counts()).toBeUndefined();
+    expect(none.report()).toEqual({
+      store: false,
+      bound: false,
+      unbound: false,
+      notices: 0,
+      registered: 0,
+    });
+  });
+
+  it("registers for both notices with the first listener and takes them off with the last", () => {
+    const { Input, heard, taken } = input();
+    const controllers = createControllers({ global: { SteamClient: { Input } } });
+    let told = 0;
+    const first = controllers.subscribe(() => told++);
+    const second = controllers.subscribe(() => {});
+    expect(controllers.report()).toMatchObject({ notices: 2, registered: 2 });
+    heard.unbound[0]?.();
+    heard.active[0]?.();
+    expect(told).toBe(2);
+    first();
+    expect(taken()).toBe(0);
+    second();
+    expect(taken()).toBe(2);
+    expect(controllers.report().registered).toBe(0);
+  });
+
+  it("registers what the client offers, and nothing on a client without input", () => {
+    const { Input } = input();
+    const one = { RegisterForActiveControllerChanges: Input.RegisterForActiveControllerChanges };
+    const controllers = createControllers({ global: { SteamClient: { Input: one } } });
+    controllers.subscribe(() => {});
+    expect(controllers.report()).toMatchObject({ notices: 1, registered: 1 });
+    const none = createControllers({ global: { SteamClient: throwingOn({}, "Input") } });
+    none.subscribe(() => {})();
+    expect(none.report()).toMatchObject({ notices: 0, registered: 0 });
+  });
+});
+
+function mainWindow(path = "/library/home") {
+  const listeners = new Set<Listener>();
+  const history = {
+    location: { pathname: path },
+    listen(listener: Listener) {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+  };
+  const instance: Record<string, unknown> = {
+    BrowserWindow: window,
+    m_history: history,
+    m_MenuStore: { m_eOpenSideMenu: 0 },
+  };
+  const global = { SteamUIStore: { WindowStore: { GamepadUIMainWindowInstance: instance } } };
+  return { global, instance, history, listeners };
+}
+
+describe("the main window reader", () => {
+  it("gives the window, its page and the side menu open", () => {
+    const { global, instance } = mainWindow();
+    const main = createMainWindow({ global });
+    expect(main.view()).toBe(instance.BrowserWindow);
+    expect(main.path()).toBe("/library/home");
+    expect(main.sideMenu()).toBe(0);
+    expect(main.report()).toEqual({ instance: true, view: true, history: true, menus: true });
+  });
+
+  it("reads the window anew at each ask, as the client may make it again", () => {
+    const first = mainWindow();
+    const main = createMainWindow({ global: first.global });
+    first.history.location.pathname = "/settings";
+    expect(main.path()).toBe("/settings");
+    first.global.SteamUIStore.WindowStore.GamepadUIMainWindowInstance = mainWindow("/").instance;
+    expect(main.path()).toBe("/");
+  });
+
+  it("leaves out what is missing, of another kind or throws", () => {
+    const { global, instance } = mainWindow();
+    instance.BrowserWindow = { document: {} };
+    instance.m_MenuStore = { m_eOpenSideMenu: "1" };
+    throwingOn(instance, "m_history");
+    const main = createMainWindow({ global });
+    expect(main.view()).toBeUndefined();
+    expect(main.path()).toBeUndefined();
+    expect(main.sideMenu()).toBeUndefined();
+    expect(main.report()).toEqual({ instance: true, view: false, history: false, menus: true });
+  });
+
+  it("answers nothing on a client without the window", () => {
+    const main = createMainWindow({ global: {} });
+    expect(main.view()).toBeUndefined();
+    expect(main.path()).toBeUndefined();
+    main.subscribe(() => {})();
+    expect(main.report()).toEqual({ instance: false, view: false, history: false, menus: false });
+  });
+
+  it("listens to the history with the first listener and stops with the last", () => {
+    const { global, listeners } = mainWindow();
+    const main = createMainWindow({ global });
+    let told = 0;
+    const first = main.subscribe(() => told++);
+    const second = main.subscribe(() => {});
+    expect(listeners.size).toBe(1);
+    for (const listener of listeners) listener();
+    expect(told).toBe(1);
+    first();
+    expect(listeners.size).toBe(1);
+    second();
+    expect(listeners.size).toBe(0);
+  });
+
+  it("subscribes on a history that hands back no way to stop", () => {
+    const { global, history } = mainWindow();
+    let calls = 0;
+    history.listen = () => {
+      calls += 1;
+      return undefined as unknown as () => boolean;
+    };
+    const window = createMainWindow({ global });
+    expect(() => window.subscribe(() => {})()).not.toThrow();
+    window.subscribe(() => {});
+    expect(calls).toBe(1);
+    expect(window.report().history).toBe(true);
+  });
+});
