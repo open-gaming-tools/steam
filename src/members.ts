@@ -355,4 +355,7 @@ export const READ_ALONE: Readonly<Record<string, readonly VerifiedBuild[]>> = Ob
  * The builds whose button enumeration holds the recorded codes.
  * @category Member table
  */
-export const CODES_BUILDS: readonly VerifiedBuild[] = ON_ES_BUILD;
+export const CODES_BUILDS: readonly VerifiedBuild[] = Object.freeze([
+  ES_BUILD,
+  { build: "1797291921" },
+]);
