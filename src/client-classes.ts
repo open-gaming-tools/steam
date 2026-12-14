@@ -44,7 +44,7 @@ export interface ClientClasses {
   group(name: ClassGroupName): Readonly<Record<string, string>> | undefined;
   /** One class name of a group, by the client's key. */
   className(group: ClassGroupName, key: string): string | undefined;
-  /** The group and key a class name on the running client stands for, among the groups found. */
+  /** The group and key a class name in the client now stands for, among the groups found. */
   keyOf(className: string): { readonly group: ClassGroupName; readonly key: string } | undefined;
   /** What the reader finds now. */
   report(): ClientClassesReport;
@@ -150,7 +150,7 @@ function rulesOf(sheet: CSSStyleSheet): readonly CSSRule[] {
 
 const selectorOf = (rule: CSSRule) => (rule as CSSStyleRule).selectorText ?? "";
 
-// The wanted classes a sheet's selectors name, taken out of `left` as they are seen.
+// The wanted classes a sheet's selectors name, moved from `left` to `seen`.
 function seenIn(sheet: CSSStyleSheet, left: Set<string>, seen: Set<string>): void {
   for (const rule of rulesOf(sheet)) {
     const selector = selectorOf(rule);

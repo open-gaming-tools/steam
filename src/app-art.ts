@@ -43,7 +43,7 @@ export interface AppArtDeps {
   readonly assets: (appId: number) => AppAssets | undefined;
   /** Tells each time the client says an overview changed. */
   readonly overviewChanges: (listener: () => void) => () => void;
-  /** Runs a task after the current one. */
+  /** Calls a task after the current one. */
   readonly later: (task: () => void) => void;
 }
 

@@ -90,7 +90,7 @@ export interface ClientPlacesReport {
   readonly build: string | null;
   /** True when no place's record names that build. */
   readonly unnamedBuild: boolean;
-  /** How many reads have run. */
+  /** How many reads were made. */
   readonly reads: number;
   /** The mounted records the last read indexed. */
   readonly records: number;
@@ -547,7 +547,7 @@ export function placesOver(deps: PlacesDeps): ClientPlaces {
   };
   if (deps.records) refuseInvalid(placesIn(state));
   const listeners = new Set<() => void>();
-  let running: Promise<ClientPlacesReport> | null = null;
+  let nextReport: Promise<ClientPlacesReport> | null = null;
 
   async function read(): Promise<ClientPlacesReport> {
     const started = state.scope.now();
@@ -576,13 +576,13 @@ export function placesOver(deps: PlacesDeps): ClientPlaces {
       return state.tabs.value as QuickAccessTabs | null;
     },
     read: () => {
-      if (running) return running;
+      if (nextReport) return nextReport;
       if (!placesIn(state).some(wanted) && staleIn(state).length === 0)
         return Promise.resolve(reportOf(state));
-      running = read().finally(() => {
-        running = null;
+      nextReport = read().finally(() => {
+        nextReport = null;
       });
-      return running;
+      return nextReport;
     },
     report: () => reportOf(state),
     subscribe: (listener) => {

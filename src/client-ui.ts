@@ -64,7 +64,7 @@ export interface ClientUiReport {
   readonly reactVersion: string | null;
   /** Whether the React given is the one the client's own components were drawn with. */
   readonly clientsReact: boolean;
-  /** How many reads have run. */
+  /** How many reads were made. */
   readonly reads: number;
   /** The mounted records the last read indexed. */
   readonly records: number;
@@ -531,7 +531,7 @@ export function readerOver(deps: ReaderDeps): ClientUi {
     codes: null,
   };
   const listeners = new Set<() => void>();
-  let running: Promise<ClientUiReport> | null = null;
+  let nextReport: Promise<ClientUiReport> | null = null;
 
   const reportFailure = (path: string, detail: string): void => {
     const member = state.members.find((held) => held.path === path);
@@ -568,12 +568,12 @@ export function readerOver(deps: ReaderDeps): ClientUi {
       return map;
     },
     read: () => {
-      if (running) return running;
+      if (nextReport) return nextReport;
       if (!state.members.some(wanted)) return Promise.resolve(reportOf(state));
-      running = read().finally(() => {
-        running = null;
+      nextReport = read().finally(() => {
+        nextReport = null;
       });
-      return running;
+      return nextReport;
     },
     report: () => reportOf(state),
     subscribe: (listener) => {

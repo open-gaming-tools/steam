@@ -2,6 +2,8 @@ type AbsentReason = "not-read" | "not-found" | "several-candidates" | "confirmat
 interface AccountStore {
     user(): SignedInUser | undefined;
     clientCountryCode(): string | undefined;
+    accounts(): readonly KnownAccount[] | undefined;
+    subscribe(listener: () => void): () => void;
     report(): AccountStoreReport;
 }
 interface AccountStoreDeps {
@@ -11,6 +13,9 @@ declare function accountStoreOver(deps: AccountStoreDeps): AccountStore;
 interface AccountStoreReport {
     readonly state: boolean;
     readonly signedIn: boolean;
+    readonly accounts: boolean;
+    readonly notice: boolean;
+    readonly registered: boolean;
 }
 declare function achievementsOf(answer: unknown): readonly AppAchievement[] | undefined;
 declare function ancestorsOf(record: unknown, depth: number): unknown[];
@@ -725,6 +730,11 @@ interface KindValues {
     readonly node: unknown;
     readonly list: readonly unknown[];
 }
+interface KnownAccount {
+    readonly steamId: string;
+    readonly personaName?: string;
+}
+declare function knownAccountOf(raw: unknown): KnownAccount | undefined;
 interface Lifetime {
     readonly appId: number;
     readonly running: boolean;
@@ -1328,6 +1338,7 @@ export {
   isWindowLike,
   keyedListOf,
   kindOf,
+  knownAccountOf,
   lifetimeOf,
   mainWindowOver,
   memoizedListOf,

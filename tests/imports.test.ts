@@ -16,6 +16,7 @@ const CLIENT_GLOBALS = [
   "downloadsStore",
   "friendStore",
   "g_strCountryCode",
+  "loginStore",
   "settingsStore",
   "urlStore",
 ];

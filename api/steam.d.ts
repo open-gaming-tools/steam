@@ -2,11 +2,16 @@ type AbsentReason = "not-read" | "not-found" | "several-candidates" | "confirmat
 interface AccountStore {
     user(): SignedInUser | undefined;
     clientCountryCode(): string | undefined;
+    accounts(): readonly KnownAccount[] | undefined;
+    subscribe(listener: () => void): () => void;
     report(): AccountStoreReport;
 }
 interface AccountStoreReport {
     readonly state: boolean;
     readonly signedIn: boolean;
+    readonly accounts: boolean;
+    readonly notice: boolean;
+    readonly registered: boolean;
 }
 interface AppAchievement {
     readonly achieved: boolean;
@@ -445,6 +450,10 @@ interface KindValues {
     readonly node: unknown;
     readonly list: readonly unknown[];
 }
+interface KnownAccount {
+    readonly steamId: string;
+    readonly personaName?: string;
+}
 type LifecycleNotice = "lifetime" | "suspend" | "resume" | "activity";
 interface MainWindow {
     view(): Window | undefined;
@@ -522,10 +531,13 @@ interface QuickAccessNavigation {
     readonly value: object;
 }
 type QuickAccessSectionMiss = "not-read" | "unverified" | "not-found" | "gone" | "not-in-strip" | "not-mounted" | "no-level-control" | "lost";
+interface QuickAccessSectionOptions {
+    readonly order?: number;
+}
 interface QuickAccessSections {
     offer(tab: QuickAccessTabName, anchor: QuickAccessAnchor): true | QuickAccessSectionMiss;
     subscribe(listener: () => void): () => void;
-    draw(tab: QuickAccessTabName, anchor: QuickAccessAnchor, node: unknown): void;
+    draw(tab: QuickAccessTabName, anchor: QuickAccessAnchor, node: unknown, options?: QuickAccessSectionOptions): void;
     stop(): void;
 }
 interface QuickAccessSectionsOptions {
@@ -756,6 +768,7 @@ export {
   FriendStoreReport,
   GameMenu,
   IdleTimeouts,
+  KnownAccount,
   LifecycleNotice,
   MainWindow,
   MainWindowReport,
@@ -774,6 +787,7 @@ export {
   QuickAccessMeasure,
   QuickAccessNavigation,
   QuickAccessSectionMiss,
+  QuickAccessSectionOptions,
   QuickAccessSections,
   QuickAccessSectionsOptions,
   QuickAccessTabMiss,

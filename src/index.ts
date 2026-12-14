@@ -59,7 +59,11 @@ export type {
   QuickAccessTabRows,
   QuickAccessTabs,
 } from "./quick-access-tabs";
-export type { QuickAccessSectionMiss, QuickAccessSections } from "./quick-access-sections";
+export type {
+  QuickAccessSectionMiss,
+  QuickAccessSectionOptions,
+  QuickAccessSections,
+} from "./quick-access-sections";
 export type { MenuList, OwnElement } from "./game-menu";
 export type {
   AppLifecycle,
@@ -70,7 +74,12 @@ export type {
   RunningApp,
 } from "./app-lifecycle";
 export type { AppAchievement, AppCopy, AppOverview, AppStore, AppStoreReport } from "./app-store";
-export type { AccountStore, AccountStoreReport, SignedInUser } from "./account-store";
+export type {
+  AccountStore,
+  AccountStoreReport,
+  KnownAccount,
+  SignedInUser,
+} from "./account-store";
 export type { Battery, BatteryReport, BatteryStateReport } from "./battery";
 export type {
   Collection,
@@ -138,7 +147,7 @@ export interface ClientUiOptions {
   readonly document?: Document;
   /** A clock in milliseconds; `performance.now` by default. */
   readonly now?: () => number;
-  /** Runs a task after the current one; a zero timeout by default. */
+  /** Calls a task after the current one; a zero timeout by default. */
   readonly later?: (task: () => void) => void;
 }
 
@@ -172,7 +181,7 @@ export interface ClientPlacesOptions {
   readonly document?: Document;
   /** A clock in milliseconds; `performance.now` by default. */
   readonly now?: () => number;
-  /** Runs a task after the current one; a zero timeout by default. */
+  /** Calls a task after the current one; a zero timeout by default. */
   readonly later?: (task: () => void) => void;
   /** Tells the element your drawing hangs from, so nothing you draw is taken for the client's. */
   readonly pluginRoot?: PluginRoot;
@@ -200,7 +209,7 @@ export interface AppLifecycleOptions {
   readonly wall?: () => number;
   /** A clock in milliseconds that stops while the device sleeps; `performance.now` by default. */
   readonly now?: () => number;
-  /** Runs a task after the current one; a zero timeout by default. */
+  /** Calls a task after the current one; a zero timeout by default. */
   readonly later?: (task: () => void) => void;
   /**
    * The notices the lifecycle registers for, all four by default. Leave `activity` out when you
@@ -305,12 +314,15 @@ export function createAppStore(options: AppStoreOptions = {}): AppStore {
 }
 
 /**
- * Makes a reader of the signed-in account: its SteamID64 and country, read anew at each ask.
+ * Makes a reader of the signed-in account, its SteamID64 and country, and of the accounts the
+ * client keeps on this device, read anew at each ask.
  *
  * @example
  * ```ts
  * const account = createAccountStore();
  * account.user()?.steamId; // "76561198000000000"
+ * account.accounts(); // [{ steamId: "76561198000000000", personaName: "Ana" }]
+ * const stop = account.subscribe(() => account.accounts());
  * ```
  * @since 0.4.0
  */
@@ -373,7 +385,7 @@ export function createAppDetailsStore(options: ClientStoreOptions = {}): AppDeta
  * @since 0.4.0
  */
 export interface AppArtOptions extends ClientStoreOptions {
-  /** Runs a task after the current one; a zero timeout by default. */
+  /** Calls a task after the current one; a zero timeout by default. */
   readonly later?: (task: () => void) => void;
 }
 
@@ -627,7 +639,9 @@ export interface QuickAccessSectionsOptions {
  * Places nodes of your own at the anchors of the client's Quick Access tabs: at the top of a tab's
  * rows, after its last row, or after the performance overlay's level control. A node shows only
  * while the open panel shows its tab, inside the tab's gamepad navigation, and nothing stays in the
- * client's tabs while the panel is closed. Nothing is read until the first call.
+ * client's tabs while the panel is closed. Nothing is read until the first call. Nodes that
+ * plugins draw at the same anchor, each with its own copy of the package, keep one order: a lower
+ * `order` first, then the one drawn earlier.
  *
  * @example
  * ```tsx
@@ -637,7 +651,7 @@ export interface QuickAccessSectionsOptions {
  *   root: (element) => ReactDOM.createRoot(element),
  * });
  * if (sections.offer("quick-settings", "top") === true)
- *   sections.draw("quick-settings", "top", <MyRows />);
+ *   sections.draw("quick-settings", "top", <MyRows />, { order: 10 });
  * sections.draw("quick-settings", "top", null);
  * ```
  * @since 0.4.0
@@ -657,7 +671,7 @@ export interface CompatibilityMarkOptions {
   readonly document?: Document;
   /** A clock in milliseconds; `performance.now` by default. */
   readonly now?: () => number;
-  /** Runs a task after the current one; a zero timeout by default. */
+  /** Calls a task after the current one; a zero timeout by default. */
   readonly later?: (task: () => void) => void;
   /** Tells the element your drawing hangs from, so nothing you draw is taken for the client's. */
   readonly pluginRoot?: PluginRoot;

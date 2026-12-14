@@ -41,7 +41,7 @@ export interface CompatibilityMarkReport {
   readonly found: boolean;
   /** Why the mark is absent; only while it is. */
   readonly reason?: CompatibilityMarkReason;
-  /** How many reads have run. */
+  /** How many reads were made. */
   readonly reads: number;
   /** The mounted records the last read went through. */
   readonly records: number;
@@ -171,7 +171,7 @@ export function compatibilityMarkOver(deps: CompatibilityMarkDeps): Compatibilit
     records: 0,
     durationMs: 0,
   };
-  let running: Promise<CompatibilityMarkReport> | undefined;
+  let nextReport: Promise<CompatibilityMarkReport> | undefined;
 
   async function readNow(): Promise<CompatibilityMarkReport> {
     const started = deps.scope.now();
@@ -194,12 +194,12 @@ export function compatibilityMarkOver(deps: CompatibilityMarkDeps): Compatibilit
     },
     read() {
       if (component) return Promise.resolve(last);
-      running ??= readNow()
+      nextReport ??= readNow()
         .catch(() => last)
         .finally(() => {
-          running = undefined;
+          nextReport = undefined;
         });
-      return running;
+      return nextReport;
     },
     report: () => last,
     subscribe(listener) {

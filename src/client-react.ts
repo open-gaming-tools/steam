@@ -42,13 +42,13 @@ export interface ClientReactDom {
  * @since 0.4.0
  */
 export interface ClientReactReport {
-  /** Whether the client holds a React of its own, and whether the mounted tree confirms it. */
+  /** Whether the page holds a React, and whether the mounted tree confirms it. */
   readonly react: "found" | ClientReactMiss;
-  /** Whether the client holds a React DOM of its own that goes with that React. */
+  /** Whether the page holds a React DOM that goes with that React. */
   readonly dom: "found" | ClientReactMiss;
   /** Whether that React DOM makes roots. */
   readonly roots: boolean;
-  /** The version the client's React gives; null when it holds none. */
+  /** The version the page's React gives; null when it holds none. */
   readonly version: string | null;
 }
 
@@ -59,7 +59,7 @@ export interface ClientReactReport {
 export interface ClientReact {
   /**
    * The client's React namespace, confirmed by the mounted tree: draw with it as with your own
-   * `react`. Undefined while the client holds none or the tree confirms none.
+   * `react`. Undefined while the page holds none or the tree confirms none.
    */
   react(): object | undefined;
   /** The client's React DOM calls, once its React is found and it is of the same version. */
@@ -73,7 +73,7 @@ export interface ClientReact {
  * @category Client React
  */
 export interface ClientReactDeps {
-  /** The object the client keeps its React and React DOM on. */
+  /** The object the page keeps its React and React DOM on. */
   readonly global: object;
   /** The document whose mounted tree confirms the React. */
   readonly document: Document | null;

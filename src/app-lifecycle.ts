@@ -195,9 +195,9 @@ function registrationOf(global: object, notice: LifecycleNotice) {
   return undefined;
 }
 
-function quietly(run: () => unknown): void {
+function quietly(call: () => unknown): void {
   try {
-    run();
+    call();
   } catch {
     // A listener's error, or the client's as a registration is taken off, stays its own.
   }

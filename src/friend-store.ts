@@ -14,7 +14,7 @@ export interface Friend {
   readonly lastSeenPlayingAppId?: number;
   /**
    * When the client saw the friend stop playing, in milliseconds since the epoch. The client sets
-   * it when it sees the stop while it runs, and does not keep it across restarts.
+   * it for a stop it sees, not one from before it started, and does not keep it across restarts.
    */
   readonly lastSeenPlayingAt?: number;
 }

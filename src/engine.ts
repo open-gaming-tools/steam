@@ -1,5 +1,10 @@
 // What the reader is built from, for a host that composes a wider port over the same engine.
-export { type AccountStoreDeps, accountStoreOver, signedInUserOf } from "./account-store";
+export {
+  type AccountStoreDeps,
+  accountStoreOver,
+  knownAccountOf,
+  signedInUserOf,
+} from "./account-store";
 export { type AppArtDeps, appArtOf, appArtOver } from "./app-art";
 export {
   type AppDetailsDeps,

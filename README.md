@@ -205,6 +205,14 @@ not drawn since the client started, before its level control was found), `no-lev
 `lost`: the anchor was missing from its shown tab, and stays out for the life of these sections.
 `subscribe` hears when an answer may have changed. Nothing is read before the first call.
 
+Several plugins, each with its own copy of this package, can draw at the same anchor. Their nodes
+share the place in one order that every copy keeps: a lower `order` first, then the one drawn
+earlier. A node with no `order` counts as 0, and drawing another node keeps its turn.
+
+```tsx
+sections.draw("quick-settings", "top", <MyRows />, { order: -1 }); // before the others
+```
+
 ## The app lifecycle
 
 A third reader tells when apps start and stop, when the system goes to sleep and wakes, and when the
@@ -320,7 +328,7 @@ while the art behind the page comes as a whole address in `heroAddress`, with it
 import { createAppArt } from "@open-gaming-tools/steam";
 
 const art = createAppArt();
-art.art(620); // { portrait: […], header: […], header2x: […], hero: […], logo: […], icon: […] }
+art.art(620); // { portrait: […], header: […], header2x: […], hero: […], logo: […], … }
 const stop = art.subscribe(620, () => console.log("the art of 620 changed"));
 ```
 
@@ -363,15 +371,19 @@ import {
 
 createAccountStore().user(); // { steamId: "76561198000000000" }
 createAccountStore().clientCountryCode(); // undefined, or "BR"
+createAccountStore().accounts(); // [{ steamId: "76561198000000000", personaName: "Ana" }]
 createFriendStore().friends(); // [{ avatarHash, playingAppId: 620, lastSeenPlayingAt, … }]
 createDownloadQueue().items(); // [{ appId: 620, completed: false }]
 ```
 
 `user()` is `undefined` while nobody is signed in, and `friends()` until the client has made its
-list. A country, the user's or the client's, comes only when the client holds one, and its current
-builds hold none. `lastSeenPlayingAt` is when the client saw the friend stop playing, in
-milliseconds since the epoch; the client sets it only for a stop it sees while it runs. The queue
-is this device's.
+list. `accounts()` gives the accounts the client keeps on this device to sign in with, each once,
+with the persona name only when the client holds one; it is `undefined` while the client holds no
+such list, and `subscribe` tells when the kept accounts may have changed. A country, the user's or
+the client's, comes only when the client holds one, and its current builds hold none.
+`lastSeenPlayingAt` is when the client saw the friend stop playing, in milliseconds since the epoch;
+the client sets it only for a stop it sees, not one from before it started. The queue is this
+device's.
 
 ### Screenshots and roaming storage
 
@@ -426,7 +438,7 @@ main.path(); // "/library/home"
 main.sideMenu(); // 0 while no side menu is open
 main.subscribe(() => console.log(main.path()));
 main.closeSideMenus(); // { ok: true }
-main.open("/library/app/10"); // { ok: true }, and the page before is one step back
+main.open("/library/app/10"); // { ok: true }; back() shows the page before again
 main.back();
 
 createClientTexts().text("#Settings_Title"); // the client's text in the user's language

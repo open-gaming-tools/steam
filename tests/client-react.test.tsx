@@ -29,7 +29,7 @@ describe("the client's React", () => {
     expect((portal as { $$typeof?: symbol }).$$typeof).toBe(Symbol.for("react.portal"));
   });
 
-  it("makes roots where the client's React DOM holds the call", () => {
+  it("makes roots where the page's React DOM holds the call", () => {
     mountClient(null);
     const client = readerOver({ SP_REACT: React, SP_REACTDOM: withRoots });
     expect(client.report().roots).toBe(true);
@@ -58,7 +58,7 @@ describe("the client's React", () => {
     ).toBe(undefined);
   });
 
-  it("gives React alone when the client holds no React DOM that goes with it", () => {
+  it("gives React alone when the page holds no React DOM that goes with it", () => {
     mountClient(null);
     for (const [held, miss] of [
       [undefined, "not-held"],

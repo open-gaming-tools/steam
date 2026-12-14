@@ -59,7 +59,7 @@ export interface MainWindow {
   subscribe(listener: () => void): () => void;
   /**
    * Shows the page at `path`, a path of the client's own pages that starts with `/`, as the
-   * window does when the client moves; the page before it stays one step back.
+   * window does when the client moves; `back()` shows the page before it again.
    * @since 0.4.0
    */
   open(path: string): WindowMove;

@@ -2,7 +2,8 @@
 // strip holds and where each anchor lies; this puts an element of the caller's at the point of
 // each anchor that has a node while the open panel shows its tab, and draws the node there from a
 // React root inside the tab's gamepad navigation. With the panel closed nothing of it stays in the
-// client's tabs and only the panel window's visibility is heard.
+// client's tabs and only the panel window's visibility is heard. Sections of other copies of the
+// package at the same anchor share its place in one order, read from the marks on their elements.
 import type { ClientPlaces } from "./client-places";
 import { readProperty } from "./inspect";
 import type {
@@ -30,6 +31,18 @@ export type QuickAccessSectionMiss =
   | "lost";
 
 /**
+ * How a node takes its place among the other sections at its anchor.
+ * @since 0.4.0
+ */
+export interface QuickAccessSectionOptions {
+  /**
+   * Where the node goes among the sections at the same anchor, from any plugin: a lower order
+   * first, then the earlier drawn. Left out, or not a finite number, it counts as 0.
+   */
+  readonly order?: number;
+}
+
+/**
  * Places nodes at the anchors of the client's Quick Access tabs.
  * @since 0.4.0
  */
@@ -42,9 +55,14 @@ export interface QuickAccessSections {
   /**
    * Draws `node` at the anchor while the open panel shows its tab, inside the tab's gamepad
    * navigation and mounted anew at each showing; null takes it away. Another node replaces it in
-   * place.
+   * place and keeps its turn among the sections drawn at the same anchor.
    */
-  draw(tab: QuickAccessTabName, anchor: QuickAccessAnchor, node: unknown): void;
+  draw(
+    tab: QuickAccessTabName,
+    anchor: QuickAccessAnchor,
+    node: unknown,
+    options?: QuickAccessSectionOptions,
+  ): void;
   /** Takes every node away and stops hearing the panel. */
   stop(): void;
 }
@@ -59,11 +77,21 @@ export interface SectionsDeps {
 }
 
 const MARK = "data-quick-access-section";
+const ORDER = "data-quick-access-section-order";
+const ARRIVAL = "data-quick-access-section-arrival";
 
 // Misses that mean the shown tab lacks what the anchor names, rather than a tab not drawn yet.
 const LACKS: ReadonlySet<QuickAccessTabMiss> = new Set(["no-level-control", "no-navigation"]);
 
-interface Wanted {
+// Where a section stands among the others at its anchor. Every copy of the package reads the same
+// clock, so the time of the first draw orders sections across copies; its random fraction keeps
+// two drawn in the same millisecond apart, the same way for every copy and every showing.
+interface Rank {
+  readonly order: number;
+  readonly arrival: number;
+}
+
+interface Wanted extends Rank {
   readonly tab: QuickAccessTabName;
   readonly anchor: QuickAccessAnchor;
   readonly node: unknown;
@@ -110,9 +138,9 @@ const methodOf = (value: unknown, name: string): ((...args: unknown[]) => unknow
   return typeof method === "function" ? (...args) => method.apply(value, args) : undefined;
 };
 
-function tried(run: () => void): void {
+function tried(call: () => void): void {
   try {
-    run();
+    call();
   } catch {
     // A throw of the client's root leaves the tab as it is.
   }
@@ -226,8 +254,8 @@ function opened(s: State, page: Document): void {
   schedule(s);
 }
 
-// The panel window's visibility is heard only while a node is wanted or a listener waits for the
-// offers.
+// The panel window's visibility is heard only while a node is wanted or a listener is subscribed
+// to the offers.
 function follow(s: State, next: Document | undefined): void {
   if (next === s.page) return;
   close(s);
@@ -253,11 +281,70 @@ function made(s: State, key: string, page: Document): Placed | undefined {
   return at;
 }
 
-function settle(element: HTMLElement, point: QuickAccessAnchorPoint): void {
-  const { holder, before } = point;
-  const inPlace = before === element || element.nextElementSibling === before;
-  if (element.parentElement === holder && inPlace) return;
-  holder.insertBefore(element, before);
+const orderOf = (options: QuickAccessSectionOptions | undefined) => {
+  const order = options?.order;
+  return typeof order === "number" && Number.isFinite(order) ? order : 0;
+};
+
+const numberIn = (element: Element, name: string, otherwise: number) => {
+  const value = Number.parseFloat(element.getAttribute(name) ?? "");
+  return Number.isFinite(value) ? value : otherwise;
+};
+
+const rankOf = (element: Element): Rank => ({
+  order: numberIn(element, ORDER, 0),
+  arrival: numberIn(element, ARRIVAL, Number.POSITIVE_INFINITY),
+});
+
+const goesAfter = (one: Rank, other: Rank) =>
+  one.order === other.order ? one.arrival > other.arrival : one.order > other.order;
+
+const isSection = (element: Element | null, key: string) => element?.getAttribute(MARK) === key;
+
+// The client's own node the anchor's sections sit before: the point's, past any of theirs.
+function endOf(key: string, before: Element | null): Element | null {
+  let end = before;
+  while (end && isSection(end, key)) end = end.nextElementSibling;
+  return end;
+}
+
+// The anchor's sections in the holder, in the page's order, from any copy of the package.
+function sectionsBefore(key: string, holder: Element, end: Element | null): Element[] {
+  const group: Element[] = [];
+  let at = end ? end.previousElementSibling : holder.lastElementChild;
+  while (at && isSection(at, key)) {
+    group.unshift(at);
+    at = at.previousElementSibling;
+  }
+  return group;
+}
+
+// In place when it sits among the anchor's sections and none on either side is out of order with
+// it; sections of the same rank keep the page's order.
+function inPlace(element: Element, group: readonly Element[]): boolean {
+  const at = group.indexOf(element);
+  if (at < 0) return false;
+  const rank = rankOf(element);
+  const earlier = group.filter((_, i) => i < at);
+  const later = group.filter((_, i) => i > at);
+  return (
+    earlier.every((other) => !goesAfter(rankOf(other), rank)) &&
+    later.every((other) => !goesAfter(rank, rankOf(other)))
+  );
+}
+
+function settle(element: HTMLElement, key: string, point: QuickAccessAnchorPoint): void {
+  const end = endOf(key, point.before);
+  const group = sectionsBefore(key, point.holder, end);
+  if (inPlace(element, group)) return;
+  const rank = rankOf(element);
+  const next = group.find((other) => other !== element && goesAfter(rankOf(other), rank));
+  point.holder.insertBefore(element, next ?? end);
+}
+
+function mark(element: HTMLElement, rank: Rank): void {
+  element.setAttribute(ORDER, String(rank.order));
+  element.setAttribute(ARRIVAL, String(rank.arrival));
 }
 
 function render(s: State, at: Placed, point: QuickAccessAnchorPoint, node: unknown): void {
@@ -270,11 +357,12 @@ function render(s: State, at: Placed, point: QuickAccessAnchorPoint, node: unkno
   });
 }
 
-function put(s: State, key: string, point: QuickAccessAnchorPoint, node: unknown): void {
+function put(s: State, key: string, point: QuickAccessAnchorPoint, wanted: Wanted): void {
   const at = s.placed.get(key) ?? made(s, key, point.holder.ownerDocument);
   if (!at) return;
-  settle(at.element, point);
-  render(s, at, point, node);
+  mark(at.element, wanted);
+  settle(at.element, key, point);
+  render(s, at, point, wanted.node);
 }
 
 function tabShown(s: State, tab: QuickAccessTabName): boolean {
@@ -303,7 +391,7 @@ function syncAnchor(s: State, key: string, wanted: Wanted, heard: Heard): void {
     return;
   }
   hold(heard, read.holder);
-  if (isShown(read.holder)) put(s, key, read, wanted.node);
+  if (isShown(read.holder)) put(s, key, read, wanted);
   else drop(s, key);
 }
 
@@ -361,11 +449,12 @@ export function sectionsOver(deps: SectionsDeps): QuickAccessSections {
         schedule(s);
       };
     },
-    draw(tab, anchor, node) {
+    draw(tab, anchor, node, options) {
       start();
       const key = keyOf(tab, anchor);
+      const arrival = s.wanted.get(key)?.arrival ?? Date.now() + Math.random();
       if (node === null || node === undefined) s.wanted.delete(key);
-      else s.wanted.set(key, { tab, anchor, node });
+      else s.wanted.set(key, { tab, anchor, node, order: orderOf(options), arrival });
       schedule(s);
     },
     stop() {

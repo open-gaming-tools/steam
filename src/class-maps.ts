@@ -1,6 +1,6 @@
-// Class maps: objects whose own values are class names the client generated, keyed by the client's
+// Class maps: objects whose own values are the class names the client's markup uses, keyed by its
 // stable names, beside other values a style module also exports, such as its breakpoints. Read as
-// data, never run: a getter belongs to something else.
+// data only: a getter belongs to something else.
 import { isPlainObject } from "./inspect";
 
 /**
@@ -12,7 +12,7 @@ export interface ClassMap {
   readonly prefix: string;
   /** The map's place among the maps that share its prefix, in the order they were given. */
   readonly order: number;
-  /** The client's key for each class, and the name it has on the running client. */
+  /** The client's key for each class, and the name it has in the client now. */
   readonly classes: Readonly<Record<string, string>>;
 }
 
@@ -44,7 +44,7 @@ const isClassName = (value: unknown): value is string =>
 /**
  * The class map an object is, or undefined: an ordinary object whose own properties are all data,
  * with two class names or more among them; the values that are not class names are left out. No
- * getter is run.
+ * getter is called.
  * @category Classes
  */
 export function classMapOf(value: unknown): Omit<ClassMap, "order"> | undefined {

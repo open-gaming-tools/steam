@@ -372,3 +372,121 @@ describe("the Quick Access sections", () => {
     expect(unheard.mock.calls.map(([name]) => name)).toEqual(["visibilitychange"]);
   });
 });
+
+// Two copies of the package in one page, as two plugins each bundling their own.
+async function twoCopies() {
+  vi.resetModules();
+  const one = await import("../src/index");
+  vi.resetModules();
+  const other = await import("../src/index");
+  return [one, other].map(
+    (copy) => (c: Client) =>
+      copy.createQuickAccessSections({ places: c.places, react: React, root: createRoot }),
+  );
+}
+
+const labels = (holder: Element) => Array.from(holder.children, (child) => child.textContent);
+
+async function drawnAt(time: number, draw: () => void): Promise<void> {
+  vi.setSystemTime(time);
+  draw();
+  await settle();
+}
+
+describe("sections of several copies at one anchor", () => {
+  beforeEach(() => vi.useFakeTimers({ toFake: ["Date"] }));
+  afterEach(() => vi.useRealTimers());
+
+  it("go in the order they were drawn, whichever copy places first", async () => {
+    const [first, second] = await twoCopies();
+    const cases = [
+      ["top", "early", ["", "early", "late", "row 1"]],
+      ["top", "late", ["", "early", "late", "row 1"]],
+      ["end", "early", ["", "row 1", "early", "late"]],
+      ["end", "late", ["", "row 1", "early", "late"]],
+    ] as const;
+    for (const [anchor, placesFirst, expected] of cases) {
+      const c = client();
+      const holder = tabPanel(1);
+      showTab(holder, true);
+      c.holders["quick-settings"] = holder;
+      const early = first!(c);
+      const late = second!(c);
+      (placesFirst === "early" ? early : late).subscribe(() => {});
+      await drawnAt(1_000, () => early.draw("quick-settings", anchor, <Rows label="early" />));
+      await drawnAt(2_000, () => late.draw("quick-settings", anchor, <Rows label="late" />));
+      await panel(true);
+      expect(labels(holder), `${anchor}, ${placesFirst} first`).toEqual(expected);
+      early.stop();
+      late.stop();
+      document.body.innerHTML = "";
+    }
+  });
+
+  it("put a lower order first, an order left out counting as 0", async () => {
+    const [one, other] = await twoCopies();
+    const c = client();
+    const holder = tabPanel(1);
+    showTab(holder, true);
+    c.holders.notifications = holder;
+    const [a, b, d] = [one!(c), other!(c), one!(c)];
+    await drawnAt(1_000, () => a.draw("notifications", "end", <Rows label="a" />, { order: 5 }));
+    await drawnAt(2_000, () => b.draw("notifications", "end", <Rows label="b" />, { order: -1 }));
+    await drawnAt(3_000, () => d.draw("notifications", "end", <Rows label="d" />, { order: NaN }));
+    await panel(true);
+    expect(labels(holder)).toEqual(["", "row 1", "b", "d", "a"]);
+    b.draw("notifications", "end", <Rows label="b again" />, { order: 9 });
+    await settle();
+    expect(labels(holder)).toEqual(["", "row 1", "d", "a", "b again"]);
+    for (const sections of [a, b, d]) sections.stop();
+  });
+
+  it("keep their order across showings, a copy leaving and a new row of the client's", async () => {
+    const [one, other] = await twoCopies();
+    const c = client();
+    const holder = tabPanel(1);
+    showTab(holder, true);
+    c.holders.notifications = holder;
+    const early = one!(c);
+    const late = other!(c);
+    await drawnAt(2_000, () => late.draw("notifications", "end", <Rows label="late" />));
+    await drawnAt(1_000, () => early.draw("notifications", "end", <Rows label="early" />));
+    await panel(true);
+    expect(labels(holder)).toEqual(["", "row 1", "early", "late"]);
+    await panel(false);
+    await panel(true);
+    expect(labels(holder)).toEqual(["", "row 1", "early", "late"]);
+
+    const redrawn = document.createElement("div");
+    redrawn.textContent = "row 2";
+    await act(async () => void holder.append(redrawn));
+    await settle();
+    expect(labels(holder)).toEqual(["", "row 1", "row 2", "early", "late"]);
+
+    early.draw("notifications", "end", null);
+    await settle();
+    expect(labels(holder)).toEqual(["", "row 1", "row 2", "late"]);
+    await drawnAt(3_000, () => early.draw("notifications", "end", <Rows label="back" />));
+    expect(labels(holder)).toEqual(["", "row 1", "row 2", "late", "back"]);
+    early.stop();
+    late.stop();
+  });
+
+  it("tell apart two drawn in the same millisecond the same way at every showing", async () => {
+    const [one, other] = await twoCopies();
+    const c = client();
+    const holder = tabPanel(1);
+    showTab(holder, true);
+    c.holders["quick-settings"] = holder;
+    const a = one!(c);
+    const b = other!(c);
+    const random = vi.spyOn(Math, "random").mockReturnValueOnce(0.7).mockReturnValueOnce(0.2);
+    await drawnAt(1_000, () => a.draw("quick-settings", "top", <Rows label="a" />));
+    await drawnAt(1_000, () => b.draw("quick-settings", "top", <Rows label="b" />));
+    random.mockRestore();
+    for (const open of [true, false, true]) await panel(open);
+    expect(labels(holder)).toEqual(["", "b", "a", "row 1"]);
+    a.stop();
+    b.stop();
+  });
+});
