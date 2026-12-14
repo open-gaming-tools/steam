@@ -11,6 +11,8 @@ import { answerOf, callOf, held, idOf, memberOf, offers, textOf } from "./client
 export interface AppAssets {
   /** The file of the wide art at the top of the app's page. */
   readonly header?: string;
+  /** The file of the same art at twice the size. */
+  readonly header2x?: string;
   /** The file of the large art behind the app's page, when the client names one. */
   readonly hero?: string;
   /** The address of the large art behind the app's page. */
@@ -99,6 +101,7 @@ const isHolder = (value: unknown) => typeof value === "object" && value !== null
 function assetsOf(raw: unknown): AppAssets | undefined {
   const assets = held({
     header: textOf(memberOf(raw, "strHeaderImage")),
+    header2x: textOf(memberOf(raw, "strHeaderImage_2x")),
     hero: textOf(memberOf(raw, "strHeroImage")),
     heroAddress: textOf(memberOf(raw, "strHeroURL")),
     heroBlurAddress: textOf(memberOf(raw, "strHeroBlurURL")),

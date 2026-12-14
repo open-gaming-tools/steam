@@ -42,6 +42,7 @@ describe("an app's details", () => {
       publisher: "Valve",
       assets: {
         header: "f00d/library_header.jpg",
+        header2x: "f00d/library_header_2x.jpg",
         heroAddress: HERO,
         heroBlurAddress: HERO.replace("library_hero", "library_hero_blur"),
       },

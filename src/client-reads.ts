@@ -71,7 +71,7 @@ export function answerOf(ask: () => unknown): Promise<unknown> {
     .catch(() => undefined);
 }
 
-function quietly(run: () => unknown): void {
+export function quietly(run: () => unknown): void {
   try {
     run();
   } catch {

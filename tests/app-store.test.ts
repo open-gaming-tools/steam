@@ -49,6 +49,13 @@ function standIn(apps: unknown[] = [overview()], scripting: Record<string, unkno
 }
 
 describe("an app's overview", () => {
+  it("gives what the client keeps of the art's own images and times", () => {
+    const read = appOverviewOf(
+      overview({ custom_images_found: 176, rt_custom_image_mtime: 9, rt_store_asset_mtime: 8 }),
+    );
+    expect(read).toMatchObject({ customImages: 176, customImagesTime: 9, storeArtTime: 8 });
+  });
+
   it("gives the fields the client keeps, typed", () => {
     const read = appOverviewOf(overview());
     expect(read).toEqual({

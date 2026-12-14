@@ -1,10 +1,13 @@
 import { type AccountStore, accountStoreOver } from "./account-store";
+import { type AppArtReader, appArtOver } from "./app-art";
 import { type AppDetailsStore, appDetailsOver } from "./app-details";
 import { type AppLifecycle, type LifecycleNotice, lifecycleOver } from "./app-lifecycle";
 import { type AppStore, appStoreOver } from "./app-store";
 import { type Battery, batteryOver } from "./battery";
 import { type ClientAddresses, clientAddressesOver } from "./client-addresses";
+import { type ClientClasses, classesOver } from "./client-classes";
 import { type ClientPlaces, placesOver } from "./client-places";
+import { type ClientReact, clientReactOver } from "./client-react";
 import { type ClientSettings, settingsOver } from "./client-settings";
 import { type ClientTexts, clientTextsOver } from "./client-texts";
 import { type ClientUi, type PluginRoot, readerOver } from "./client-ui";
@@ -81,6 +84,7 @@ export type {
   AppDetailsReport,
   AppDetailsStore,
 } from "./app-details";
+export type { AppArt, AppArtReader, ArtKind } from "./app-art";
 export type { DownloadItem, DownloadQueue, DownloadQueueReport } from "./download-queue";
 export type { Friend, FriendStore, FriendStoreReport } from "./friend-store";
 export type { Screenshot, Screenshots, ScreenshotsReport } from "./screenshots";
@@ -88,7 +92,26 @@ export type { ClientTexts, ClientTextsReport } from "./client-texts";
 export type { ClientAddresses, ClientAddressesReport } from "./client-addresses";
 export type { SystemInfo, SystemInfoReader, SystemInfoReport } from "./system-info";
 export type { ControllerCounts, Controllers, ControllersReport } from "./controllers";
-export type { MainWindow, MainWindowReport } from "./main-window";
+export type {
+  MainWindow,
+  MainWindowReport,
+  WindowMove,
+  WindowMoveRefusal,
+} from "./main-window";
+export type {
+  ClientReact,
+  ClientReactDom,
+  ClientReactMiss,
+  ClientReactReport,
+  ClientRoot,
+} from "./client-react";
+export type {
+  ClassGroupMiss,
+  ClassGroupName,
+  ClassGroupSource,
+  ClientClasses,
+  ClientClassesReport,
+} from "./client-classes";
 export type { RoamingStorage, RoamingStorageReport } from "./roaming-storage";
 export type {
   ClientSettings,
@@ -346,6 +369,40 @@ export function createAppDetailsStore(options: ClientStoreOptions = {}): AppDeta
 }
 
 /**
+ * What `createAppArt` takes; every option may be left out.
+ * @since 0.4.0
+ */
+export interface AppArtOptions extends ClientStoreOptions {
+  /** Runs a task after the current one; a zero timeout by default. */
+  readonly later?: (task: () => void) => void;
+}
+
+/**
+ * Makes a reader of where an app's art loads from, in the order the client's library tries it,
+ * and of the notice that one app's art changed.
+ *
+ * @example
+ * ```ts
+ * const art = createAppArt();
+ * art.art(620).hero; // ["https://steamloopback.host/customimages/620_hero.png?v=…", …]
+ * const stop = art.subscribe(620, () => console.log("the art of 620 changed"));
+ * stop();
+ * ```
+ * @since 0.4.0
+ */
+export function createAppArt(options: AppArtOptions = {}): AppArtReader {
+  const global = options.global ?? globalObject();
+  const apps = appStoreOver({ global });
+  const details = appDetailsOver({ global });
+  return appArtOver({
+    overview: apps.overview,
+    assets: (appId) => details.details(appId)?.assets,
+    overviewChanges: apps.subscribe,
+    later: contextScope(options).later,
+  });
+}
+
+/**
  * Makes a reader of this device's download queue.
  *
  * @example
@@ -453,19 +510,89 @@ export function createControllers(options: ClientStoreOptions = {}): Controllers
 
 /**
  * Makes a reader of the client's main window: the window, the page it shows and the side menu
- * open. Each ask reads the client anew, since the client may make the window again.
+ * open, and the window's own moves to a page, back, and closing its side menus. Each ask reads the
+ * client anew, since the client may make the window again.
  *
  * @example
  * ```ts
  * const main = createMainWindow();
  * main.path(); // "/library/home"
  * const stop = main.subscribe(() => console.log(main.path()));
+ * main.closeSideMenus();
+ * main.open("/library"); // { ok: true }
+ * main.back();
  * stop();
  * ```
  * @since 0.4.0
  */
 export function createMainWindow(options: ClientStoreOptions = {}): MainWindow {
   return mainWindowOver({ global: options.global ?? globalObject() });
+}
+
+/**
+ * What `createClientReact` takes; every option may be left out.
+ * @since 0.4.0
+ */
+export interface ClientReactOptions extends ClientStoreOptions {
+  /**
+   * The document of the client's shared context, whose tree confirms the React; the global one by
+   * default.
+   */
+  readonly document?: Document;
+}
+
+/**
+ * Makes a reader of the client's own React and React DOM, for drawing with the copy the client
+ * draws with when you have none at hand. React is handed out once the client's mounted tree
+ * confirms it; React DOM once it goes with that React.
+ *
+ * @example
+ * ```ts
+ * const client = createClientReact();
+ * const React = client.react() as typeof import("react") | undefined;
+ * const portal = React && client.dom()?.createPortal(React.createElement(MyPanel), element);
+ * ```
+ * @since 0.4.0
+ */
+export function createClientReact(options: ClientReactOptions = {}): ClientReact {
+  return clientReactOver({
+    global: options.global ?? globalObject(),
+    document: contextScope(options).document,
+  });
+}
+
+/**
+ * What `createClientClasses` takes; every option may be left out.
+ * @since 0.4.0
+ */
+export interface ClientClassesOptions {
+  /**
+   * Values that may be the client's class maps, such as the exports of its style modules, asked
+   * again while a group is missing. Without it only the names recorded for the client's builds
+   * are given.
+   */
+  readonly maps?: () => Iterable<unknown>;
+  /**
+   * The document of the client's window whose stylesheets hold its classes; the global one by
+   * default.
+   */
+  readonly document?: Document;
+}
+
+/**
+ * Makes a reader of the client's class names by the client's own keys, in the groups the package
+ * names. A group comes from the maps you give, or from the names recorded for the client's
+ * builds once the page's stylesheets hold every one of them.
+ *
+ * @example
+ * ```ts
+ * const classes = createClientClasses({ document: mainWindow.view()?.document });
+ * const card = classes.className("libraryItem", "LibraryItemBox");
+ * ```
+ * @since 0.4.0
+ */
+export function createClientClasses(options: ClientClassesOptions = {}): ClientClasses {
+  return classesOver({ maps: options.maps, document: contextScope(options).document });
 }
 
 /**

@@ -102,6 +102,22 @@ export interface AppOverview {
   readonly iconHash?: string;
   /** The version of the client's local copies of the app's art; it changes with each fetch. */
   readonly cacheVersion?: string;
+  /**
+   * Which of the user's own images the client found for the app, as its bits: the first four for
+   * a JPEG and the next four for a PNG, of the portrait, the hero, the logo and the header.
+   * @since 0.4.0
+   */
+  readonly customImages?: number;
+  /**
+   * When the user's own images last changed; the client's own addresses of them carry it.
+   * @since 0.4.0
+   */
+  readonly customImagesTime?: number;
+  /**
+   * When the store's art of the app last changed; the client's store addresses carry it.
+   * @since 0.4.0
+   */
+  readonly storeArtTime?: number;
   /** The file name of the app's portrait art among the client's copies. */
   readonly capsuleFile?: string;
   /** The store's feature ids, absent when the overview keeps no list and none was asked. */
@@ -209,6 +225,9 @@ const NUMBERS = {
   controllerSupport: "xbox_controller_support",
   displayStatus: "display_status",
   statusPercentage: "status_percentage",
+  customImages: "custom_images_found",
+  customImagesTime: "rt_custom_image_mtime",
+  storeArtTime: "rt_store_asset_mtime",
 } as const;
 
 const TEXTS = {

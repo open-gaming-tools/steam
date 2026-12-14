@@ -11,8 +11,17 @@ interface AccountStoreReport {
 interface AppAchievement {
     readonly achieved: boolean;
 }
+type AppArt = Readonly<Record<ArtKind, readonly string[]>>;
+interface AppArtOptions extends ClientStoreOptions {
+    readonly later?: (task: () => void) => void;
+}
+interface AppArtReader {
+    art(appId: number): AppArt;
+    subscribe(appId: number, listener: () => void): () => void;
+}
 interface AppAssets {
     readonly header?: string;
+    readonly header2x?: string;
     readonly hero?: string;
     readonly heroAddress?: string;
     readonly heroBlurAddress?: string;
@@ -104,6 +113,9 @@ interface AppOverview {
     readonly borrowed?: boolean;
     readonly iconHash?: string;
     readonly cacheVersion?: string;
+    readonly customImages?: number;
+    readonly customImagesTime?: number;
+    readonly storeArtTime?: number;
     readonly capsuleFile?: string;
     readonly storeCategories?: readonly number[];
     readonly storeTags?: readonly number[];
@@ -130,6 +142,7 @@ interface AppStoreReport {
     readonly notices: boolean;
     readonly achievements: boolean;
 }
+type ArtKind = "portrait" | "header" | "header2x" | "hero" | "logo" | "icon";
 interface Battery {
     last(): BatteryReport | undefined;
     subscribe(listener: (report: BatteryReport) => void): () => void;
@@ -148,6 +161,9 @@ interface BatteryStateReport {
 }
 type ButtonCodes = Readonly<Partial<Record<ButtonName, number>>>;
 type ButtonName = "OK" | "CANCEL" | "SECONDARY" | "OPTIONS" | "DIR_UP" | "DIR_DOWN" | "DIR_LEFT" | "DIR_RIGHT" | "BUMPER_LEFT" | "BUMPER_RIGHT" | "TRIGGER_LEFT" | "TRIGGER_RIGHT" | "SELECT" | "START";
+type ClassGroupMiss = "not-found" | "ambiguous" | "not-in-page";
+type ClassGroupName = "libraryItem" | "gameRow";
+type ClassGroupSource = "given" | "recorded";
 interface ClientAddresses {
     address(name: string): string | undefined;
     report(): ClientAddressesReport;
@@ -155,6 +171,23 @@ interface ClientAddresses {
 interface ClientAddressesReport {
     readonly store: boolean;
     readonly addresses: boolean;
+}
+interface ClientClasses {
+    group(name: ClassGroupName): Readonly<Record<string, string>> | undefined;
+    className(group: ClassGroupName, key: string): string | undefined;
+    keyOf(className: string): {
+        readonly group: ClassGroupName;
+        readonly key: string;
+    } | undefined;
+    report(): ClientClassesReport;
+}
+interface ClientClassesOptions {
+    readonly maps?: () => Iterable<unknown>;
+    readonly document?: Document;
+}
+interface ClientClassesReport {
+    readonly maps: number;
+    readonly groups: Readonly<Record<ClassGroupName, ClassGroupSource | ClassGroupMiss>>;
 }
 type ClientComponent<Props> = (props: Props) => null;
 interface ClientPlaces {
@@ -179,6 +212,29 @@ interface ClientPlacesReport {
     readonly records: number;
     readonly durationMs: number;
     readonly places: readonly PlaceReport[];
+}
+interface ClientReact {
+    react(): object | undefined;
+    dom(): ClientReactDom | undefined;
+    report(): ClientReactReport;
+}
+interface ClientReactDom {
+    createPortal(children: unknown, container: Element): unknown;
+    readonly createRoot?: (container: Element) => ClientRoot;
+}
+type ClientReactMiss = "not-held" | "no-tree" | "not-clients-react" | "other-version";
+interface ClientReactOptions extends ClientStoreOptions {
+    readonly document?: Document;
+}
+interface ClientReactReport {
+    readonly react: "found" | ClientReactMiss;
+    readonly dom: "found" | ClientReactMiss;
+    readonly roots: boolean;
+    readonly version: string | null;
+}
+interface ClientRoot {
+    render(children: unknown): void;
+    unmount(): void;
 }
 interface ClientSettings {
     screensaverTimeouts(): IdleTimeouts | undefined;
@@ -323,12 +379,15 @@ interface ControllersReport {
     readonly registered: number;
 }
 declare function createAccountStore(options?: ClientStoreOptions): AccountStore;
+declare function createAppArt(options?: AppArtOptions): AppArtReader;
 declare function createAppDetailsStore(options?: ClientStoreOptions): AppDetailsStore;
 declare function createAppLifecycle(options?: AppLifecycleOptions): AppLifecycle;
 declare function createAppStore(options?: AppStoreOptions): AppStore;
 declare function createBattery(options?: ClientStoreOptions): Battery;
 declare function createClientAddresses(options?: ClientStoreOptions): ClientAddresses;
+declare function createClientClasses(options?: ClientClassesOptions): ClientClasses;
 declare function createClientPlaces(options?: ClientPlacesOptions): ClientPlaces;
+declare function createClientReact(options?: ClientReactOptions): ClientReact;
 declare function createClientSettings(options?: ClientSettingsOptions): ClientSettings;
 declare function createClientTexts(options?: ClientStoreOptions): ClientTexts;
 declare function createClientUi(options: ClientUiOptions): ClientUi;
@@ -392,6 +451,9 @@ interface MainWindow {
     path(): string | undefined;
     sideMenu(): number | undefined;
     subscribe(listener: () => void): () => void;
+    open(path: string): WindowMove;
+    back(): WindowMove;
+    closeSideMenus(): WindowMove;
     report(): MainWindowReport;
 }
 interface MainWindowReport {
@@ -399,6 +461,9 @@ interface MainWindowReport {
     readonly view: boolean;
     readonly history: boolean;
     readonly menus: boolean;
+    readonly open: boolean;
+    readonly back: boolean;
+    readonly closeSideMenus: boolean;
 }
 type MemberProps<Path extends string> = {
     readonly [Name in keyof ReliedOf<Path>]?: KindValues[Extract<ReliedOf<Path>[Name], ReliedKind>];
@@ -608,11 +673,21 @@ interface SystemInfoReport {
     readonly displayNotice: boolean;
     readonly displayRegistered: boolean;
 }
+type WindowMove = {
+    readonly ok: true;
+} | {
+    readonly ok: false;
+    readonly reason: WindowMoveRefusal;
+};
+type WindowMoveRefusal = "no-window" | "bad-path" | "not-offered" | "refused";
 export {
   AbsentReason,
   AccountStore,
   AccountStoreReport,
   AppAchievement,
+  AppArt,
+  AppArtOptions,
+  AppArtReader,
   AppAssets,
   AppCopy,
   AppDescriptions,
@@ -628,17 +703,30 @@ export {
   AppStore,
   AppStoreOptions,
   AppStoreReport,
+  ArtKind,
   Battery,
   BatteryReport,
   BatteryStateReport,
   ButtonCodes,
   ButtonName,
+  ClassGroupMiss,
+  ClassGroupName,
+  ClassGroupSource,
   ClientAddresses,
   ClientAddressesReport,
+  ClientClasses,
+  ClientClassesOptions,
+  ClientClassesReport,
   ClientComponent,
   ClientPlaces,
   ClientPlacesOptions,
   ClientPlacesReport,
+  ClientReact,
+  ClientReactDom,
+  ClientReactMiss,
+  ClientReactOptions,
+  ClientReactReport,
+  ClientRoot,
   ClientSettings,
   ClientSettingsOptions,
   ClientSettingsReport,
@@ -704,13 +792,18 @@ export {
   SystemInfo,
   SystemInfoReader,
   SystemInfoReport,
+  WindowMove,
+  WindowMoveRefusal,
   createAccountStore,
+  createAppArt,
   createAppDetailsStore,
   createAppLifecycle,
   createAppStore,
   createBattery,
   createClientAddresses,
+  createClientClasses,
   createClientPlaces,
+  createClientReact,
   createClientSettings,
   createClientTexts,
   createClientUi,

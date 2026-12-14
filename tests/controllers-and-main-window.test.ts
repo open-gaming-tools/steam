@@ -105,7 +105,15 @@ describe("the main window reader", () => {
     expect(main.view()).toBe(instance.BrowserWindow);
     expect(main.path()).toBe("/library/home");
     expect(main.sideMenu()).toBe(0);
-    expect(main.report()).toEqual({ instance: true, view: true, history: true, menus: true });
+    expect(main.report()).toEqual({
+      instance: true,
+      view: true,
+      history: true,
+      menus: true,
+      open: false,
+      back: false,
+      closeSideMenus: false,
+    });
   });
 
   it("reads the window anew at each ask, as the client may make it again", () => {
@@ -126,7 +134,12 @@ describe("the main window reader", () => {
     expect(main.view()).toBeUndefined();
     expect(main.path()).toBeUndefined();
     expect(main.sideMenu()).toBeUndefined();
-    expect(main.report()).toEqual({ instance: true, view: false, history: false, menus: true });
+    expect(main.report()).toMatchObject({
+      instance: true,
+      view: false,
+      history: false,
+      menus: true,
+    });
   });
 
   it("answers nothing on a client without the window", () => {
@@ -134,7 +147,15 @@ describe("the main window reader", () => {
     expect(main.view()).toBeUndefined();
     expect(main.path()).toBeUndefined();
     main.subscribe(() => {})();
-    expect(main.report()).toEqual({ instance: false, view: false, history: false, menus: false });
+    expect(main.report()).toEqual({
+      instance: false,
+      view: false,
+      history: false,
+      menus: false,
+      open: false,
+      back: false,
+      closeSideMenus: false,
+    });
   });
 
   it("listens to the history with the first listener and stops with the last", () => {
@@ -164,5 +185,76 @@ describe("the main window reader", () => {
     window.subscribe(() => {});
     expect(calls).toBe(1);
     expect(window.report().history).toBe(true);
+  });
+});
+
+// A window and side menus that note each move the reader hands them, and the object it was on.
+function moving() {
+  const made = mainWindow();
+  const moves: string[] = [];
+  const { instance } = made;
+  instance.Navigate = function (this: unknown, path: string) {
+    moves.push(`push ${path} ${this === instance}`);
+  };
+  instance.NavigateBack = function (this: unknown) {
+    moves.push(`back ${this === instance}`);
+  };
+  const menus = made.instance.m_MenuStore as Record<string, unknown>;
+  menus.CloseSideMenus = function (this: unknown) {
+    moves.push(`close ${this === menus}`);
+  };
+  return { ...made, moves };
+}
+
+describe("the main window's moves", () => {
+  it("opens a page, goes back and closes the side menus on the window's own objects", () => {
+    const { global, moves } = moving();
+    const main = createMainWindow({ global });
+    expect(main.open("/library/app/10")).toEqual({ ok: true });
+    expect(main.back()).toEqual({ ok: true });
+    expect(main.closeSideMenus()).toEqual({ ok: true });
+    expect(moves).toEqual(["push /library/app/10 true", "back true", "close true"]);
+    expect(main.report()).toMatchObject({ open: true, back: true, closeSideMenus: true });
+  });
+
+  it("sends nothing for a path that is no page of the client's", () => {
+    const { global, moves } = moving();
+    const main = createMainWindow({ global });
+    for (const path of [
+      "",
+      "library",
+      "//elsewhere/x",
+      "https://example.com/",
+      7 as unknown as string,
+    ])
+      expect(main.open(path)).toEqual({ ok: false, reason: "bad-path" });
+    expect(moves).toEqual([]);
+  });
+
+  it("says why a move was not taken", () => {
+    const { global, instance } = moving();
+    const main = createMainWindow({ global });
+    instance.Navigate = () => {
+      throw new Error("leaving");
+    };
+    instance.NavigateBack = "back";
+    instance.m_MenuStore = {};
+    expect(main.open("/library")).toEqual({ ok: false, reason: "refused" });
+    expect(main.back()).toEqual({ ok: false, reason: "not-offered" });
+    expect(main.closeSideMenus()).toEqual({ ok: false, reason: "not-offered" });
+    const none = createMainWindow({ global: {} });
+    expect([none.open("/"), none.back(), none.closeSideMenus()]).toEqual(
+      Array(3).fill({ ok: false, reason: "no-window" }),
+    );
+  });
+
+  it("moves the window the client holds at each ask", () => {
+    const first = moving();
+    const main = createMainWindow({ global: first.global });
+    const second = moving();
+    first.global.SteamUIStore.WindowStore.GamepadUIMainWindowInstance = second.instance;
+    main.closeSideMenus();
+    expect(first.moves).toEqual([]);
+    expect(second.moves).toEqual(["close true"]);
   });
 });

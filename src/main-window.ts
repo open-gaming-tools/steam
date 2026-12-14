@@ -1,6 +1,6 @@
 // The client's main window in its gamepad interface: the window itself, the page it shows, the
-// side menu open and the notice of a page change. Read anew at each ask, since the client may make
-// the window again.
+// side menu open and the notice of a page change, and the window's own moves between pages and
+// closing of its side menus. Read anew at each ask, since the client may make the window again.
 import { listenWith, memberOf, noticesOver, numberOf, offers, textOf } from "./client-reads";
 import { isWindowLike } from "./inspect";
 
@@ -17,7 +17,28 @@ export interface MainWindowReport {
   readonly history: boolean;
   /** Whether the instance holds its menus' state. */
   readonly menus: boolean;
+  /** Whether the window opens a page. */
+  readonly open: boolean;
+  /** Whether the window goes back. */
+  readonly back: boolean;
+  /** Whether the window's menus close the side menus. */
+  readonly closeSideMenus: boolean;
 }
+
+/**
+ * Why a move sent nothing to the client: no main window, a path that is no page of it, or a
+ * window that does not offer the move; `refused` when the client threw.
+ * @since 0.4.0
+ */
+export type WindowMoveRefusal = "no-window" | "bad-path" | "not-offered" | "refused";
+
+/**
+ * What a move answers: whether the client took it.
+ * @since 0.4.0
+ */
+export type WindowMove =
+  | { readonly ok: true }
+  | { readonly ok: false; readonly reason: WindowMoveRefusal };
 
 /**
  * Reads the client's main window.
@@ -36,6 +57,22 @@ export interface MainWindow {
    * first listener.
    */
   subscribe(listener: () => void): () => void;
+  /**
+   * Shows the page at `path`, a path of the client's own pages that starts with `/`, as the
+   * window does when the client moves; the page before it stays one step back.
+   * @since 0.4.0
+   */
+  open(path: string): WindowMove;
+  /**
+   * Shows the page the window showed before, as the client's own back does.
+   * @since 0.4.0
+   */
+  back(): WindowMove;
+  /**
+   * Closes the side menu open, the main menu or the Quick Access; with none open nothing changes.
+   * @since 0.4.0
+   */
+  closeSideMenus(): WindowMove;
   /** What the client offers now. */
   report(): MainWindowReport;
 }
@@ -50,6 +87,27 @@ export interface MainWindowDeps {
 }
 
 const INSTANCE = ["SteamUIStore", "WindowStore", "GamepadUIMainWindowInstance"];
+const OPEN = "Navigate";
+const BACK = "NavigateBack";
+const CLOSE_MENUS = "CloseSideMenus";
+
+const TOOK: WindowMove = Object.freeze({ ok: true });
+const refusal = (reason: WindowMoveRefusal): WindowMove => Object.freeze({ ok: false, reason });
+
+// A move hands the client one call on the object that holds it, and says what came of it.
+function moveOn(holder: unknown, name: string, ...args: unknown[]): WindowMove {
+  const method = memberOf(holder, name);
+  if (typeof method !== "function") return refusal("not-offered");
+  try {
+    method.apply(holder, args);
+    return TOOK;
+  } catch {
+    return refusal("refused");
+  }
+}
+
+const isPagePath = (path: unknown): path is string =>
+  typeof path === "string" && path.startsWith("/") && !path.startsWith("//");
 
 const instanceOf = (global: object) =>
   INSTANCE.reduce<unknown>((holder, name) => memberOf(holder, name), global);
@@ -67,6 +125,9 @@ export function mainWindowOver(deps: MainWindowDeps): MainWindow {
   const { global } = deps;
   const instance = () => instanceOf(global);
   const history = () => memberOf(instance(), "m_history");
+  const menus = () => memberOf(instance(), "m_MenuStore");
+  const onWindow = (move: () => WindowMove): WindowMove =>
+    instance() === undefined ? refusal("no-window") : move();
   const notices = noticesOver<void>((tell) => {
     const made = listenWith(history(), "listen", () => tell());
     return made ? [made] : [];
@@ -74,13 +135,20 @@ export function mainWindowOver(deps: MainWindowDeps): MainWindow {
   return {
     view: () => viewOf(instance()),
     path: () => textOf(memberOf(memberOf(history(), "location"), "pathname")),
-    sideMenu: () => numberOf(memberOf(memberOf(instance(), "m_MenuStore"), "m_eOpenSideMenu")),
+    sideMenu: () => numberOf(memberOf(menus(), "m_eOpenSideMenu")),
     subscribe: notices.subscribe,
+    open: (path) =>
+      onWindow(() => (isPagePath(path) ? moveOn(instance(), OPEN, path) : refusal("bad-path"))),
+    back: () => onWindow(() => moveOn(instance(), BACK)),
+    closeSideMenus: () => onWindow(() => moveOn(menus(), CLOSE_MENUS)),
     report: () => ({
       instance: instance() !== undefined,
       view: viewOf(instance()) !== undefined,
       history: offers(history(), "listen"),
-      menus: memberOf(instance(), "m_MenuStore") !== undefined,
+      menus: menus() !== undefined,
+      open: offers(instance(), OPEN),
+      back: offers(instance(), BACK),
+      closeSideMenus: offers(menus(), CLOSE_MENUS),
     }),
   };
 }

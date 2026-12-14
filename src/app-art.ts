@@ -1,0 +1,245 @@
+// Where an app's art loads from, in the order the client's own library tries it: the user's own
+// images the client says it found, then the client's copies, then the store's. Built from the
+// overview and the loaded details, read anew at each ask; and the notice that one app's art
+// changed, told when the client says an overview changed and that app's art fields differ.
+import type { AppAssets } from "./app-details";
+import type { AppOverview } from "./app-store";
+import { held, quietly } from "./client-reads";
+
+/**
+ * The kinds of an app's library art.
+ * @since 0.4.0
+ */
+export type ArtKind = "portrait" | "header" | "header2x" | "hero" | "logo" | "icon";
+
+/**
+ * The addresses of an app's art, each kind's in the order to try them, frozen.
+ * @since 0.4.0
+ */
+export type AppArt = Readonly<Record<ArtKind, readonly string[]>>;
+
+/**
+ * Reads where an app's art loads from.
+ * @since 0.4.0
+ */
+export interface AppArtReader {
+  /** The app's art; a kind the client knows nothing of for the app holds only the store's. */
+  art(appId: number): AppArt;
+  /**
+   * Tells each time the client changes the app's art: the user's own images, or its copies. The
+   * first listener registers with the client, the last one to leave takes the registration off.
+   */
+  subscribe(appId: number, listener: () => void): () => void;
+}
+
+/**
+ * What the art reader is made over.
+ * @category App art
+ */
+export interface AppArtDeps {
+  /** One app's overview as the client keeps it now. */
+  readonly overview: (appId: number) => AppOverview | undefined;
+  /** The details the client has loaded for one app. */
+  readonly assets: (appId: number) => AppAssets | undefined;
+  /** Tells each time the client says an overview changed. */
+  readonly overviewChanges: (listener: () => void) => () => void;
+  /** Runs a task after the current one. */
+  readonly later: (task: () => void) => void;
+}
+
+const CLIENT = "https://steamloopback.host";
+const STORE = "https://shared.steamstatic.com/store_item_assets/steam/apps";
+const MIRROR = "https://cdn.akamai.steamstatic.com/steam/apps";
+const COMMUNITY = "https://cdn.akamai.steamstatic.com/steamcommunity/public/images/apps";
+// The client's app type of a shortcut the user added, which the store knows nothing of.
+const SHORTCUT = 0x40000000;
+const STEAM_IDS = 0x80000000;
+
+// The user's own image of each kind, by the client's bits for the images it found: the first four
+// for a JPEG, the next four for a PNG, one per kind.
+const OWN = [
+  ["portrait", "p", 0],
+  ["hero", "_hero", 1],
+  ["logo", "_logo", 2],
+  ["header", "", 3],
+] as const;
+
+type OwnKind = (typeof OWN)[number][0];
+
+interface Files {
+  readonly appId: number;
+  readonly overview: AppOverview | undefined;
+  readonly assets: AppAssets | undefined;
+  readonly fromStore: boolean;
+}
+
+const typesFound = (found: number, bit: number) =>
+  [found & (1 << (bit + 4)) ? "png" : [], found & (1 << bit) ? "jpg" : []].flat();
+
+function own(files: Files, kind: OwnKind): string[] {
+  const { appId, overview } = files;
+  const time = overview?.customImagesTime;
+  const [, suffix, bit] = OWN.find(([name]) => name === kind) ?? OWN[0];
+  if (time === undefined) return [];
+  return typesFound(overview?.customImages ?? 0, bit).map(
+    (type) => `${CLIENT}/customimages/${appId}${suffix}.${type}?v=${time}`,
+  );
+}
+
+// The client's copies of the files given, none for an app it never fetched art for.
+function copies(files: Files, names: readonly (string | undefined)[]): string[] {
+  const version = files.overview?.cacheVersion;
+  if (version === undefined) return [];
+  const named = names.filter((name) => name !== undefined);
+  return named.map((name) => `${CLIENT}/assets/${files.appId}/${name}?c=${version}`);
+}
+
+function store(files: Files, names: readonly (string | undefined)[], mirror = false): string[] {
+  if (!files.fromStore) return [];
+  const time = files.overview?.storeArtTime;
+  const at = (name: string) =>
+    `${STORE}/${files.appId}/${name}${time === undefined ? "" : `?t=${time}`}`;
+  const named = names.filter((name) => name !== undefined);
+  return [
+    ...named.map(at),
+    ...(mirror ? named.map((name) => `${MIRROR}/${files.appId}/${name}`) : []),
+  ];
+}
+
+function portrait(files: Files): string[] {
+  const capsule = files.overview?.capsuleFile;
+  return [
+    ...own(files, "portrait"),
+    ...copies(files, [capsule, "library_600x900.jpg"]),
+    ...store(files, [capsule]),
+    // The store's portrait made from its other art, which the client tries after its own.
+    ...(files.fromStore ? [`${STORE}/${files.appId}/portrait.png?v=2`] : []),
+    ...store(files, ["library_600x900.jpg", "library_600x900_2x.jpg", "header.jpg"], true),
+  ];
+}
+
+function hero(files: Files): string[] {
+  const address = files.assets?.heroAddress;
+  return [
+    ...own(files, "hero"),
+    ...(address === undefined ? [] : [address]),
+    ...copies(files, [files.assets?.hero, "library_hero.jpg"]),
+    ...store(files, ["library_hero.jpg"], true),
+  ];
+}
+
+function header(files: Files): string[] {
+  const named = files.assets?.header;
+  return [
+    ...own(files, "header"),
+    ...copies(files, [named, "library_header.jpg", "header.jpg"]),
+    ...store(files, [named]),
+    ...store(files, ["header.jpg", "library_header.jpg"], true),
+  ];
+}
+
+// The header drawn large: the store's file at twice the size first, as the client tries it.
+const header2x = (files: Files): string[] => [
+  ...own(files, "header"),
+  ...store(files, [files.assets?.header2x]),
+  ...header(files),
+];
+
+function logo(files: Files): string[] {
+  return [
+    ...own(files, "logo"),
+    ...copies(files, [files.assets?.logo, "logo.png"]),
+    ...store(files, ["logo.png"]),
+  ];
+}
+
+// The client keeps an icon under its hash, which never changes, so its copies need no version.
+function icon(files: Files): string[] {
+  const hash = files.overview?.iconHash;
+  if (hash === undefined) return store(files, ["icon.jpg"]);
+  const community = files.fromStore
+    ? [`${COMMUNITY}/${files.appId}/${hash}.jpg`, `${COMMUNITY}/${files.appId}/${hash}.png`]
+    : [];
+  return [...copies(files, [`${hash}.jpg`]), ...community, ...store(files, ["icon.jpg"])];
+}
+
+const unique = (addresses: readonly string[]) => Object.freeze(Array.from(new Set(addresses)));
+
+/**
+ * The addresses of an app's art, from its overview and the assets its loaded details name. A
+ * shortcut the user added gets no store addresses.
+ * @category App art
+ */
+export function appArtOf(appId: number, overview?: AppOverview, assets?: AppAssets): AppArt {
+  const fromStore = appId < STEAM_IDS && overview?.type !== SHORTCUT;
+  const files: Files = { appId, overview, assets, fromStore };
+  return Object.freeze({
+    portrait: unique(portrait(files)),
+    header: unique(header(files)),
+    header2x: unique(header2x(files)),
+    hero: unique(hero(files)),
+    logo: unique(logo(files)),
+    icon: unique(icon(files)),
+  });
+}
+
+// What an app's art is made from; a change in any of it changes some address.
+function artKeyOf(overview: AppOverview | undefined, assets: AppAssets | undefined): string {
+  const fields = held({
+    found: overview?.customImages,
+    own: overview?.customImagesTime,
+    copies: overview?.cacheVersion,
+    store: overview?.storeArtTime,
+    capsule: overview?.capsuleFile,
+    icon: overview?.iconHash,
+    ...assets,
+  });
+  return JSON.stringify(fields);
+}
+
+interface Followed {
+  key: string;
+  readonly listeners: Set<() => void>;
+}
+
+/**
+ * The reader of where an app's art loads from, over the reads given.
+ * @category App art
+ */
+export function appArtOver(deps: AppArtDeps): AppArtReader {
+  const followed = new Map<number, Followed>();
+  let stop: (() => void) | undefined;
+  const keyOf = (appId: number) => artKeyOf(deps.overview(appId), deps.assets(appId));
+  const recheck = (appId: number, one: Followed) => {
+    const key = keyOf(appId);
+    if (key === one.key) return;
+    one.key = key;
+    for (const listener of Array.from(one.listeners)) quietly(listener);
+  };
+  const compare = () => {
+    for (const [appId, one] of followed) recheck(appId, one);
+  };
+  // The client may apply the change it tells of only after telling it.
+  const heard = () => {
+    compare();
+    deps.later(compare);
+  };
+  const leave = (appId: number, listener: () => void) => {
+    const one = followed.get(appId);
+    if (!one?.listeners.delete(listener) || one.listeners.size > 0) return;
+    followed.delete(appId);
+    if (followed.size > 0) return;
+    stop?.();
+    stop = undefined;
+  };
+  return {
+    art: (appId) => appArtOf(appId, deps.overview(appId), deps.assets(appId)),
+    subscribe: (appId, listener) => {
+      const one = followed.get(appId) ?? { key: keyOf(appId), listeners: new Set() };
+      one.listeners.add(listener);
+      followed.set(appId, one);
+      stop ??= deps.overviewChanges(heard);
+      return () => leave(appId, listener);
+    },
+  };
+}

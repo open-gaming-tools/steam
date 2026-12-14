@@ -316,6 +316,23 @@ already loaded: ask it to load first, then read. The art comes as the client nam
 while the art behind the page comes as a whole address in `heroAddress`, with its blurred form in
 `heroBlurAddress`; `hero` holds a file name only when the client gives one.
 
+```ts
+import { createAppArt } from "@open-gaming-tools/steam";
+
+const art = createAppArt();
+art.art(620); // { portrait: […], header: […], header2x: […], hero: […], logo: […], icon: […] }
+const stop = art.subscribe(620, () => console.log("the art of 620 changed"));
+```
+
+`art()` gives each kind's addresses in the order the client's library tries them: the user's own
+images the client says it found, at the time they last changed; then the client's copies, at their
+version; then the store's, at the time its art changed. `header2x` is the header drawn large: the
+store's file at twice the size comes before the rest. The details' file names and hero address
+count once the client has loaded them, so ask for the details first where they matter. A shortcut
+the user added gets no store address. `subscribe()` tells the listeners of one app each time the
+client says an overview changed and what that app's art is made from is not the same, as when the
+user sets an image of their own.
+
 ### Collections
 
 ```ts
@@ -408,14 +425,70 @@ main.view(); // the main window, with its document
 main.path(); // "/library/home"
 main.sideMenu(); // 0 while no side menu is open
 main.subscribe(() => console.log(main.path()));
+main.closeSideMenus(); // { ok: true }
+main.open("/library/app/10"); // { ok: true }, and the page before is one step back
+main.back();
 
 createClientTexts().text("#Settings_Title"); // the client's text in the user's language
 createClientAddresses().address("StoreFrontPage"); // an address the client keeps by name
 ```
 
 The client may make its main window again, so every ask reads it anew; a listener stays with the
-window it was registered on until the last one leaves. A text the client does not know, which it
-answers with the token itself, is `undefined`.
+window it was registered on until the last one leaves. The moves hand the window and its menus one
+call each, the same ones the client's own buttons make, and answer `{ ok: true }` once the client
+took it, or the reason it sent nothing: `no-window`, `bad-path` (not a path of the client's pages,
+one that starts with a single `/`), `not-offered` or `refused`. A text the client does not know,
+which it answers with the token itself, is `undefined`.
+
+## The client's React
+
+A plugin that is not handed the client's React can read it, and React DOM with it, where the page
+holds them on its global object (`SP_REACT`, `SP_REACTDOM`). The client's builds that load as
+modules do not set them; they are there when something else loaded in the page put them there, and
+the reader says `not-held` when nothing did:
+
+```ts
+import { createClientReact } from "@open-gaming-tools/steam";
+
+const client = createClientReact();
+const React = client.react() as typeof import("react") | undefined;
+const dom = client.dom();
+const portal = React && dom?.createPortal(React.createElement(MyPanel), element);
+```
+
+React is handed out only once the client's mounted tree confirms it is the copy the client draws
+with: its classes extend that React's bases, and its elements carry the marker it makes. React
+DOM comes only with it, when it holds `createPortal` and gives the same version, and `createRoot`
+comes with it only where that React DOM holds it: `report().roots` says so. On the builds that load
+the client as modules it does not, so draw into the client's tree with a portal. `report()` says
+what is missing: `not-held`, `no-tree`, `not-clients-react` or `other-version`. A plugin that
+already has the client's React passes it to `createClientUi` as before.
+
+## Classes
+
+The client's class names change with its builds, while its own keys for them stay. A reader gives
+them by key, in the groups the package names, and tells which key a class name stands for:
+
+```ts
+import { createClientClasses, createMainWindow } from "@open-gaming-tools/steam";
+
+const classes = createClientClasses({ document: createMainWindow().view()?.document });
+const card = classes.className("libraryItem", "LibraryItemBox");
+classes.keyOf(card ?? ""); // { group: "libraryItem", key: "LibraryItemBox" }
+```
+
+| Group | What it names |
+|---|---|
+| `libraryItem` | a game's card in the library and on the Home |
+| `gameRow` | the Home's rows of games and their labels |
+
+A group comes from the class maps you pass as `maps`, such as the exports of the client's style
+modules your environment reaches, and is taken only when every map that holds its keys gives the
+same names. Without them, the names the package records for the client's builds are given once the
+page's stylesheets name the classes of the group's own keys, so a build that renamed them reads
+`not-in-page`. Pass the main window's document: the shared context's has none of its stylesheets.
+A group found stays for the reader's life; a missing one is read again at the next ask. The package
+inserts no style and keeps no class of its own.
 
 ## Compatibility mark
 
@@ -451,10 +524,10 @@ React's hooks for that call is refused. `report()` says why it is absent: `not-r
 `@open-gaming-tools/steam/engine` exports what the readers are built from: the reads of a value's
 shape, the index of the mounted tree, the criteria records with their validation and evaluation, the
 simulated render, the member table, the places' records and reads, the reads of an app id and of a
-lifetime notice, the read and the message of the idle timeouts, and the reads of each store's
-objects with the readers over a given object. A host that reaches more of the client than the tree
-composes a wider port from them. A plugin has no use for it, and it makes no stability promise
-before 1.0.
+lifetime notice, the read and the message of the idle timeouts, the reads of a class map, and the
+reads of each store's objects with the readers over a given object. A host that reaches more of the
+client than the tree composes a wider port from them. A plugin has no use for it, and it makes no
+stability promise before 1.0.
 
 A searched record carries its fingerprint, a short text over what it searches for, how it confirms
 what it found, the props its member relies on and the version of the package's evaluation.

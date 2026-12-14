@@ -1,5 +1,6 @@
 // What the reader is built from, for a host that composes a wider port over the same engine.
 export { type AccountStoreDeps, accountStoreOver, signedInUserOf } from "./account-store";
+export { type AppArtDeps, appArtOf, appArtOver } from "./app-art";
 export {
   type AppDetailsDeps,
   appDescriptionsOf,
@@ -17,8 +18,17 @@ export {
   RECORDED_CODES,
   buttonCodesFrom,
 } from "./button-codes";
+export { type ClassMap, classMapOf, classMapsOf, holdsKeys } from "./class-maps";
 export { type ClientAddressesDeps, clientAddressesOver } from "./client-addresses";
+export {
+  CLASS_GROUPS,
+  type ClassesDeps,
+  RECORDED_CLASSES,
+  type RecordedClasses,
+  classesOver,
+} from "./client-classes";
 export { PLACES_READ_ALONE, type PlacesDeps, placesOver } from "./client-places";
+export { type ClientReactDeps, clientReactOver } from "./client-react";
 export {
   type IdleTimer,
   type SettingsDeps,

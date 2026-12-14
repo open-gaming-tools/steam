@@ -18,8 +18,22 @@ declare function anchorPlaceOf(rows: QuickAccessTabRows, anchor: QuickAccessAnch
 interface AppAchievement {
     readonly achieved: boolean;
 }
+type AppArt = Readonly<Record<ArtKind, readonly string[]>>;
+interface AppArtDeps {
+    readonly overview: (appId: number) => AppOverview | undefined;
+    readonly assets: (appId: number) => AppAssets | undefined;
+    readonly overviewChanges: (listener: () => void) => () => void;
+    readonly later: (task: () => void) => void;
+}
+declare function appArtOf(appId: number, overview?: AppOverview, assets?: AppAssets): AppArt;
+declare function appArtOver(deps: AppArtDeps): AppArtReader;
+interface AppArtReader {
+    art(appId: number): AppArt;
+    subscribe(appId: number, listener: () => void): () => void;
+}
 interface AppAssets {
     readonly header?: string;
+    readonly header2x?: string;
     readonly hero?: string;
     readonly heroAddress?: string;
     readonly heroBlurAddress?: string;
@@ -94,6 +108,9 @@ interface AppOverview {
     readonly borrowed?: boolean;
     readonly iconHash?: string;
     readonly cacheVersion?: string;
+    readonly customImages?: number;
+    readonly customImagesTime?: number;
+    readonly storeArtTime?: number;
     readonly capsuleFile?: string;
     readonly storeCategories?: readonly number[];
     readonly storeTags?: readonly number[];
@@ -125,6 +142,7 @@ interface AppStoreReport {
 }
 declare function arrayInElements(props: unknown, test: (array: unknown[]) => boolean, limit: number): unknown[] | null;
 declare function arraysIn(props: unknown): unknown[][];
+type ArtKind = "portrait" | "header" | "header2x" | "hero" | "logo" | "icon";
 declare const asRecord: (value: unknown) => RecordLike | null;
 interface Battery {
     last(): BatteryReport | undefined;
@@ -156,7 +174,24 @@ interface Candidate {
     readonly record?: unknown;
     readonly records?: readonly unknown[];
 }
+declare const CLASS_GROUPS: Readonly<Record<ClassGroupName, readonly string[]>>;
 declare function classAritiesOf(value: unknown): number[] | null;
+interface ClassesDeps {
+    readonly maps?: () => Iterable<unknown>;
+    readonly document: Document | null;
+    readonly recorded?: readonly RecordedClasses[];
+}
+declare function classesOver(deps: ClassesDeps): ClientClasses;
+type ClassGroupMiss = "not-found" | "ambiguous" | "not-in-page";
+type ClassGroupName = "libraryItem" | "gameRow";
+type ClassGroupSource = "given" | "recorded";
+interface ClassMap {
+    readonly prefix: string;
+    readonly order: number;
+    readonly classes: Readonly<Record<string, string>>;
+}
+declare function classMapOf(value: unknown): Omit<ClassMap, "order"> | undefined;
+declare function classMapsOf(values: Iterable<unknown>): readonly ClassMap[];
 declare function classMembersOf(value: unknown): number | null;
 declare function classStaticsOf(value: unknown): number | null;
 interface ClientAddresses {
@@ -172,6 +207,19 @@ interface ClientAddressesReport {
     readonly addresses: boolean;
 }
 declare function clientBuildOf(userAgent: string): string | null;
+interface ClientClasses {
+    group(name: ClassGroupName): Readonly<Record<string, string>> | undefined;
+    className(group: ClassGroupName, key: string): string | undefined;
+    keyOf(className: string): {
+        readonly group: ClassGroupName;
+        readonly key: string;
+    } | undefined;
+    report(): ClientClassesReport;
+}
+interface ClientClassesReport {
+    readonly maps: number;
+    readonly groups: Readonly<Record<ClassGroupName, ClassGroupSource | ClassGroupMiss>>;
+}
 type ClientComponent<Props> = (props: Props) => null;
 interface ClientPlaces {
     readonly quickAccess: QuickAccessBox | null;
@@ -188,6 +236,31 @@ interface ClientPlacesReport {
     readonly records: number;
     readonly durationMs: number;
     readonly places: readonly PlaceReport[];
+}
+interface ClientReact {
+    react(): object | undefined;
+    dom(): ClientReactDom | undefined;
+    report(): ClientReactReport;
+}
+interface ClientReactDeps {
+    readonly global: object;
+    readonly document: Document | null;
+}
+interface ClientReactDom {
+    createPortal(children: unknown, container: Element): unknown;
+    readonly createRoot?: (container: Element) => ClientRoot;
+}
+type ClientReactMiss = "not-held" | "no-tree" | "not-clients-react" | "other-version";
+declare function clientReactOver(deps: ClientReactDeps): ClientReact;
+interface ClientReactReport {
+    readonly react: "found" | ClientReactMiss;
+    readonly dom: "found" | ClientReactMiss;
+    readonly roots: boolean;
+    readonly version: string | null;
+}
+interface ClientRoot {
+    render(children: unknown): void;
+    unmount(): void;
 }
 interface ClientScope {
     readonly document: Document | null;
@@ -611,6 +684,7 @@ interface GroupResult {
     readonly failed: readonly string[];
 }
 declare function hasAlternate(record: unknown): boolean;
+declare const holdsKeys: (map: ClassMap, keys: readonly string[]) => boolean;
 declare function hookStates(record: unknown): unknown[];
 interface IdleTimeouts {
     readonly onPower?: number;
@@ -661,6 +735,9 @@ interface MainWindow {
     path(): string | undefined;
     sideMenu(): number | undefined;
     subscribe(listener: () => void): () => void;
+    open(path: string): WindowMove;
+    back(): WindowMove;
+    closeSideMenus(): WindowMove;
     report(): MainWindowReport;
 }
 interface MainWindowDeps {
@@ -672,6 +749,9 @@ interface MainWindowReport {
     readonly view: boolean;
     readonly history: boolean;
     readonly menus: boolean;
+    readonly open: boolean;
+    readonly back: boolean;
+    readonly closeSideMenus: boolean;
 }
 declare const MEMBER_RECORDS: readonly CriteriaRecord[];
 type MemberProps<Path extends string> = {
@@ -847,7 +927,12 @@ declare function readProperty(holder: object, name: string): {
     ok: false;
 };
 declare function receivedProps(records: readonly unknown[]): string;
+declare const RECORDED_CLASSES: readonly RecordedClasses[];
 declare const RECORDED_CODES: ButtonCodes;
+interface RecordedClasses {
+    readonly builds: readonly VerifiedBuild[];
+    readonly groups: Readonly<Partial<Record<ClassGroupName, Readonly<Record<string, string>>>>>;
+}
 type RecordKind = ValueKind | "host";
 interface RecordLike {
     readonly return?: unknown;
@@ -1082,17 +1167,29 @@ interface VerifiedBuild {
     readonly build: string;
 }
 declare function walk(from: unknown, visit: (record: unknown) => boolean | undefined, limit: number, enter?: (record: unknown) => boolean): number;
+type WindowMove = {
+    readonly ok: true;
+} | {
+    readonly ok: false;
+    readonly reason: WindowMoveRefusal;
+};
+type WindowMoveRefusal = "no-window" | "bad-path" | "not-offered" | "refused";
 declare function wrappersAmong(types: readonly unknown[], index: MountedIndex): Set<unknown>;
 export {
   AccountStoreDeps,
+  AppArtDeps,
   AppDetailsDeps,
   AppStoreDeps,
   BatteryDeps,
   ButtonCodes,
   ButtonName,
+  CLASS_GROUPS,
   CODES_BUILDS,
   Candidate,
+  ClassMap,
+  ClassesDeps,
   ClientAddressesDeps,
+  ClientReactDeps,
   ClientScope,
   ClientTextsDeps,
   CollectionStoreDeps,
@@ -1135,12 +1232,14 @@ export {
   QUICK_ACCESS_TABS_RECORD,
   QUICK_ACCESS_TAB_KEYS,
   READ_ALONE,
+  RECORDED_CLASSES,
   RECORDED_CODES,
   RELIED_PROPS,
   RETRIES,
   ReaderDeps,
   RecordKind,
   RecordLike,
+  RecordedClasses,
   ReliedKind,
   ReliedMember,
   Resolution,
@@ -1157,6 +1256,8 @@ export {
   achievementsOf,
   ancestorsOf,
   anchorPlaceOf,
+  appArtOf,
+  appArtOver,
   appDescriptionsOf,
   appDetailsOf,
   appDetailsOver,
@@ -1171,10 +1272,14 @@ export {
   batteryReportOf,
   buttonCodesFrom,
   classAritiesOf,
+  classMapOf,
+  classMapsOf,
   classMembersOf,
   classStaticsOf,
+  classesOver,
   clientAddressesOver,
   clientBuildOf,
+  clientReactOver,
   clientTextOf,
   clientTextsOver,
   clientsReact,
@@ -1204,6 +1309,7 @@ export {
   friendStoreOver,
   functionMarkers,
   hasAlternate,
+  holdsKeys,
   hookStates,
   idleTimeoutsMessage,
   idleTimeoutsOf,
