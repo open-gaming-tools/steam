@@ -283,13 +283,13 @@ export interface TestScope extends ClientScope {
   readonly outstanding: () => number;
 }
 
-// The reader's scope over the test document, with a real scheduler that counts its tasks.
+// A clock that moves one millisecond at each call, so no test depends on how busy the machine is.
 function steadyClock(): () => number {
   let at = 0;
   return () => ++at;
 }
 
-// A clock of its own, a millisecond a look, so no test depends on how busy the machine is.
+// The reader's scope over the test document, with a real scheduler that counts its tasks.
 export function scopeOver(userAgent = USER_AGENT, now: () => number = steadyClock()) {
   let scheduled = 0;
   let outstanding = 0;

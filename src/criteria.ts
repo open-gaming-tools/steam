@@ -266,8 +266,7 @@ export interface CriteriaRecord {
    */
   readonly renders?: number;
   /**
-   * Values whose numeric keys are the same count as one candidate: only the keys are handed
-   * out.
+   * Values whose numeric keys are the same count as one candidate: only the keys are handed out.
    */
   readonly sameByKeys?: boolean;
   /**

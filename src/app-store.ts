@@ -89,8 +89,7 @@ export interface AppOverview {
   /** The client's level of controller support. */
   readonly controllerSupport?: number;
   /**
-   * The client's number for the app's state as its library shows it, across the account's
-   * copies.
+   * The client's number for the app's state as its library shows it, across the account's copies.
    */
   readonly displayStatus?: number;
   /** How far the app's current work has gone, from 0 to 100. */
