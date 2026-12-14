@@ -4,8 +4,12 @@
 // a value to the client) is a host criterion, which the host's reader answers.
 import type { ValueKind } from "./inspect";
 
-/** @category Criteria records */
+/**
+ * A client build a record was verified on.
+ * @category Criteria records
+ */
 export interface VerifiedBuild {
+  /** The build as the client's user agent names it. */
   readonly build: string;
 }
 
@@ -33,7 +37,10 @@ export interface RenderExpectation {
  */
 export type RecordKind = ValueKind | "host";
 
-/** @category Criteria records */
+/**
+ * The kind of value a prop holds.
+ * @category Criteria records
+ */
 export type PropKind = "text" | "element" | "function" | "number" | "boolean" | "object" | "list";
 
 /**
@@ -41,12 +48,18 @@ export type PropKind = "text" | "element" | "function" | "number" | "boolean" | 
  * @category Criteria records
  */
 export interface CustomCriterion {
+  /** Marks the criterion as the caller's. */
   readonly is: "custom";
+  /** The name the caller judges it by. */
   readonly name: string;
   readonly [key: string]: unknown;
 }
 
-/** @category Criteria records */
+/**
+ * One thing a candidate must meet: its kind, how many parameters it declares, the members of a
+ * public library, or a criterion of the caller's.
+ * @category Criteria records
+ */
 export type Criterion =
   | { readonly is: "kind"; readonly oneOf: readonly ValueKind[] }
   | {
@@ -158,12 +171,18 @@ export type Criterion =
     }
   | CustomCriterion;
 
-/** @category Criteria records */
+/**
+ * Criteria a candidate meets together, independent of the record's other groups.
+ * @category Criteria records
+ */
 export interface CriteriaGroup {
+  /** The group's name, as reports give it. */
   readonly name: string;
+  /** What a candidate must meet, every one. */
   readonly criteria: readonly Criterion[];
+  /** The client builds the group was verified on. */
   readonly verified: readonly VerifiedBuild[];
-  // A candidate that fails this group fails the record, whatever `required` allows.
+  /** A candidate that fails this group fails the record, whatever `required` allows. */
   readonly essential?: boolean;
 }
 
@@ -172,12 +191,17 @@ export interface CriteriaGroup {
  * @category Criteria records
  */
 export interface CustomConfirmation {
+  /** Marks the confirmation as the caller's. */
   readonly by: "custom";
+  /** The name the caller makes it by. */
   readonly name: string;
   readonly [key: string]: unknown;
 }
 
-/** @category Criteria records */
+/**
+ * How a found value is confirmed before it is handed out.
+ * @category Criteria records
+ */
 export type Confirmation =
   | { readonly by: "react-marker" }
   | { readonly by: "react-bases" }
@@ -201,39 +225,60 @@ export type Confirmation =
   | { readonly by: "mounted" }
   | CustomConfirmation;
 
-/** @category Criteria records */
+/**
+ * What a capability's value must offer, in groups, and how a found one is confirmed.
+ * @category Criteria records
+ */
 export interface CriteriaRecord {
+  /** The capability the record finds, by the path the map gives it. */
   readonly capability: string;
-  // Where the reader takes the candidates from. The engine knows `mounted` (each record counts by
-  // itself) and `mounted-type`; a host names its own places.
+  /**
+   * Where the reader takes the candidates from. The engine knows `mounted` (each record counts by
+   * itself) and `mounted-type`; a host names its own places.
+   */
   readonly target: string;
+  /** Whether the value is a public library the client bundles. */
   readonly library?: boolean;
-  // Capabilities resolved before this one, whose values the criteria reference by identity.
+  /** Capabilities resolved before this one, whose values the criteria reference by identity. */
   readonly needs?: readonly string[];
-  // The capability whose value's own members are the candidates of a member record.
+  /** The capability whose value's own members are the candidates of a member record. */
   readonly of?: string;
+  /** The groups of criteria a candidate is judged by. */
   readonly groups: readonly CriteriaGroup[];
-  // How many groups a candidate must pass: at least one, at most all.
+  /** How many groups a candidate must pass: at least one, at most all. */
   readonly required: number;
+  /** How the one candidate left is confirmed. */
   readonly confirm: Confirmation;
+  /** The client builds the record was verified on. */
   readonly verified: readonly VerifiedBuild[];
-  // The record's fingerprint as it was verified. A record that reads another was edited since,
-  // and is refused until it is verified again.
+  /**
+   * The record's fingerprint as it was verified. A record that reads another was edited since,
+   * and is refused until it is verified again.
+   */
   readonly fingerprint?: string;
-  // A part whose absence does not make the capability unavailable.
+  /** A part whose absence does not make the capability unavailable. */
   readonly optional?: boolean;
-  // Why the record is not searched yet; it reads unavailable with this.
+  /** Why the record is not searched yet; it reads unavailable with this. */
   readonly withheld?: string;
-  // How many candidates may reach a simulated render; a value whose siblings are not known is
-  // rendered only when it is the one left.
+  /**
+   * How many candidates may reach a simulated render; a value whose siblings are not known is
+   * rendered only when it is the one left.
+   */
   readonly renders?: number;
-  // Values whose numeric keys are the same count as one candidate: only the keys are handed out.
+  /**
+   * Values whose numeric keys are the same count as one candidate: only the keys are handed
+   * out.
+   */
   readonly sameByKeys?: boolean;
-  // The client mounts the value's place only once it shows it, so a record that found nothing is
-  // looked for again at the next requests.
+  /**
+   * The client mounts the value's place only once it shows it, so a record that found nothing is
+   * looked for again at the next requests.
+   */
   readonly mountsOnShow?: boolean;
-  // A mounted type the client also draws inside its own rows: of the types that pass, one whose
-  // records draw another of them is that one's wrapper and is passed over.
+  /**
+   * A mounted type the client also draws inside its own rows: of the types that pass, one whose
+   * records draw another of them is that one's wrapper and is passed over.
+   */
   readonly innermost?: boolean;
 }
 

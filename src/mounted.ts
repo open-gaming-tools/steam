@@ -16,15 +16,20 @@ interface RecordLike {
   readonly alternate?: unknown;
 }
 
-/** @category Index of the mounted tree */
+/**
+ * The records of a mounted tree, indexed by type.
+ * @category Index of the mounted tree
+ */
 export interface MountedIndex {
+  /** Every record the index holds. */
   readonly records: readonly unknown[];
-  // The records whose declared or resolved type is this one.
+  /** The records whose declared or resolved type is this one. */
   recordsOf(type: unknown): readonly unknown[];
-  // The component types (functions, classes, memos, forward refs, contexts), each once.
+  /** The component types (functions, classes, memos, forward refs, contexts), each once. */
   readonly types: readonly unknown[];
-  // The document of the nearest portal or root container above the record.
+  /** The document of the nearest portal or root container above the record. */
   documentOf(record: unknown): Document | null;
+  /** Whether a record is a portal's. */
   isPortal(record: unknown): boolean;
 }
 
@@ -165,7 +170,10 @@ export function ancestorsOf(record: unknown, depth: number): unknown[] {
   return out;
 }
 
-/** @category Index of the mounted tree */
+/**
+ * A record's props, when they are an object; null otherwise.
+ * @category Index of the mounted tree
+ */
 export function propsOf(record: unknown): Record<string, unknown> | null {
   const props = (record as RecordLike | null)?.memoizedProps;
   return typeof props === "object" && props !== null ? (props as Record<string, unknown>) : null;
@@ -206,7 +214,10 @@ export function dataProvidedAbove(record: unknown, context: unknown): { value: u
   return provided && isData(provided.value) ? provided : null;
 }
 
-/** @category Index of the mounted tree */
+/**
+ * Whether a record's declared or resolved type is the one given.
+ * @category Index of the mounted tree
+ */
 export function isOfType(record: unknown, type: unknown): boolean {
   const types = typesOf(record);
   return type != null && (types.declared === type || types.resolved === type);
@@ -584,7 +595,11 @@ export function arraysIn(props: unknown): unknown[][] {
   return lists.flatMap((list) => [list, ...listsIn(list)]);
 }
 
-/** @category Index of the mounted tree */
+/**
+ * Whether a list holds at least `min` items, every one a keyed element, and `ofType` of them of
+ * `type`.
+ * @category Index of the mounted tree
+ */
 export function isKeyedList(list: unknown[], type: unknown, min: number, ofType: number): boolean {
   return (
     list.length >= min &&

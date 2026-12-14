@@ -274,11 +274,12 @@ read right after may still give the earlier ones. To give the user's timeouts ba
 you read before you write. `setSuspendTimeouts` works the same way and changes when the device
 sleeps, so send it only what the user chose.
 
-`screensaverShown()` is `true` while the client's screensaver popup is mounted, and `undefined`
-when the client offers no gamepad navigation to tell it by. `slideshowScreenshots()` gives the
-choice of screenshots the client's slideshow screensaver shows, as the client keeps it. `report()`
-says whether the client holds the store, which sides it holds for each timer, whether it offers the
-write and the navigation, and whether it holds the screensaver's own settings.
+`screensaverShown()` is `true` while the client's gamepad navigation holds its screensaver popup's
+tree mounted, and `undefined` when the client offers no gamepad navigation to tell it by.
+`slideshowScreenshots()` gives the choice of screenshots the client's slideshow screensaver shows,
+as the client keeps it. `report()` says whether the client holds the store, which sides it holds
+for each timer, whether it offers the write and the navigation, and whether it holds the
+screensaver's own settings.
 
 ## Client stores
 
@@ -303,14 +304,17 @@ const stop = apps.subscribe(() => console.log("an overview changed"));
 
 const details = createAppDetailsStore();
 await details.requestDetails(620); // asks the client to load them
-details.details(620); // { developer: "Valve", publisher: "Valve", assets: { header, hero, logo } }
+details.details(620); // { developer: "Valve", assets: { header, heroAddress, … }, … }
 await details.requestDescriptions(620);
 details.descriptions(620); // { short: "…", full: "…" }
 ```
 
 An overview whose client object keeps no list of store features is asked for the ones in
 `storeCategories`, one at a time. `details()` and `descriptions()` give only what the client has
-already loaded: ask it to load first, then read.
+already loaded: ask it to load first, then read. The art comes as the client names it: `header` and
+`logo` are file names, which may start with a folder of the client's (`<hash>/library_header.jpg`),
+while the art behind the page comes as a whole address in `heroAddress`, with its blurred form in
+`heroBlurAddress`; `hero` holds a file name only when the client gives one.
 
 ### Collections
 
@@ -327,6 +331,9 @@ collections.subscribe(() => console.log("the collections changed"));
 
 `collections()` lists the user's own collections, then the one of the apps installed here, and is
 empty until `ready()`. `appIds` holds every app of a collection, `visibleAppIds` the ones it shows.
+`subscribe` tells only when the store offers its notice of a change, and the client's current
+builds offer none: the listener is then never called, and `report()` says `notices: false` and
+`registered: false`. Read the collections again when you need them.
 
 ### The account, friends and downloads
 
@@ -337,14 +344,17 @@ import {
   createFriendStore,
 } from "@open-gaming-tools/steam";
 
-createAccountStore().user(); // { steamId: "76561198000000000", countryCode: "BR" }
-createAccountStore().clientCountryCode(); // "BR"
-createFriendStore().friends(); // [{ avatarHash, playingAppId: 620, lastSeenPlayingAppId, … }]
+createAccountStore().user(); // { steamId: "76561198000000000" }
+createAccountStore().clientCountryCode(); // undefined, or "BR"
+createFriendStore().friends(); // [{ avatarHash, playingAppId: 620, lastSeenPlayingAt, … }]
 createDownloadQueue().items(); // [{ appId: 620, completed: false }]
 ```
 
 `user()` is `undefined` while nobody is signed in, and `friends()` until the client has made its
-list. The queue is this device's.
+list. A country, the user's or the client's, comes only when the client holds one, and its current
+builds hold none. `lastSeenPlayingAt` is when the client saw the friend stop playing, in
+milliseconds since the epoch; the client sets it only for a stop it sees while it runs. The queue
+is this device's.
 
 ### Screenshots and roaming storage
 
@@ -353,13 +363,13 @@ import { createRoamingStorage, createScreenshots } from "@open-gaming-tools/stea
 
 const screenshots = createScreenshots();
 const count = (await screenshots.count()) ?? 0;
-await screenshots.range(0, Math.min(count, 10)); // [{ appId: 620, path: "https://…" }]
+await screenshots.range(0, Math.min(count, 10) - 1); // [{ appId: 620, path: "https://…" }]
 
 await createRoamingStorage().read("my-plugin.settings"); // the text, or undefined
 ```
 
-Both ask the client each time and settle to `undefined` when it gives nothing. Roaming storage is
-only read here.
+Both ask the client each time and settle to `undefined` when it gives nothing. A range includes
+both ends. Roaming storage is only read here.
 
 ### The battery, the system and controllers
 
@@ -371,7 +381,7 @@ battery.subscribe((report) => console.log(report.level)); // 0 to 1
 battery.last(); // { hasBattery: true, state: 1, power: 1, level: 0.82 }
 
 const system = createSystemInfo();
-await system.info(); // { osVariantId: "steamdeck", steamUiVersion, steamVersion, clientVersion }
+await system.info(); // { osVariantId: "steamdeck", steamVersion: 1765000000 }
 system.subscribeDisplay(() => console.log("the display changed"));
 
 const controllers = createControllers();
@@ -381,7 +391,8 @@ controllers.subscribe(() => console.log(controllers.counts()));
 
 The client tells the battery only by its notice, so `last()` is `undefined` until a listener has
 heard one. A registration the client gives no way to take off, the battery's or any other, is kept
-for as long as the reader lives and never made twice.
+for as long as the reader lives and never made twice. `info()` leaves out a field the client does
+not give: its current builds give neither `steamUiVersion` nor `clientVersion`.
 
 ### The main window and the client's texts
 

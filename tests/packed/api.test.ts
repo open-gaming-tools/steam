@@ -1,5 +1,5 @@
 // The public declarations of both entries, kept in `api/` without their comments so a change of
-// surface shows in review, and each export of the main entry documented. `vitest run --project
+// surface shows in review, and each export of both entries documented. `vitest run --project
 // packed -u` rewrites the files in `api/`.
 import { join } from "node:path";
 import ts from "typescript";
@@ -16,15 +16,19 @@ const ENTRIES = [
 const declarationsOf = (name: string, extension: "d.ts" | "d.cts") =>
   flatDeclarations(join(installed, "dist", `${name}.${extension}`));
 
-const main = join(installed, "dist", "index.d.ts");
-const program = ts.createProgram([main], { strict: true, noEmit: true, skipLibCheck: true });
+const files = ENTRIES.map(([name]) => join(installed, "dist", `${name}.d.ts`));
+const program = ts.createProgram(files, { strict: true, noEmit: true, skipLibCheck: true });
 const checker = program.getTypeChecker();
 const own = (symbol: ts.Symbol) =>
   symbol.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(symbol) : symbol;
-const entry = checker.getSymbolAtLocation(program.getSourceFile(main) as ts.Node) as ts.Symbol;
-const exported = checker
-  .getExportsOfModule(entry)
-  .map((symbol) => [symbol.name, own(symbol)] as const);
+const exportsOf = (file: string) =>
+  checker
+    .getExportsOfModule(
+      checker.getSymbolAtLocation(program.getSourceFile(file) as ts.Node) as ts.Symbol,
+    )
+    .map((symbol) => [symbol.name, own(symbol)] as const);
+const [exported = [], engineExported = []] = files.map(exportsOf);
+const both = [...exported, ...engineExported];
 
 const undocumented = (symbol: ts.Symbol) =>
   ts.displayPartsToString(symbol.getDocumentationComment(checker)).trim() === "";
@@ -72,13 +76,13 @@ describe("the public declarations", () => {
     expect(declarationsOf(name, "d.cts")).toBe(declarationsOf(name, "d.ts"));
   });
 
-  it("document every export of the main entry", () => {
-    const bare = exported.filter(([, symbol]) => undocumented(symbol)).map(([name]) => name);
+  it("document every export of both entries", () => {
+    const bare = both.filter(([, symbol]) => undocumented(symbol)).map(([name]) => name);
     expect(bare).toEqual([]);
   });
 
-  it("document every member of an interface the main entry exports", () => {
-    const bare = exported.flatMap(([name, symbol]) =>
+  it("document every member of an interface either entry exports", () => {
+    const bare = both.flatMap(([name, symbol]) =>
       membersOf(symbol)
         .filter(undocumented)
         .map((member) => `${name}.${member.name}`),

@@ -52,10 +52,12 @@ describe("the download queue reader", () => {
   });
 });
 
+// The client keeps when it saw the friend stop playing as a `Date`.
+const STOPPED = 1765000000000;
 const FRIEND = {
   m_persona: { m_strAvatarHash: "abc", m_unGamePlayedAppID: 620 },
   m_nAppIDLastSeenPlaying: 7,
-  m_dtLastSeenPlaying: 1765000000,
+  m_dtLastSeenPlaying: new Date(STOPPED),
 };
 
 describe("the friend reader", () => {
@@ -67,7 +69,7 @@ describe("the friend reader", () => {
         avatarHash: "abc",
         playingAppId: 620,
         lastSeenPlayingAppId: 7,
-        lastSeenPlaying: 1765000000,
+        lastSeenPlayingAt: STOPPED,
       },
     ]);
     expect(Object.isFrozen(read)).toBe(true);
@@ -75,8 +77,10 @@ describe("the friend reader", () => {
   });
 
   it("leaves out an app or a time that is zero, of another kind or throws", () => {
-    const idle = { m_persona: { m_unGamePlayedAppID: 0 }, m_dtLastSeenPlaying: 0 };
+    const idle = { m_persona: { m_unGamePlayedAppID: 0 }, m_nAppIDLastSeenPlaying: 0 };
     expect(friendOf(idle)).toEqual({});
+    for (const time of [undefined, 1765000000, "2026-12-14", new Date(Number.NaN), new Date(0)])
+      expect(friendOf({ m_dtLastSeenPlaying: time })).toEqual({});
     expect(friendOf(throwingOn({ m_nAppIDLastSeenPlaying: "7" }, "m_persona"))).toEqual({});
     expect(friendOf(null)).toEqual({});
   });

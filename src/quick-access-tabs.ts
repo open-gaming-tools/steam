@@ -303,7 +303,10 @@ const guarded =
     }
   };
 
-/** @category Quick Access tabs */
+/**
+ * The client's own Quick Access tabs, read from the panel's root record given.
+ * @category Quick Access tabs
+ */
 export function tabsOver(panelRoot: unknown): QuickAccessTabs {
   const rows = (tab: QuickAccessTabName): QuickAccessTabRows | QuickAccessTabMiss =>
     rowsIn(panelRoot, tab);

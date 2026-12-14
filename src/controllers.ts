@@ -2,7 +2,10 @@
 // scripting object's notices of either list changing.
 import { callOf, listIn, memberOf, noticesOver, offers, registerWith } from "./client-reads";
 
-/** How many controllers the client knows. */
+/**
+ * How many controllers the client knows.
+ * @since 0.4.0
+ */
 export interface ControllerCounts {
   /** The ones bound to the user. */
   readonly bound: number;
@@ -10,7 +13,10 @@ export interface ControllerCounts {
   readonly unbound?: number;
 }
 
-/** What the client offers the controllers reader now. */
+/**
+ * What the client offers the controllers reader now.
+ * @since 0.4.0
+ */
 export interface ControllersReport {
   /** Whether the client holds its controller store. */
   readonly store: boolean;
@@ -24,7 +30,10 @@ export interface ControllersReport {
   readonly registered: number;
 }
 
-/** Reads the controllers the client knows. */
+/**
+ * Reads the controllers the client knows.
+ * @since 0.4.0
+ */
 export interface Controllers {
   /** How many controllers there are; undefined when the client does not list the bound ones. */
   counts(): ControllerCounts | undefined;
@@ -37,8 +46,12 @@ export interface Controllers {
   report(): ControllersReport;
 }
 
-/** @category Controllers */
+/**
+ * What the reader of the controllers the client knows is made over.
+ * @category Controllers
+ */
 export interface ControllersDeps {
+  /** The object the client keeps its controller store and scripting object on. */
   readonly global: object;
 }
 
@@ -47,7 +60,10 @@ const BOUND = "GetControllers";
 const UNBOUND = "GetUnboundControllers";
 const NOTICES = ["RegisterForUnboundControllerListChanges", "RegisterForActiveControllerChanges"];
 
-/** @category Controllers */
+/**
+ * The reader of the controllers the client knows, over the object given rather than the global one.
+ * @category Controllers
+ */
 export function controllersOver(deps: ControllersDeps): Controllers {
   const { global } = deps;
   const store = () => memberOf(global, STORE);

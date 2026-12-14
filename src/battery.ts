@@ -14,6 +14,7 @@ import {
  * One notice of the battery. `state` and `power` are the client's numbers: for the battery 0
  * unknown, 1 discharging, 2 charging, 3 full; for the power 0 unknown, 1 the battery, 2 and up
  * external power.
+ * @since 0.4.0
  */
 export interface BatteryReport {
   /** Whether the device has a battery. */
@@ -28,7 +29,10 @@ export interface BatteryReport {
   readonly secondsLeft?: number;
 }
 
-/** What the client offers the battery reader now. */
+/**
+ * What the client offers the battery reader now.
+ * @since 0.4.0
+ */
 export interface BatteryStateReport {
   /** Whether the scripting object offers the battery's notice. */
   readonly notice: boolean;
@@ -36,7 +40,10 @@ export interface BatteryStateReport {
   readonly registered: boolean;
 }
 
-/** Reads the battery. */
+/**
+ * Reads the battery.
+ * @since 0.4.0
+ */
 export interface Battery {
   /** The last notice heard; undefined until the client sends one after the first listener. */
   last(): BatteryReport | undefined;
@@ -49,8 +56,12 @@ export interface Battery {
   report(): BatteryStateReport;
 }
 
-/** @category Battery */
+/**
+ * What the reader of the battery is made over.
+ * @category Battery
+ */
 export interface BatteryDeps {
+  /** The object the client keeps its scripting object on. */
   readonly global: object;
 }
 
@@ -92,7 +103,10 @@ function tellAll(listeners: Set<(report: BatteryReport) => void>, report: Batter
   }
 }
 
-/** @category Battery */
+/**
+ * The reader of the battery, over the object given rather than the global one.
+ * @category Battery
+ */
 export function batteryOver(deps: BatteryDeps): Battery {
   const { global } = deps;
   const state: State = {};

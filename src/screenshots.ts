@@ -12,7 +12,10 @@ import {
   textOf,
 } from "./client-reads";
 
-/** One screenshot kept on this device. */
+/**
+ * One screenshot kept on this device.
+ * @since 0.4.0
+ */
 export interface Screenshot {
   /** The app it was taken in. */
   readonly appId: number;
@@ -20,7 +23,10 @@ export interface Screenshot {
   readonly path: string;
 }
 
-/** What the client offers the screenshots reader now. */
+/**
+ * What the client offers the screenshots reader now.
+ * @since 0.4.0
+ */
 export interface ScreenshotsReport {
   /** Whether the scripting object offers how many screenshots there are. */
   readonly count: boolean;
@@ -28,22 +34,29 @@ export interface ScreenshotsReport {
   readonly range: boolean;
 }
 
-/** Reads the screenshots kept on this device. */
+/**
+ * Reads the screenshots kept on this device.
+ * @since 0.4.0
+ */
 export interface Screenshots {
   /** How many there are; undefined when the client does not answer with a count. */
   count(): Promise<number | undefined>;
   /**
-   * The screenshots from `start` to `end`, as the client numbers them; one without an app or an
-   * address is left out. Undefined when the client does not answer with a list, or the range is
-   * no range of whole numbers from 0.
+   * The screenshots from `start` to `end`, both included, as the client numbers them; the client
+   * stops at its last one. One without an app or an address is left out. Undefined when the client
+   * does not answer with a list, or the range is no range of whole numbers from 0.
    */
   range(start: number, end: number): Promise<readonly Screenshot[] | undefined>;
   /** What the client offers now. */
   report(): ScreenshotsReport;
 }
 
-/** @category Screenshots */
+/**
+ * What the reader of the screenshots kept on this device is made over.
+ * @category Screenshots
+ */
 export interface ScreenshotsDeps {
+  /** The object the client keeps its scripting object on. */
   readonly global: object;
 }
 
@@ -70,7 +83,11 @@ const screenshotsOf = (answer: unknown) => {
   return list && Object.freeze(list.flatMap((raw) => screenshotOf(raw) ?? []));
 };
 
-/** @category Screenshots */
+/**
+ * The reader of the screenshots kept on this device, over the object given rather than
+ * the global one.
+ * @category Screenshots
+ */
 export function screenshotsOver(deps: ScreenshotsDeps): Screenshots {
   const { global } = deps;
   const part = () => memberOf(memberOf(global, "SteamClient"), "Screenshots");

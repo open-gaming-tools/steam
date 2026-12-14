@@ -1,6 +1,6 @@
 // The user's collections, from the client's collection store: the ones the user keeps, the one of
 // the apps installed here, which apps each holds and which the user hid. Read anew at each ask and
-// handed out as frozen copies; the store's own notice tells when they change.
+// handed out as frozen copies; the store's own notice, where it offers one, tells when they change.
 import {
   callOf,
   flagOf,
@@ -14,7 +14,10 @@ import {
   textOf,
 } from "./client-reads";
 
-/** One collection as the client keeps it. */
+/**
+ * One collection as the client keeps it.
+ * @since 0.4.0
+ */
 export interface Collection {
   /** The client's id for the collection. */
   readonly id: string;
@@ -28,7 +31,10 @@ export interface Collection {
   readonly visibleAppIds?: readonly number[];
 }
 
-/** What the client offers the collection reader now. */
+/**
+ * What the client offers the collection reader now.
+ * @since 0.4.0
+ */
 export interface CollectionStoreReport {
   /** Whether the client holds its collection store. */
   readonly store: boolean;
@@ -40,9 +46,17 @@ export interface CollectionStoreReport {
   readonly hidden: boolean;
   /** Whether the store offers its notice of a change. */
   readonly notices: boolean;
+  /**
+   * Whether the reader listens to that notice now. False while a listener is subscribed means the
+   * listener is never told.
+   */
+  readonly registered: boolean;
 }
 
-/** Reads the user's collections. */
+/**
+ * Reads the user's collections.
+ * @since 0.4.0
+ */
 export interface CollectionStore {
   /** Whether the client has filled its list of every app, which the collections are drawn from. */
   ready(): boolean;
@@ -57,15 +71,21 @@ export interface CollectionStore {
   hidden(appId: number): boolean | undefined;
   /**
    * Tells each time the store says its collections changed. The first listener listens to the
-   * store, the last one to leave stops.
+   * store, the last one to leave stops. A store that offers no notice of a change, as the client's
+   * current builds hold it, tells nothing: the listener is kept and never called, and the report
+   * says `notices: false` and `registered: false`. Read the collections again when you need them.
    */
   subscribe(listener: () => void): () => void;
   /** What the client offers now. */
   report(): CollectionStoreReport;
 }
 
-/** @category Collections */
+/**
+ * What the reader of the user's collections is made over.
+ * @category Collections
+ */
 export interface CollectionStoreDeps {
+  /** The object the client keeps its collection store on. */
   readonly global: object;
 }
 
@@ -118,7 +138,10 @@ function collectionsIn(store: unknown): readonly Collection[] {
   return Object.freeze(read.filter((one) => !seen.has(one.id) && seen.add(one.id)));
 }
 
-/** @category Collections */
+/**
+ * The reader of the user's collections, over the object given rather than the global one.
+ * @category Collections
+ */
 export function collectionStoreOver(deps: CollectionStoreDeps): CollectionStore {
   const { global } = deps;
   const store = () => memberOf(global, STORE);
@@ -140,6 +163,7 @@ export function collectionStoreOver(deps: CollectionStoreDeps): CollectionStore 
       lookup: offers(store(), LOOKUP),
       hidden: offers(store(), HIDDEN),
       notices: offers(store(), "on") && offers(store(), "off"),
+      registered: notices.live() > 0,
     }),
   };
 }

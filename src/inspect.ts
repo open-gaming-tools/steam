@@ -1,7 +1,11 @@
 // Reads the shape of a value: its kind, parameters, descriptors and own properties. Nothing here
 // runs a value or reads its text.
 
-/** @category Reads of a value's shape */
+/**
+ * The kind of a value as the reader tells it: React's own kinds by their markers, a class from a
+ * plain function, text, a list, a plain object, or other.
+ * @category Reads of a value's shape
+ */
 export type ValueKind =
   | "function"
   | "class"
@@ -14,14 +18,21 @@ export type ValueKind =
   | "text"
   | "other";
 
-/** @category Reads of a value's shape */
+/**
+ * The name of the symbol a React object is marked with (`react.element`, `react.memo`…); null
+ * for a value with none.
+ * @category Reads of a value's shape
+ */
 export function reactMarker(value: unknown): string | null {
   if (typeof value !== "object" || value === null) return null;
   const tag = (value as { $$typeof?: unknown }).$$typeof;
   return typeof tag === "symbol" ? (Symbol.keyFor(tag) ?? null) : null;
 }
 
-/** @category Reads of a value's shape */
+/**
+ * Whether a value is a React element.
+ * @category Reads of a value's shape
+ */
 export function isElement(value: unknown): boolean {
   const marker = reactMarker(value);
   return marker === "react.element" || marker === "react.transitional.element";
@@ -72,7 +83,10 @@ export function arrayInElements(
   return null;
 }
 
-/** @category Reads of a value's shape */
+/**
+ * Whether a value is an object whose prototype is `Object.prototype` or none.
+ * @category Reads of a value's shape
+ */
 export function isPlainObject(value: unknown): value is Record<string, unknown> {
   if (!isNonArrayObject(value)) return false;
   const proto: unknown = Object.getPrototypeOf(value);
@@ -103,14 +117,21 @@ function objectKindOf(value: unknown): ValueKind {
   return isPlainObject(value) ? "object" : "other";
 }
 
-/** @category Reads of a value's shape */
+/**
+ * A value's kind.
+ * @category Reads of a value's shape
+ */
 export function kindOf(value: unknown): ValueKind {
   if (typeof value === "function") return isClass(value) ? "class" : "function";
   if (typeof value === "string") return "text";
   return Array.isArray(value) ? "array" : objectKindOf(value);
 }
 
-/** @category Reads of a value's shape */
+/**
+ * The component a memo wraps or the render function of a forward ref, null when it holds none;
+ * any other value as is.
+ * @category Reads of a value's shape
+ */
 export function innerOf(value: unknown): unknown {
   const kind = kindOf(value);
   if (kind === "memo") return innerSlot(value as object)?.value ?? null;
@@ -133,36 +154,59 @@ function dataSlot(
 
 const INNER_KINDS: ReadonlySet<ValueKind> = new Set(["function", "class", "forward-ref", "memo"]);
 
-/** @category Reads of a value's shape */
+/**
+ * The own data property of a memo that holds the component it wraps, with its descriptor; null
+ * when none does.
+ * @category Reads of a value's shape
+ */
 export function innerSlot(
   memo: object,
 ): { name: string; descriptor: PropertyDescriptor; value: unknown } | null {
   return dataSlot(memo, (value) => INNER_KINDS.has(kindOf(value)));
 }
 
-/** @category Reads of a value's shape */
+/**
+ * The own data property of a forward ref that holds its render function, with its descriptor;
+ * null when none does.
+ * @category Reads of a value's shape
+ */
 export function renderSlot(
   ref: object,
 ): { name: string; descriptor: PropertyDescriptor; value: unknown } | null {
   return dataSlot(ref, (value) => typeof value === "function");
 }
 
-/** @category Reads of a value's shape */
+/**
+ * How many parameters a component declares, through a memo or a forward ref; null for a value
+ * that is no function.
+ * @category Reads of a value's shape
+ */
 export function parameterCountOf(value: unknown): number | null {
   const inner = innerOf(value);
   return typeof inner === "function" ? inner.length : null;
 }
 
-/** @category Reads of a value's shape */
+/**
+ * The shape of a property's descriptor, without its value.
+ * @category Reads of a value's shape
+ */
 export interface DescriptorShape {
+  /** Whether the property has a getter. */
   readonly getter: boolean;
+  /** Whether the property has a setter. */
   readonly setter: boolean;
+  /** Whether the property's value may be written. */
   readonly writable: boolean;
+  /** Whether the property shows among the object's keys. */
   readonly enumerable: boolean;
+  /** Whether the property may be changed or deleted. */
   readonly configurable: boolean;
 }
 
-/** @category Reads of a value's shape */
+/**
+ * A descriptor's shape.
+ * @category Reads of a value's shape
+ */
 export function descriptorShape(descriptor: PropertyDescriptor): DescriptorShape {
   return {
     getter: typeof descriptor.get === "function",
@@ -187,7 +231,11 @@ export function descriptorCode(shape: DescriptorShape): string {
   ].join("");
 }
 
-/** @category Reads of a value's shape */
+/**
+ * A value's own property names, at most `limit` of them and each cut at 64 characters, with how
+ * many were left out.
+ * @category Reads of a value's shape
+ */
 export function ownNames(value: object, limit: number): { names: string[]; beyond: number } {
   const all = Object.getOwnPropertyNames(value);
   return {
@@ -222,7 +270,11 @@ export function readProperty(
   }
 }
 
-/** @category Reads of a value's shape */
+/**
+ * Whether a value offers what a document does: `createElement`, `querySelectorAll` and
+ * `documentElement`.
+ * @category Reads of a value's shape
+ */
 export function isDocumentLike(value: unknown): value is Document {
   const doc = value as {
     createElement?: unknown;
@@ -238,7 +290,10 @@ export function isDocumentLike(value: unknown): value is Document {
   );
 }
 
-/** @category Reads of a value's shape */
+/**
+ * Whether a value holds a document as its `document`, as a window does.
+ * @category Reads of a value's shape
+ */
 export function isWindowLike(
   value: unknown,
 ): value is { document: Document; location?: { href?: unknown } } {
@@ -247,7 +302,10 @@ export function isWindowLike(
   return read.ok && isDocumentLike(read.value);
 }
 
-/** @category Reads of a value's shape */
+/**
+ * Whether a value is a DOM node: a numeric `nodeType` and an `ownerDocument`.
+ * @category Reads of a value's shape
+ */
 export function isNodeLike(value: unknown): value is Node {
   const node = value as { nodeType?: unknown; ownerDocument?: unknown } | null;
   return (

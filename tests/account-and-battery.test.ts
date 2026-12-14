@@ -41,6 +41,14 @@ describe("the account reader", () => {
     expect(none.report()).toEqual({ state: false, signedIn: false });
   });
 
+  it("gives the id alone where the client holds no country", () => {
+    // The client's user as it is now holds no country, and the client names none of its own.
+    const user = { strSteamID: ID };
+    const account = createAccountStore({ global: { App: { GetCurrentUser: () => user } } });
+    expect(account.user()).toEqual({ steamId: ID });
+    expect(account.clientCountryCode()).toBeUndefined();
+  });
+
   it("leaves out a country that is not two letters", () => {
     const user = { strSteamID: ID, strCountryCode: "BRA" };
     const global = { App: { m_CurrentUser: user }, g_strCountryCode: 7 };

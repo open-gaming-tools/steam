@@ -10,7 +10,10 @@ import type { ClientScope } from "./scope";
 import { rootContainersOf, startWalk, typesOf, walkOn } from "./tree";
 import { CHECK_EVERY, type Work, perform, timerOf } from "./work";
 
-/** What the client's mark takes. */
+/**
+ * What the client's mark takes.
+ * @since 0.4.0
+ */
 export interface CompatibilityMarkProps {
   /** The verdict: 1 unsupported, 2 playable, 3 verified, 0 unknown. */
   readonly category?: number;
@@ -18,7 +21,10 @@ export interface CompatibilityMarkProps {
   readonly className?: string;
 }
 
-/** Why the mark is not found yet. A next read may find it once the client draws it. */
+/**
+ * Why the mark is not found yet. A next read may find it once the client draws it.
+ * @since 0.4.0
+ */
 export type CompatibilityMarkReason =
   | "not-read"
   | "no-tree"
@@ -26,7 +32,10 @@ export type CompatibilityMarkReason =
   | "several-candidates"
   | "confirmation-failed";
 
-/** What the last read found. */
+/**
+ * What the last read found.
+ * @since 0.4.0
+ */
 export interface CompatibilityMarkReport {
   /** Whether the component is found. */
   readonly found: boolean;
@@ -40,7 +49,10 @@ export interface CompatibilityMarkReport {
   readonly durationMs: number;
 }
 
-/** Reads the client's mounted tree for its own compatibility mark. */
+/**
+ * Reads the client's mounted tree for its own compatibility mark.
+ * @since 0.4.0
+ */
 export interface CompatibilityMark {
   /** The client's component, once found; draw it with the client's React and never call it. */
   readonly component: ClientComponent<CompatibilityMarkProps> | undefined;

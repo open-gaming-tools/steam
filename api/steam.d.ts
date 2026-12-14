@@ -14,6 +14,8 @@ interface AppAchievement {
 interface AppAssets {
     readonly header?: string;
     readonly hero?: string;
+    readonly heroAddress?: string;
+    readonly heroBlurAddress?: string;
     readonly logo?: string;
 }
 interface AppCopy {
@@ -277,6 +279,7 @@ interface CollectionStoreReport {
     readonly lookup: boolean;
     readonly hidden: boolean;
     readonly notices: boolean;
+    readonly registered: boolean;
 }
 interface CompatibilityMark {
     readonly component: ClientComponent<CompatibilityMarkProps> | undefined;
@@ -355,7 +358,7 @@ interface Friend {
     readonly avatarHash?: string;
     readonly playingAppId?: number;
     readonly lastSeenPlayingAppId?: number;
-    readonly lastSeenPlaying?: number;
+    readonly lastSeenPlayingAt?: number;
 }
 interface FriendStore {
     friends(): readonly Friend[] | undefined;

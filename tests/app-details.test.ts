@@ -3,13 +3,19 @@ import { appDescriptionsOf, appDetailsOf } from "../src/app-details";
 import { createAppDetailsStore } from "../src/index";
 import { throwingOn } from "./throwing";
 
+// Details as the client loads them: art files under a folder of its own, the hero art as a whole
+// address, and no hero file.
+const HERO = "https://steamloopback.host/clientassets/libraryhero/620/f00d/library_hero.jpg";
 const DETAILS = {
   strDeveloperName: "Valve",
   strPublisherName: "Valve",
   libraryAssets: {
-    strHeaderImage: "https://cdn/header.jpg",
-    strHeroImage: "https://cdn/hero.jpg",
+    strCapsuleImage: "f00d/library_capsule.jpg",
+    strHeaderImage: "f00d/library_header.jpg",
+    strHeaderImage_2x: "f00d/library_header_2x.jpg",
     strLogoImage: "",
+    strHeroURL: HERO,
+    strHeroBlurURL: HERO.replace("library_hero", "library_hero_blur"),
   },
 };
 
@@ -34,14 +40,25 @@ describe("an app's details", () => {
     expect(read).toEqual({
       developer: "Valve",
       publisher: "Valve",
-      assets: { header: "https://cdn/header.jpg", hero: "https://cdn/hero.jpg" },
+      assets: {
+        header: "f00d/library_header.jpg",
+        heroAddress: HERO,
+        heroBlurAddress: HERO.replace("library_hero", "library_hero_blur"),
+      },
     });
     expect(Object.isFrozen(read)).toBe(true);
   });
 
+  it("keeps the hero file and the hero address apart, each as the client gives it", () => {
+    const both = { libraryAssets: { strHeroImage: "library_hero.jpg", strHeroURL: HERO } };
+    expect(appDetailsOf(both)?.assets).toEqual({ hero: "library_hero.jpg", heroAddress: HERO });
+    const older = { libraryAssets: { strHeaderImage: "header.jpg", strHeroURL: HERO } };
+    expect(appDetailsOf(older)?.assets).toEqual({ header: "header.jpg", heroAddress: HERO });
+  });
+
   it("leaves out what is missing, of another kind or throws", () => {
     const odd = throwingOn(
-      { strDeveloperName: 3, libraryAssets: { strLogoImage: 4 } },
+      { strDeveloperName: 3, libraryAssets: { strLogoImage: 4, strHeroURL: 5 } },
       "strPublisherName",
     );
     expect(appDetailsOf(odd)).toEqual({});

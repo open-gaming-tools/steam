@@ -131,6 +131,7 @@ describe("the collection reader", () => {
       lookup: false,
       hidden: false,
       notices: false,
+      registered: false,
     });
     expect(createCollectionStore(standIn()).report()).toEqual({
       store: true,
@@ -138,6 +139,7 @@ describe("the collection reader", () => {
       lookup: true,
       hidden: true,
       notices: true,
+      registered: false,
     });
   });
 
@@ -150,6 +152,7 @@ describe("the collection reader", () => {
       throw new Error("a listener's own");
     });
     expect(listeners().map(([event]) => event)).toEqual(["change"]);
+    expect(collections.report().registered).toBe(true);
     listeners()[0]?.[1]();
     expect(told).toBe(1);
     first();
@@ -157,6 +160,25 @@ describe("the collection reader", () => {
     second();
     second();
     expect(listeners()).toHaveLength(0);
+    expect(collections.report().registered).toBe(false);
+  });
+
+  it("reports a subscription to a store with no notice of a change as never told", () => {
+    // The client's store as it is now: no `on` or `off`, only the client's own entry points.
+    const client = {
+      ...standIn().store,
+      on: undefined,
+      off: undefined,
+      Register: () => {},
+      OnCloudStorageChanged: () => {},
+    };
+    const collections = createCollectionStore({ global: { collectionStore: client } });
+    let told = 0;
+    const stop = collections.subscribe(() => told++);
+    expect(collections.report()).toMatchObject({ notices: false, registered: false });
+    expect(collections.collections()).toHaveLength(2);
+    stop();
+    expect(told).toBe(0);
   });
 
   it("subscribes on a store that cannot be listened to or stopped", () => {

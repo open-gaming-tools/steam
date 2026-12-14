@@ -48,7 +48,10 @@ export interface ClientSettingsReport {
   readonly writer: boolean;
   /** Whether the client offers its gamepad navigation, which tells the screensaver shown. */
   readonly navigation: boolean;
-  /** Whether the client settings hold the screensaver's own settings, as a text. */
+  /**
+   * Whether the client settings hold the screensaver's own settings, as a text.
+   * @since 0.4.0
+   */
   readonly screensaverSettings: boolean;
 }
 
@@ -70,8 +73,10 @@ export interface ClientSettings {
   /** Sends the client the suspend sides given, checked and sent as the screensaver ones are. */
   setSuspendTimeouts(timeouts: IdleTimeouts): SettingsWrite;
   /**
-   * Whether the client's own screensaver shows now; undefined when the client offers no gamepad
-   * navigation.
+   * Whether the client's own screensaver shows now: true while one of the trees the client's
+   * gamepad navigation knows is the screensaver popup's and is mounted, false otherwise. It
+   * follows that tree's mounted flag as the client keeps it. Undefined when the client offers no
+   * gamepad navigation.
    */
   screensaverShown(): boolean | undefined;
   /**
@@ -90,6 +95,7 @@ export interface ClientSettings {
  * @category Client settings
  */
 export interface SettingsDeps {
+  /** The object the client keeps those on. */
   readonly global: object;
 }
 
@@ -280,7 +286,10 @@ export function slideshowScreenshotsOf(settings: unknown): string | undefined {
   }
 }
 
-/** @category Client settings */
+/**
+ * The settings reader, over the object given rather than the global one.
+ * @category Client settings
+ */
 export function settingsOver(deps: SettingsDeps): ClientSettings {
   const { global } = deps;
   return {

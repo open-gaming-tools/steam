@@ -1,7 +1,10 @@
 // This device's download queue, from the client's downloads store, read anew at each ask.
 import { callOf, flagOf, held, idOf, listIn, memberOf } from "./client-reads";
 
-/** One app in the download queue. */
+/**
+ * One app in the download queue.
+ * @since 0.4.0
+ */
 export interface DownloadItem {
   /** The app's id. */
   readonly appId: number;
@@ -9,7 +12,10 @@ export interface DownloadItem {
   readonly completed?: boolean;
 }
 
-/** What the client offers the download queue reader now. */
+/**
+ * What the client offers the download queue reader now.
+ * @since 0.4.0
+ */
 export interface DownloadQueueReport {
   /** Whether the client holds its downloads store. */
   readonly store: boolean;
@@ -17,7 +23,10 @@ export interface DownloadQueueReport {
   readonly queue: boolean;
 }
 
-/** Reads this device's download queue. */
+/**
+ * Reads this device's download queue.
+ * @since 0.4.0
+ */
 export interface DownloadQueue {
   /** The apps in the queue, in the client's order; an entry with no app id is left out. */
   items(): readonly DownloadItem[];
@@ -25,8 +34,12 @@ export interface DownloadQueue {
   report(): DownloadQueueReport;
 }
 
-/** @category Downloads */
+/**
+ * What the reader of this device's download queue is made over.
+ * @category Downloads
+ */
 export interface DownloadQueueDeps {
+  /** The object the client keeps its downloads store on. */
   readonly global: object;
 }
 
@@ -45,7 +58,10 @@ export function downloadItemOf(raw: unknown): DownloadItem | undefined {
   return held({ appId, completed: flagOf(memberOf(raw, "completed")) });
 }
 
-/** @category Downloads */
+/**
+ * The reader of this device's download queue, over the object given rather than the global one.
+ * @category Downloads
+ */
 export function downloadQueueOver(deps: DownloadQueueDeps): DownloadQueue {
   const { global } = deps;
   const queue = () => listIn(callOf(memberOf(memberOf(global, STORE), QUEUES), "get", HERE));

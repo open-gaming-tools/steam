@@ -43,39 +43,59 @@ import {
   propsPass,
 } from "./mounted";
 
-/** @category Criteria records */
+/**
+ * A value a record's criteria judge.
+ * @category Criteria records
+ */
 export interface Candidate {
+  /** The value itself. */
   readonly value: unknown;
+  /** The value's kind. */
   readonly kind: ValueKind;
-  // A mounted record; a type's records.
+  /** The mounted record the value was found on. */
   readonly record?: unknown;
+  /** The mounted records of a type, for a type found by them. */
   readonly records?: readonly unknown[];
 }
 
-/** @category Criteria records */
+/**
+ * What the criteria are judged with: the values found so far, a render, the mounted tree.
+ * @category Criteria records
+ */
 export interface EvaluationContext {
+  /** The value found for a capability resolved before. */
   valueOf(capability: string): unknown;
-  // `standsFor` is a mounted record of the component: the render reads the data contexts its
-  // place provides.
+  /**
+   * Renders a component once outside the client's tree. `standsFor` is a mounted record of the
+   * component: the render reads the data contexts its place provides.
+   */
   render(
     component: unknown,
     props: Record<string, unknown>,
     standsFor?: unknown,
   ): { ok: true; output: unknown } | { ok: false };
+  /** Makes an element to pass where a render's props expect one. */
   makeElement(): unknown;
-  // The class the reader gives a document, for the criteria that name one.
+  /** The class the reader gives a document, for the criteria that name one. */
   classOf(document: Document | null): string | null;
+  /** The states of a mounted record's hooks, in order. */
   hookStates(record: unknown): readonly unknown[];
+  /** The index of the mounted tree. */
   mounted(): MountedIndex;
-  // Judges a custom criterion; without it every one fails.
+  /** Judges a custom criterion; without it every one fails. */
   judge?(criterion: CustomCriterion, candidate: Candidate): boolean;
-  // The elements the caller put in a game menu's list itself.
+  /** The elements the caller put in a game menu's list itself. */
   ownElement?(element: unknown): boolean;
 }
 
-/** @category Criteria records */
+/**
+ * The names of a record's groups a candidate passed and failed.
+ * @category Criteria records
+ */
 export interface GroupResult {
+  /** The groups passed. */
   readonly passed: readonly string[];
+  /** The groups failed. */
   readonly failed: readonly string[];
 }
 
@@ -219,7 +239,10 @@ export function classStaticsOf(value: unknown): number | null {
 
 const SURFACE_LIMIT = 128;
 
-/** @category Criteria records */
+/**
+ * A value's prototypes, nearest first, without `Object.prototype`.
+ * @category Criteria records
+ */
 export function prototypesOf(value: object): object[] {
   const chain: object[] = [];
   for (
@@ -247,7 +270,11 @@ function membersOf(value: object): Record<MemberKind, number> {
   return counts;
 }
 
-/** @category Criteria records */
+/**
+ * Whether a value is an object made by a class or a prototype of its own, not a plain object or a
+ * list.
+ * @category Criteria records
+ */
 export function isInstance(value: unknown): value is object {
   if (!isNonArrayObject(value)) return false;
   const proto: unknown = Object.getPrototypeOf(value);
@@ -362,7 +389,11 @@ const JUDGES: { readonly [K in Exclude<CoreCriterion["is"], "render">]: Judge<K>
   "menu-list": menuListPasses,
 };
 
-/** @category Criteria records */
+/**
+ * Whether a candidate meets one criterion; a custom one passes only when the context judges it
+ * so, and a render criterion never passes here.
+ * @category Criteria records
+ */
 export function criterionPasses(
   criterion: Criterion,
   candidate: Candidate,
@@ -447,7 +478,10 @@ function collectInElement(walk: ElementWalk, element: ElementLike, depth: number
   for (const child of Object.values(element.props ?? {})) collectElements(walk, child, depth + 1);
 }
 
-/** @category Criteria records */
+/**
+ * The elements a render's output holds, the root first, through their props and lists.
+ * @category Criteria records
+ */
 export function elementsIn(output: unknown): ElementLike[] {
   const walk: ElementWalk = { out: [], arrays: new Set() };
   collectElements(walk, output, 0);
@@ -464,7 +498,10 @@ function elementCarries(element: ElementLike, wanted: unknown): boolean {
   );
 }
 
-/** @category Criteria records */
+/**
+ * Whether a render's output is the value, or holds an element that is it or holds it as a prop.
+ * @category Criteria records
+ */
 export function outputCarries(output: unknown, wanted: unknown): boolean {
   return output === wanted || elementsIn(output).some((element) => elementCarries(element, wanted));
 }
@@ -552,7 +589,10 @@ function rootShape(root: ElementLike): string {
   return `${type} with ${names.join(", ") || "no props"}`;
 }
 
-/** @category Criteria records */
+/**
+ * Whether a component, rendered once with the given props, returns what the expectation names.
+ * @category Criteria records
+ */
 export function renderPasses(
   props: Readonly<Record<string, PropValue>>,
   expect: RenderExpectation,
@@ -621,7 +661,11 @@ function failedAll(record: CriteriaRecord): { passed: string[]; failed: string[]
   return { passed: [], failed: record.groups.map((group) => group.name) };
 }
 
-/** @category Criteria records */
+/**
+ * Judges the groups of a record that need a render, and joins them to the verdicts already
+ * reached for the candidate. An essential group that fails fails the whole record.
+ * @category Criteria records
+ */
 export function evaluateDeferred(
   record: CriteriaRecord,
   candidate: Candidate,
@@ -649,7 +693,10 @@ export type SearchReason =
   | "confirmation-failed"
   | "unverified";
 
-/** @category Criteria records */
+/**
+ * What a search came to: the candidate found, with the groups it failed, or why none.
+ * @category Criteria records
+ */
 export type Outcome<R extends string = SearchReason> =
   | {
       readonly state: "found" | "degraded";

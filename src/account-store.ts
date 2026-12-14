@@ -1,17 +1,26 @@
-// The signed-in account, from the client's own state: its SteamID64 and the country the account
-// and the client name. Read anew at each ask; the client sends no notice of a sign-in, since it
-// starts over for one.
+// The signed-in account, from the client's own state: its SteamID64 and, where the client holds
+// one, a country. Read anew at each ask; the client sends no notice of a sign-in, since it starts
+// over for one.
 import { callOf, memberOf, textOf } from "./client-reads";
 
-/** The signed-in user as the client's state holds it. */
+/**
+ * The signed-in user as the client's state holds it.
+ * @since 0.4.0
+ */
 export interface SignedInUser {
   /** The account's SteamID64, as text. */
   readonly steamId: string;
-  /** The account's country, as a two-letter code. */
+  /**
+   * The account's country, as a two-letter code; left out when the client's user holds none, as
+   * on the client's current builds.
+   */
   readonly countryCode?: string;
 }
 
-/** What the client offers the account reader now. */
+/**
+ * What the client offers the account reader now.
+ * @since 0.4.0
+ */
 export interface AccountStoreReport {
   /** Whether the client holds its own state, which holds the user. */
   readonly state: boolean;
@@ -19,18 +28,28 @@ export interface AccountStoreReport {
   readonly signedIn: boolean;
 }
 
-/** Reads the signed-in account. */
+/**
+ * Reads the signed-in account.
+ * @since 0.4.0
+ */
 export interface AccountStore {
   /** The user signed in now; undefined while nobody is. */
   user(): SignedInUser | undefined;
-  /** The country the client itself names, as a two-letter code, whoever is signed in. */
+  /**
+   * The country the client itself names, as a two-letter code, whoever is signed in; undefined
+   * when the client holds none, as on its current builds.
+   */
   clientCountryCode(): string | undefined;
   /** What the client offers now. */
   report(): AccountStoreReport;
 }
 
-/** @category Account */
+/**
+ * What the reader of the signed-in account is made over.
+ * @category Account
+ */
 export interface AccountStoreDeps {
+  /** The object the client keeps its own state on. */
   readonly global: object;
 }
 
@@ -68,7 +87,10 @@ export function signedInUserOf(user: unknown): SignedInUser | undefined {
   return Object.freeze(countryCode ? { steamId, countryCode } : { steamId });
 }
 
-/** @category Account */
+/**
+ * The reader of the signed-in account, over the object given rather than the global one.
+ * @category Account
+ */
 export function accountStoreOver(deps: AccountStoreDeps): AccountStore {
   const { global } = deps;
   const user = () => signedInUserOf(userIn(memberOf(global, STATE)));

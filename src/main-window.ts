@@ -4,7 +4,10 @@
 import { listenWith, memberOf, noticesOver, numberOf, offers, textOf } from "./client-reads";
 import { isWindowLike } from "./inspect";
 
-/** What the client offers the main window reader now. */
+/**
+ * What the client offers the main window reader now.
+ * @since 0.4.0
+ */
 export interface MainWindowReport {
   /** Whether the client holds its main window's instance. */
   readonly instance: boolean;
@@ -16,7 +19,10 @@ export interface MainWindowReport {
   readonly menus: boolean;
 }
 
-/** Reads the client's main window. */
+/**
+ * Reads the client's main window.
+ * @since 0.4.0
+ */
 export interface MainWindow {
   /** The main window, once it is a window with its document. */
   view(): Window | undefined;
@@ -34,8 +40,12 @@ export interface MainWindow {
   report(): MainWindowReport;
 }
 
-/** @category Main window */
+/**
+ * What the reader of the client's main window is made over.
+ * @category Main window
+ */
 export interface MainWindowDeps {
+  /** The object the client keeps its UI store on. */
   readonly global: object;
 }
 
@@ -49,7 +59,10 @@ function viewOf(instance: unknown): Window | undefined {
   return isWindowLike(view) ? (view as unknown as Window) : undefined;
 }
 
-/** @category Main window */
+/**
+ * The reader of the client's main window, over the object given rather than the global one.
+ * @category Main window
+ */
 export function mainWindowOver(deps: MainWindowDeps): MainWindow {
   const { global } = deps;
   const instance = () => instanceOf(global);

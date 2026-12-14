@@ -1,7 +1,10 @@
 // The client's own texts in the user's language, or in its fallback language, by their tokens.
 import { callOf, memberOf, offers } from "./client-reads";
 
-/** What the client offers the texts reader now. */
+/**
+ * What the client offers the texts reader now.
+ * @since 0.4.0
+ */
 export interface ClientTextsReport {
   /** Whether the client holds its localization manager. */
   readonly manager: boolean;
@@ -11,7 +14,10 @@ export interface ClientTextsReport {
   readonly fallback: boolean;
 }
 
-/** Reads the client's own texts. */
+/**
+ * Reads the client's own texts.
+ * @since 0.4.0
+ */
 export interface ClientTexts {
   /** The text a token names in the user's language; undefined when the client does not know it. */
   text(token: string): string | undefined;
@@ -21,8 +27,12 @@ export interface ClientTexts {
   report(): ClientTextsReport;
 }
 
-/** @category Client texts */
+/**
+ * What the reader of the client's own texts is made over.
+ * @category Client texts
+ */
 export interface ClientTextsDeps {
+  /** The object the client keeps its localization manager on. */
   readonly global: object;
 }
 
@@ -41,7 +51,10 @@ export function clientTextOf(answer: unknown): string | undefined {
   return text === "" || text.startsWith("#") ? undefined : text;
 }
 
-/** @category Client texts */
+/**
+ * The reader of the client's own texts, over the object given rather than the global one.
+ * @category Client texts
+ */
 export function clientTextsOver(deps: ClientTextsDeps): ClientTexts {
   const { global } = deps;
   const manager = () => memberOf(global, MANAGER);

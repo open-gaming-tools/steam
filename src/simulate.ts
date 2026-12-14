@@ -3,9 +3,14 @@
 // a slot that is not a plain property holding a dispatcher is never written.
 import { innerOf, kindOf, readProperty, renderSlot } from "./inspect";
 
-/** @category Simulated render */
+/**
+ * Where React keeps its hooks dispatcher: an object of React's and the key it holds it under.
+ * @category Simulated render
+ */
 export interface DispatcherSlot {
+  /** The object that holds the dispatcher. */
   readonly holder: object;
+  /** The key it holds it under. */
   readonly key: string;
 }
 
@@ -238,7 +243,12 @@ function runner(component: unknown): ((props: unknown) => unknown) | null {
 
 class Overran extends Error {}
 
-/** @category Simulated render */
+/**
+ * Renders a component once outside any client render, with a dispatcher that answers hooks their
+ * initial values, and gives the slot back as found. Answers the output, whether the slot was given
+ * back and whether the component ran past its time limit.
+ * @category Simulated render
+ */
 export function simulateRender(
   component: unknown,
   props: unknown,

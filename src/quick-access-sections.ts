@@ -16,7 +16,9 @@ import type {
 /** Why an anchor takes no node now: the tabs place not read yet, not handed out on this build, or
  *  not found with no reads left; the panel's root gone; the tab not in the strip;
  *  the performance tab not drawn since the client started, or drawn with no level control; or the
- *  anchor missing from its shown tab earlier in the life of these sections. */
+ *  anchor missing from its shown tab earlier in the life of these sections.
+ * @since 0.4.0
+ */
 export type QuickAccessSectionMiss =
   | "not-read"
   | "unverified"
@@ -27,7 +29,10 @@ export type QuickAccessSectionMiss =
   | "no-level-control"
   | "lost";
 
-/** Places nodes at the anchors of the client's Quick Access tabs. */
+/**
+ * Places nodes at the anchors of the client's Quick Access tabs.
+ * @since 0.4.0
+ */
 export interface QuickAccessSections {
   /** Whether the anchor takes a node now, or why not. The first call starts reading the tabs. */
   offer(tab: QuickAccessTabName, anchor: QuickAccessAnchor): true | QuickAccessSectionMiss;

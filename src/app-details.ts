@@ -3,17 +3,28 @@
 // user sees.
 import { answerOf, callOf, held, idOf, memberOf, offers, textOf } from "./client-reads";
 
-/** The client's addresses of an app's library art. */
+/**
+ * An app's library art as the client's details name it, each field as the client gives it. A file
+ * name may start with a folder of the client's (`<hash>/library_header.jpg`); an address is whole.
+ * @since 0.4.0
+ */
 export interface AppAssets {
-  /** The wide art at the top of the app's page. */
+  /** The file of the wide art at the top of the app's page. */
   readonly header?: string;
-  /** The large art behind the app's page. */
+  /** The file of the large art behind the app's page, when the client names one. */
   readonly hero?: string;
-  /** The app's logo, drawn over the hero art. */
+  /** The address of the large art behind the app's page. */
+  readonly heroAddress?: string;
+  /** The address of the blurred form of that art. */
+  readonly heroBlurAddress?: string;
+  /** The file of the app's logo, drawn over the hero art. */
   readonly logo?: string;
 }
 
-/** An app's details the client has loaded. */
+/**
+ * An app's details the client has loaded.
+ * @since 0.4.0
+ */
 export interface AppDetails {
   /** The name of the app's developer. */
   readonly developer?: string;
@@ -23,7 +34,10 @@ export interface AppDetails {
   readonly assets?: AppAssets;
 }
 
-/** An app's store descriptions the client has loaded. */
+/**
+ * An app's store descriptions the client has loaded.
+ * @since 0.4.0
+ */
 export interface AppDescriptions {
   /** The short one, as the store shows beside the art. */
   readonly short?: string;
@@ -31,7 +45,10 @@ export interface AppDescriptions {
   readonly full?: string;
 }
 
-/** What the client offers the app details reader now. */
+/**
+ * What the client offers the app details reader now.
+ * @since 0.4.0
+ */
 export interface AppDetailsReport {
   /** Whether the client holds its app details store. */
   readonly store: boolean;
@@ -45,7 +62,10 @@ export interface AppDetailsReport {
   readonly descriptionsRequest: boolean;
 }
 
-/** Reads the details the client has loaded for an app. */
+/**
+ * Reads the details the client has loaded for an app.
+ * @since 0.4.0
+ */
 export interface AppDetailsStore {
   /** An app's details, or undefined while the client has not loaded them. */
   details(appId: number): AppDetails | undefined;
@@ -59,8 +79,12 @@ export interface AppDetailsStore {
   report(): AppDetailsReport;
 }
 
-/** @category App details */
+/**
+ * What the reader of the app details the client has loaded is made over.
+ * @category App details
+ */
 export interface AppDetailsDeps {
+  /** The object the client keeps its app details store on. */
   readonly global: object;
 }
 
@@ -76,6 +100,8 @@ function assetsOf(raw: unknown): AppAssets | undefined {
   const assets = held({
     header: textOf(memberOf(raw, "strHeaderImage")),
     hero: textOf(memberOf(raw, "strHeroImage")),
+    heroAddress: textOf(memberOf(raw, "strHeroURL")),
+    heroBlurAddress: textOf(memberOf(raw, "strHeroBlurURL")),
     logo: textOf(memberOf(raw, "strLogoImage")),
   });
   return Object.keys(assets).length > 0 ? assets : undefined;
@@ -112,7 +138,11 @@ function request(store: unknown, name: string, appId: number): Promise<void> {
   return answerOf(() => callOf(store, name, appId)).then(() => undefined);
 }
 
-/** @category App details */
+/**
+ * The reader of the app details the client has loaded, over the object given rather than
+ * the global one.
+ * @category App details
+ */
 export function appDetailsOver(deps: AppDetailsDeps): AppDetailsStore {
   const { global } = deps;
   const store = () => memberOf(global, STORE);

@@ -21,6 +21,8 @@ interface AppAchievement {
 interface AppAssets {
     readonly header?: string;
     readonly hero?: string;
+    readonly heroAddress?: string;
+    readonly heroBlurAddress?: string;
     readonly logo?: string;
 }
 interface AppCopy {
@@ -292,6 +294,7 @@ interface CollectionStoreReport {
     readonly lookup: boolean;
     readonly hidden: boolean;
     readonly notices: boolean;
+    readonly registered: boolean;
 }
 declare const committedRoot: (panelRoot: unknown) => RecordLike | null;
 type Component<Path extends string> = ClientComponent<MemberProps<Path>>;
@@ -570,7 +573,7 @@ interface Friend {
     readonly avatarHash?: string;
     readonly playingAppId?: number;
     readonly lastSeenPlayingAppId?: number;
-    readonly lastSeenPlaying?: number;
+    readonly lastSeenPlayingAt?: number;
 }
 declare function friendOf(raw: unknown): Friend;
 interface FriendStore {

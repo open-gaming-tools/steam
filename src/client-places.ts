@@ -161,11 +161,21 @@ export interface ClientPlaces {
   subscribe(listener: () => void): () => void;
 }
 
-/** @category Readers */
+/**
+ * What the places reader is made over.
+ * @category Readers
+ */
 export interface PlacesDeps {
+  /** The document, user agent and clock the reader reads by. */
   readonly scope: ClientScope;
+  /** Tells the elements a plugin draws under, which are never taken as the client's. */
   readonly pluginRoot?: PluginRoot;
+  /** Tells the entries the caller put in a game menu's list itself. */
   readonly ownElement?: OwnElement;
+  /**
+   * The records of the panel's root, the game menu and the Quick Access tabs; the package's own by
+   * default. Each is validated once, as the reader is made.
+   */
   readonly records?: {
     readonly quickAccess: CriteriaRecord;
     readonly gameMenu: CriteriaRecord;
@@ -511,7 +521,10 @@ function reportOf(state: PlacesState): ClientPlacesReport {
   };
 }
 
-/** @category Readers */
+/**
+ * The places reader, over the scope and records given.
+ * @category Readers
+ */
 export function placesOver(deps: PlacesDeps): ClientPlaces {
   const records = deps.records ?? {
     quickAccess: { ...PANEL_ROOT_RECORD, verified: PLACES_READ_ALONE.quickAccess },

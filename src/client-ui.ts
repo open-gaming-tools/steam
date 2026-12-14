@@ -125,14 +125,25 @@ export interface ClientUi {
  */
 export type PluginRoot = (element: Element) => boolean;
 
-/** @category Readers */
+/**
+ * What the reader of the client's components is made over.
+ * @category Readers
+ */
 export interface ReaderDeps {
-  // The React the caller draws with.
+  /** The React the caller draws with. */
   readonly react: unknown;
+  /** The document, user agent and clock the reader reads by. */
   readonly scope: ClientScope;
+  /** Tells the elements a plugin draws under, which are never taken as the client's. */
   readonly pluginRoot?: PluginRoot;
+  /**
+   * The members' records; the package's own by default. Each is validated once, as the reader is
+   * made.
+   */
   readonly records?: readonly CriteriaRecord[];
+  /** The member table, each member's path and relied props; the package's own by default. */
   readonly relied?: readonly ReliedMember[];
+  /** The client builds the button codes are verified on; the package's own by default. */
   readonly codesBuilds?: readonly VerifiedBuild[];
 }
 
@@ -499,7 +510,10 @@ function reportOf(state: ReadState): ClientUiReport {
   };
 }
 
-/** @category Readers */
+/**
+ * The reader of the client's components, over the React, scope and records given.
+ * @category Readers
+ */
 export function readerOver(deps: ReaderDeps): ClientUi {
   const relied = deps.relied ?? RELIED_PROPS;
   const state: ReadState = {

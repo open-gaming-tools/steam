@@ -239,13 +239,19 @@ export function createClientSettings(options: ClientSettingsOptions = {}): Clien
   return settingsOver({ global: options.global ?? globalObject() });
 }
 
-/** What the readers of the client's stores and state take; every option may be left out. */
+/**
+ * What the readers of the client's stores and state take; every option may be left out.
+ * @since 0.4.0
+ */
 export interface ClientStoreOptions {
   /** The object the client keeps its stores and scripting object on; the global one by default. */
   readonly global?: object;
 }
 
-/** What `createAppStore` takes; every option may be left out. */
+/**
+ * What `createAppStore` takes; every option may be left out.
+ * @since 0.4.0
+ */
 export interface AppStoreOptions extends ClientStoreOptions {
   /**
    * The store features to ask an overview that keeps no list of them, one at a time; without
@@ -374,7 +380,7 @@ export function createFriendStore(options: ClientStoreOptions = {}): FriendStore
  * ```ts
  * const screenshots = createScreenshots();
  * const count = (await screenshots.count()) ?? 0;
- * const latest = await screenshots.range(0, Math.min(count, 10));
+ * const latest = await screenshots.range(0, Math.min(count, 10) - 1);
  * ```
  * @since 0.4.0
  */
@@ -477,7 +483,10 @@ export function createRoamingStorage(options: ClientStoreOptions = {}): RoamingS
   return roamingStorageOver({ global: options.global ?? globalObject() });
 }
 
-/** What `createQuickAccessSections` takes. */
+/**
+ * What `createQuickAccessSections` takes.
+ * @since 0.4.0
+ */
 export interface QuickAccessSectionsOptions {
   /** The places reader whose tabs place gives each anchor's point. */
   readonly places: ClientPlaces;
@@ -512,7 +521,10 @@ export function createQuickAccessSections(
   return sectionsOver(options);
 }
 
-/** What `createCompatibilityMark` takes; every option may be left out. */
+/**
+ * What `createCompatibilityMark` takes; every option may be left out.
+ * @since 0.4.0
+ */
 export interface CompatibilityMarkOptions {
   /** The document of the client's shared context; the global one by default. */
   readonly document?: Document;

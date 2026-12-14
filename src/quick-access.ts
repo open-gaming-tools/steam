@@ -32,7 +32,11 @@ const ROOT_BUILDS: readonly VerifiedBuild[] = Object.freeze([
   { build: "1795567705" },
 ]);
 
-/** @category Quick Access panel */
+/**
+ * The record of the Quick Access panel's root: the mounted record whose hooks hold the panel's
+ * memoized list of tabs.
+ * @category Quick Access panel
+ */
 export const PANEL_ROOT_RECORD = Object.freeze<CriteriaRecord>({
   capability: "panel-root",
   target: "mounted",
@@ -60,18 +64,31 @@ const EDGE = 0.5;
 // How many records below the panel's root are read for the first host node.
 const HOST_LIMIT = 2_000;
 
-/** @category Quick Access panel */
+/**
+ * The fields of a React record the panel's reads use, each one optional.
+ * @category Quick Access panel
+ */
 export interface RecordLike {
+  /** The record above. */
   readonly return?: unknown;
+  /** The first record below. */
   readonly child?: unknown;
+  /** The next record at the same level. */
   readonly sibling?: unknown;
+  /** The other record React keeps for the same node. */
   readonly alternate?: unknown;
+  /** The record's node or instance. */
   readonly stateNode?: unknown;
+  /** The props of the last render. */
   readonly memoizedProps?: unknown;
+  /** The state of the last render; a function component's first hook. */
   readonly memoizedState?: unknown;
 }
 
-/** @category Quick Access panel */
+/**
+ * A value as a `RecordLike` when it is an object; null otherwise.
+ * @category Quick Access panel
+ */
 export const asRecord = (value: unknown): RecordLike | null =>
   typeof value === "object" && value !== null ? (value as RecordLike) : null;
 
@@ -125,11 +142,16 @@ function hostOf(links: readonly RecordLike[]): Element | null {
   return null;
 }
 
-/** @category Quick Access panel */
+/**
+ * The panel's root props, the records above its portal and the panel's box.
+ * @category Quick Access panel
+ */
 export interface PanelChain {
+  /** The props of the panel's root record. */
   readonly rootProps: Record<string, unknown>;
-  // The records above the portal, nearest first.
+  /** The records above the portal, nearest first. */
   readonly links: readonly RecordLike[];
+  /** The panel's box, the element of the main window that holds the panel's window; or null. */
   readonly host: Element | null;
 }
 
@@ -175,14 +197,19 @@ export function panelDocumentOf(panelRoot: unknown): Document | null {
   return (root && firstHostNode(root, HOST_LIMIT)?.ownerDocument) || null;
 }
 
-/** @category Quick Access panel */
+/**
+ * Whether the panel shows wide or narrow, and the size of its window.
+ * @category Quick Access panel
+ */
 export interface PanelRead {
-  // The panel shows its whole window: the box lies inside the main window.
+  /** The panel shows its whole window: the box lies inside the main window. */
   readonly wide: boolean;
-  // The width the narrow panel shows, read while narrow; null while the panel reads wide, and
-  // while it is closed.
+  /**
+   * The width the narrow panel shows, read while narrow; null while the panel reads wide, and
+   * while it is closed.
+   */
   readonly narrow: number | null;
-  // The panel's window.
+  /** The size of the panel's window. */
   readonly window: { readonly width: number; readonly height: number };
 }
 

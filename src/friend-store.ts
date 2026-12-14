@@ -1,7 +1,10 @@
 // What the user's friends play, from the client's friend store, read anew at each ask.
-import { held, idOf, listIn, memberOf, numberOf, textOf } from "./client-reads";
+import { callOf, held, idOf, listIn, memberOf, numberOf, textOf } from "./client-reads";
 
-/** One friend as the client's friend store keeps them. */
+/**
+ * One friend as the client's friend store keeps them.
+ * @since 0.4.0
+ */
 export interface Friend {
   /** The hash the client names the friend's avatar by. */
   readonly avatarHash?: string;
@@ -9,11 +12,17 @@ export interface Friend {
   readonly playingAppId?: number;
   /** The app the client last saw the friend play. */
   readonly lastSeenPlayingAppId?: number;
-  /** When the client last saw the friend play, in seconds since the epoch. */
-  readonly lastSeenPlaying?: number;
+  /**
+   * When the client saw the friend stop playing, in milliseconds since the epoch. The client sets
+   * it when it sees the stop while it runs, and does not keep it across restarts.
+   */
+  readonly lastSeenPlayingAt?: number;
 }
 
-/** What the client offers the friend reader now. */
+/**
+ * What the client offers the friend reader now.
+ * @since 0.4.0
+ */
 export interface FriendStoreReport {
   /** Whether the client holds its friend store. */
   readonly store: boolean;
@@ -21,7 +30,10 @@ export interface FriendStoreReport {
   readonly list: boolean;
 }
 
-/** Reads the user's friends. */
+/**
+ * Reads the user's friends.
+ * @since 0.4.0
+ */
 export interface FriendStore {
   /** Every friend, in the client's order; undefined until the client has made the list. */
   friends(): readonly Friend[] | undefined;
@@ -29,17 +41,22 @@ export interface FriendStore {
   report(): FriendStoreReport;
 }
 
-/** @category Friends */
+/**
+ * What the reader of the user's friends is made over.
+ * @category Friends
+ */
 export interface FriendStoreDeps {
+  /** The object the client keeps its friend store on. */
   readonly global: object;
 }
 
 const STORE = "friendStore";
 const LIST = "allFriends";
 
-const positive = (value: unknown) => {
-  const number = numberOf(value);
-  return number !== undefined && number > 0 ? number : undefined;
+// The client keeps the time as a `Date`.
+const timeOf = (value: unknown) => {
+  const time = numberOf(callOf(value, "getTime"));
+  return time !== undefined && time > 0 ? time : undefined;
 };
 
 /**
@@ -52,11 +69,14 @@ export function friendOf(raw: unknown): Friend {
     avatarHash: textOf(memberOf(persona, "m_strAvatarHash")),
     playingAppId: idOf(memberOf(persona, "m_unGamePlayedAppID")),
     lastSeenPlayingAppId: idOf(memberOf(raw, "m_nAppIDLastSeenPlaying")),
-    lastSeenPlaying: positive(memberOf(raw, "m_dtLastSeenPlaying")),
+    lastSeenPlayingAt: timeOf(memberOf(raw, "m_dtLastSeenPlaying")),
   });
 }
 
-/** @category Friends */
+/**
+ * The reader of the user's friends, over the object given rather than the global one.
+ * @category Friends
+ */
 export function friendStoreOver(deps: FriendStoreDeps): FriendStore {
   const { global } = deps;
   const list = () => listIn(memberOf(memberOf(global, STORE), LIST));

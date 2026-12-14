@@ -155,6 +155,9 @@ describe("the system reader", () => {
       steamUiVersion: "1796769581",
       steamVersion: 1765000000,
     });
+    // The client's current answer holds neither the interface's version nor the client's.
+    const current = { sOSVariantId: "steamdeck", nSteamVersion: 1765000000 };
+    expect(systemInfoOf(current)).toEqual({ osVariantId: "steamdeck", steamVersion: 1765000000 });
     expect(systemInfoOf({ nSteamVersion: "1" })).toEqual({});
     expect(systemInfoOf("steamdeck")).toBeUndefined();
   });

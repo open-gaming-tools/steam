@@ -17,7 +17,10 @@ import {
   textOf,
 } from "./client-reads";
 
-/** One copy of an app the client tracks: this device's or another of the account's devices'. */
+/**
+ * One copy of an app the client tracks: this device's or another of the account's devices'.
+ * @since 0.4.0
+ */
 export interface AppCopy {
   /** The client's id for the device that holds the copy; `"0"` is this one. */
   readonly clientId?: string;
@@ -40,6 +43,7 @@ export interface AppCopy {
 /**
  * One app as the client's overview tells it. A field the overview does not hold, or holds as
  * another kind, is left out. Times are in seconds since the epoch, as the client keeps them.
+ * @since 0.4.0
  */
 export interface AppOverview {
   /** The app's id. */
@@ -84,7 +88,10 @@ export interface AppOverview {
   readonly compatibilityPacked?: number;
   /** The client's level of controller support. */
   readonly controllerSupport?: number;
-  /** The client's number for the app's state as its library shows it, across the account's copies. */
+  /**
+   * The client's number for the app's state as its library shows it, across the account's
+   * copies.
+   */
   readonly displayStatus?: number;
   /** How far the app's current work has gone, from 0 to 100. */
   readonly statusPercentage?: number;
@@ -110,13 +117,19 @@ export interface AppOverview {
   readonly remoteCopies?: readonly AppCopy[];
 }
 
-/** One achievement of an app, as the client tells the signed-in user's. */
+/**
+ * One achievement of an app, as the client tells the signed-in user's.
+ * @since 0.4.0
+ */
 export interface AppAchievement {
   /** Whether the user has unlocked it. */
   readonly achieved: boolean;
 }
 
-/** What the client offers the app store reader now. */
+/**
+ * What the client offers the app store reader now.
+ * @since 0.4.0
+ */
 export interface AppStoreReport {
   /** Whether the client holds its app store. */
   readonly store: boolean;
@@ -132,7 +145,10 @@ export interface AppStoreReport {
   readonly achievements: boolean;
 }
 
-/** Reads the apps the client knows. */
+/**
+ * Reads the apps the client knows.
+ * @since 0.4.0
+ */
 export interface AppStore {
   /** The overview of one app, or undefined when the client does not know it. */
   overview(appId: number): AppOverview | undefined;
@@ -154,8 +170,12 @@ export interface AppStore {
   report(): AppStoreReport;
 }
 
-/** @category App store */
+/**
+ * What the reader of the apps the client knows is made over.
+ * @category App store
+ */
 export interface AppStoreDeps {
+  /** The object the client keeps its app store and scripting object on. */
   readonly global: object;
   /** The store features an overview that keeps no list of them is asked for, one at a time. */
   readonly storeCategories?: readonly number[];
@@ -318,7 +338,10 @@ async function achievements(global: object, appId: number) {
   return achievementsOf(await answerOf(() => callOf(appsOf(global), ACHIEVEMENTS, String(appId))));
 }
 
-/** @category App store */
+/**
+ * The reader of the apps the client knows, over the object given rather than the global one.
+ * @category App store
+ */
 export function appStoreOver(deps: AppStoreDeps): AppStore {
   const { global, storeCategories = [] } = deps;
   const store = () => memberOf(global, STORE);
