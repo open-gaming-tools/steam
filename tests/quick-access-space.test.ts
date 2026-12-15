@@ -1,5 +1,5 @@
 import * as React from "react";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import {
   type ClientPlaces,
   type QuickAccessBox,
@@ -109,9 +109,42 @@ function wideHook(w: World): { queue: object } {
 
 const spaceIn = (w: World, minWidth = 300) => {
   const f = followers();
-  const space = spaceOver({ places: w.places, minWidth, follow: f.follow });
-  return { space, ...f };
+  const focusMain = vi.fn();
+  const space = spaceOver({ places: w.places, minWidth, follow: f.follow, focusMain });
+  return { space, focusMain, ...f };
 };
+
+const mainFocused = (focused: boolean) => {
+  const spied = vi.spyOn(document, "hasFocus").mockReturnValue(focused);
+  onTestFinished(() => spied.mockRestore());
+};
+
+// The panel's window as the client leaves it once the panel closed.
+const panelHides = (w: World) => {
+  Object.defineProperty(w.panel.panelDocument, "visibilityState", {
+    configurable: true,
+    value: "hidden",
+  });
+  w.panel.panelDocument.dispatchEvent(new Event("visibilitychange"));
+};
+
+// The space open and wide, with a menu of the panel's own shown over it.
+async function menuOver(w: World) {
+  const opening = spaceIn(w);
+  await opened(opening.space);
+  w.panel.place(w.element, WIDE);
+  await opening.change();
+  await React.act(() => w.panel.menus.show());
+  return opening;
+}
+
+// The panel closing: the client hides the menu before the space hears the box leave.
+async function closeOver(w: World) {
+  w.redraw({ shown: false });
+  w.panel.hide(w.element);
+  await React.act(() => w.panel.menus.hide());
+  w.redraw({ shown: false });
+}
 
 const opened = (space: ReturnType<typeof spaceOver>) =>
   React.act(() => {
@@ -251,6 +284,54 @@ describe("the space beside the panel", () => {
     expect(space.state()).toBe("closed");
   });
 
+  it("gives the focus back to the main window once the panel hides after its menu", async () => {
+    const w = await world();
+    const { focusMain, change } = await menuOver(w);
+    mainFocused(false);
+
+    await closeOver(w);
+    await change();
+    w.panel.panelDocument.dispatchEvent(new Event("visibilitychange"));
+    expect(focusMain).not.toHaveBeenCalled();
+    panelHides(w);
+    panelHides(w);
+    expect(focusMain).toHaveBeenCalledOnce();
+  });
+
+  it("gives the focus back at once when the panel hid before its menu", async () => {
+    const w = await world();
+    const { focusMain } = await menuOver(w);
+    mainFocused(false);
+    panelHides(w);
+
+    await closeOver(w);
+    expect(focusMain).toHaveBeenCalledOnce();
+  });
+
+  it("leaves the focus alone where the main window has it", async () => {
+    const w = await world();
+    const { focusMain } = await menuOver(w);
+    mainFocused(true);
+
+    await closeOver(w);
+    panelHides(w);
+    expect(focusMain).not.toHaveBeenCalled();
+  });
+
+  it("ends by the measure when the container listens again after it", async () => {
+    const w = await world();
+    const { space, change, focusMain } = await menuOver(w);
+    w.panel.menus.listenAgain();
+
+    await React.act(() => w.panel.menus.hide());
+    w.redraw();
+    expect(wideNow(w.box)).toBe(false);
+    w.panel.place(w.element, NARROW);
+    await change();
+    expect(space.state()).toBe("closed");
+    expect(focusMain).not.toHaveBeenCalled();
+  });
+
   it("listens to the panel's menus only while it is open", async () => {
     const w = await world();
     const { space } = spaceIn(w);
@@ -348,7 +429,7 @@ describe("the space beside the panel", () => {
     const w = await world();
     const unread = placesOver({ scope: scopeOver(), records: RECORDS, pluginRoot: isPluginRoot });
     const follow = vi.fn(() => () => {});
-    const never = spaceOver({ places: unread, minWidth: 300, follow });
+    const never = spaceOver({ places: unread, minWidth: 300, follow, focusMain: vi.fn() });
     expect(never.open()).toEqual({ ok: false, reason: "not-found" });
     expect(spaceIn(w, 600).space.open()).toEqual({ ok: false, reason: "too-narrow" });
 
@@ -384,13 +465,35 @@ describe("the space beside the panel", () => {
     const follow = () => {
       throw new Error("no observers");
     };
-    const space = spaceOver({ places: w.places, minWidth: 300, follow });
+    const space = spaceOver({ places: w.places, minWidth: 300, follow, focusMain: vi.fn() });
     const heard = vi.fn();
     space.subscribe(heard);
     expect(space.open()).toEqual({ ok: false, reason: "refused" });
     expect(asked).toEqual([true, false]);
     expect(space.state()).toBe("closed");
     expect(heard).not.toHaveBeenCalled();
+  });
+
+  it("stops following when reading the panel's menus throws", async () => {
+    const w = await world();
+    let hook = wideHook(w) as unknown as { next: unknown };
+    while (hook.next) hook = hook.next as { next: unknown };
+    let following = false;
+    Object.defineProperty(hook, "next", {
+      configurable: true,
+      get: () => {
+        if (following) throw new Error("gone");
+        return null;
+      },
+    });
+    const stop = vi.fn();
+    const follow = () => {
+      following = true;
+      return stop;
+    };
+    const space = spaceOver({ places: w.places, minWidth: 300, follow, focusMain: vi.fn() });
+    expect(space.open()).toEqual({ ok: false, reason: "refused" });
+    expect(stop).toHaveBeenCalledOnce();
   });
 
   it("tells every listener though one throws, and stops one removed", async () => {

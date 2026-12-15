@@ -670,6 +670,7 @@ interface EvaluationContext {
 }
 declare function fingerprintOf(record: CriteriaRecord, relied?: readonly ReliedMember[]): string;
 declare function firstHostNode(record: unknown, limit: number): Node | null;
+declare function focusAppRoot(global: object): void;
 declare function followDocument(document: Document, changed: () => void): () => void;
 declare function followSpace(box: Element, panel: Document, changed: () => void): () => void;
 interface Friend {
@@ -1060,6 +1061,7 @@ interface QuickAccessSpaceDeps {
     readonly places: ClientPlaces;
     readonly minWidth: number;
     readonly follow: (box: Element, panel: Document, changed: () => void) => () => void;
+    readonly focusMain: () => void;
 }
 type QuickAccessSpaceState = "closed" | "opening" | "open";
 interface QuickAccessTab {
@@ -1609,6 +1611,7 @@ export {
   evaluateDeferred,
   fingerprintOf,
   firstHostNode,
+  focusAppRoot,
   followDocument,
   followSpace,
   friendGroupOf,

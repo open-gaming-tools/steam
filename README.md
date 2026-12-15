@@ -28,11 +28,13 @@ window and the client's own texts.
 It replaces no function and adds no global. To confirm a component it runs it once outside the
 client's tree; while that lasts it puts its own dispatcher in React's hooks slot, and gives the slot
 back as it found it. To tell the apps' lifecycle and the client's other notices it registers with
-the client, only while you listen. It writes the client's idle timeouts only when you send them,
-asks the client to draw the Quick Access panel wide only when you open the space beside it, hands
-the client a notification only when you show a toast, shows the client's on-screen keyboard only
-when you open it for a field, and asks the client to load an app's details only when you ask. Apart
-from that it only reads.
+the client, only while you listen, and with the panel's menus while the space beside the Quick
+Access panel is open. It writes the client's idle timeouts only when you send them, asks the client
+to draw the panel wide only while the space beside it is open (as you open it, and again each time
+a menu of the panel's own hides), asks the client to focus its main window only when the panel
+closes over such a menu with the space open, hands the client a notification only when you show a
+toast, shows the client's on-screen keyboard only when you open it for a field, and asks the client
+to load an app's details only when you ask. Apart from that it only reads.
 
 A component it cannot tie to the client is left out, with the reason, and you draw your own piece in
 its place.
@@ -324,9 +326,16 @@ stays wide. While the space is open it follows the box and the panel's window wi
 its own, and takes them off at its end; nothing is followed while it is closed.
 
 A list or menu the panel shows over the space, as a dropdown of your column opens, does not end
-it. The client turns the panel narrow as that menu hides; while the space is open, it asks the wide
-state back in the same turn, so the panel never draws narrow and nothing is told. A menu that hides
-as the panel closes leaves the wide state to the client, and the space ends with the panel.
+it. The client turns the panel narrow as that menu hides; while the space is open, the space asks
+the wide state back in the same turn, so the panel never draws narrow and nothing is told. A menu
+that hides as the panel closes leaves the wide state to the client, and the space ends with the
+panel.
+
+The client hides that menu itself when the panel closes over it, but then leaves the focus in the
+panel's hidden window: no window has it, and the controller's buttons open nothing. While the space
+is open, once the panel's window has hidden, it asks the client to focus its main window, as after
+any other close. A menu of the panel's own shown without the space leaves the client the same way
+when the panel closes over it.
 
 ## Native toasts
 

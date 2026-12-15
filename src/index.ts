@@ -17,7 +17,7 @@ import { type Controllers, controllersOver } from "./controllers";
 import { type DownloadQueue, downloadQueueOver } from "./download-queue";
 import { type FriendStore, friendStoreOver } from "./friend-store";
 import type { OwnElement } from "./game-menu";
-import { type MainWindow, mainWindowOver } from "./main-window";
+import { type MainWindow, focusAppRoot, mainWindowOver } from "./main-window";
 import { type NativeToasts, nativeToastsOver } from "./native-toasts";
 import { type OnScreenKeyboard, onScreenKeyboardOver } from "./on-screen-keyboard";
 import { type QuickAccessSections, sectionsOver } from "./quick-access-sections";
@@ -889,6 +889,7 @@ export function createQuickAccessSpace(options: QuickAccessSpaceOptions): QuickA
     places: options.places,
     minWidth: options.minWidth ?? 0,
     follow: followSpace,
+    focusMain: () => focusAppRoot(globalObject()),
   });
 }
 

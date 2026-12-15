@@ -123,6 +123,7 @@ const OPEN = "Navigate";
 const BACK = "NavigateBack";
 const CLOSE_MENUS = "CloseSideMenus";
 const FOCUS = "FocusNavController";
+const FOCUS_ROOT = "FocusApplicationRoot";
 const APP_PAGE = "/library/app/";
 
 // The client's number for a focus moved by the controller.
@@ -171,6 +172,14 @@ function focusIn(view: Window | undefined, element: unknown): WindowMove {
 
 const instanceOf = (global: object) =>
   INSTANCE.reduce<unknown>((holder, name) => memberOf(holder, name), global);
+
+/**
+ * Gives the focus back to the main window's app, as the client does once a side menu closes.
+ * @category Main window
+ */
+export function focusAppRoot(global: object): void {
+  callOf(instanceOf(global), FOCUS_ROOT);
+}
 
 function viewOf(instance: unknown): Window | undefined {
   const view = memberOf(instance, "BrowserWindow");

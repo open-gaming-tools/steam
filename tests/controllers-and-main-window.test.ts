@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createControllers, createMainWindow } from "../src/index";
+import { focusAppRoot } from "../src/main-window";
 import { throwingOn } from "./throwing";
 
 type Listener = () => void;
@@ -248,6 +249,16 @@ describe("the main window's moves", () => {
     expect([none.open("/"), none.back(), none.closeSideMenus()]).toEqual(
       Array(3).fill({ ok: false, reason: "no-window" }),
     );
+  });
+
+  it("focuses the app's root on the window's own instance, and nothing without it", () => {
+    const { global, instance, moves } = moving();
+    instance.FocusApplicationRoot = function (this: unknown) {
+      moves.push(`root ${this === instance}`);
+    };
+    focusAppRoot(global);
+    expect(moves).toEqual(["root true"]);
+    expect(() => focusAppRoot({})).not.toThrow();
   });
 
   it("moves the window the client holds at each ask", () => {

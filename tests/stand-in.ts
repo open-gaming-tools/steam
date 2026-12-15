@@ -469,6 +469,8 @@ function panelMenus() {
     show: () => showing({}),
     hide: () => showing(undefined),
     listeners: () => listeners.length,
+    // The first listener, the container's, registers again and is called last.
+    listenAgain: () => listeners.push(...listeners.splice(0, 1)),
   };
 }
 

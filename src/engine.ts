@@ -136,7 +136,7 @@ export {
   readProperty,
   renderSlot,
 } from "./inspect";
-export { type MainWindowDeps, mainWindowOver } from "./main-window";
+export { type MainWindowDeps, focusAppRoot, mainWindowOver } from "./main-window";
 export { type NativeToastsDeps, TOAST_FRAME, nativeToastsOver } from "./native-toasts";
 export {
   CLIENT_KEYBOARD,

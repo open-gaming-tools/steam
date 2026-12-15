@@ -97,6 +97,8 @@ export interface QuickAccessSpaceDeps {
   readonly minWidth: number;
   /** Calls `changed` after the box or the panel's window changes; answers the remover. */
   readonly follow: (box: Element, panel: Document, changed: () => void) => () => void;
+  /** Gives the focus back to the main window, as the client does once the panel closes. */
+  readonly focusMain: () => void;
 }
 
 interface Held {
@@ -237,15 +239,34 @@ function hold(s: SpaceState, room: Room, setWide: (wide: boolean) => void): Held
   return held;
 }
 
+// The client hides a menu of the panel's own as the panel closes, and then leaves the focus in the
+// panel's window, which hides, instead of giving it to the main window as after any other close.
+// Once the panel's window is hidden, the client is asked to focus the main window.
+function refocusMain(s: SpaceState, held: Held): void {
+  const panel = held.box.panelDocument();
+  const main = held.box.element()?.ownerDocument;
+  if (!panel || !main) return;
+  const hidden = () => {
+    if (panel.visibilityState !== "hidden") return;
+    panel.removeEventListener("visibilitychange", hidden);
+    if (!main.hasFocus()) quietly(s.deps.focusMain);
+  };
+  panel.addEventListener("visibilitychange", hidden);
+  hidden();
+}
+
+function menuHidden(s: SpaceState, held: Held): void {
+  if (held.box.measure()?.shown) held.setWide(true);
+  else refocusMain(s, held);
+}
+
 // The client turns the panel narrow as a menu of the panel's own hides. It tells the change to its
 // listeners one after the other before it draws, so asking the wide state back from the last
-// listener keeps the panel wide: the narrow state is never drawn. A menu hidden as the panel
-// closes leaves the wide state to the client.
+// listener keeps the panel wide: the narrow state is never drawn.
 function keepWide(s: SpaceState, held: Held): () => void {
   const menus = panelMenusOf(boxRootOf(held.box));
   const changed = () => {
-    const hidden = !memberOf(menus, PANEL_MENUS.active);
-    if (s.held === held && hidden && held.box.measure()?.shown) held.setWide(true);
+    if (s.held === held && !memberOf(menus, PANEL_MENUS.active)) menuHidden(s, held);
   };
   const heard = registerWith(memberOf(menus, PANEL_MENUS.changed), PANEL_MENUS.register, () =>
     quietly(changed),
@@ -259,8 +280,9 @@ function follow(s: SpaceState, held: Held): boolean {
   const panel = held.box.panelDocument();
   if (!element || !panel) return true;
   const changed = () => quietly(() => check(s, held));
+  let stop = () => {};
   try {
-    const stop = s.deps.follow(element, panel, changed);
+    stop = s.deps.follow(element, panel, changed);
     const kept = keepWide(s, held);
     held.stop = () => {
       stop();
@@ -268,6 +290,7 @@ function follow(s: SpaceState, held: Held): boolean {
     };
     return true;
   } catch {
+    quietly(stop);
     return false;
   }
 }
