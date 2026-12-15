@@ -412,6 +412,7 @@ declare function createDownloadQueue(options?: ClientStoreOptions): DownloadQueu
 declare function createFriendStore(options?: ClientStoreOptions): FriendStore;
 declare function createMainWindow(options?: ClientStoreOptions): MainWindow;
 declare function createQuickAccessSections(options: QuickAccessSectionsOptions): QuickAccessSections;
+declare function createQuickAccessSpace(options: QuickAccessSpaceOptions): QuickAccessSpace;
 declare function createQuickAccessTab(options: QuickAccessTabOptions): QuickAccessTab;
 declare function createRoamingStorage(options?: ClientStoreOptions): RoamingStorage;
 declare function createScreenshots(options?: ClientStoreOptions): Screenshots;
@@ -525,6 +526,12 @@ interface QuickAccessAnchorPoint {
     readonly before: Element | null;
     readonly navigation: QuickAccessNavigation;
 }
+interface QuickAccessArea {
+    readonly document: Document;
+    readonly left: number;
+    readonly width: number;
+    readonly height: number;
+}
 interface QuickAccessBox {
     element(): Element | null;
     panelDocument(): Document | null;
@@ -558,6 +565,17 @@ interface QuickAccessSectionsOptions {
     readonly react: unknown;
     readonly root: (element: Element) => unknown;
 }
+interface QuickAccessSpace {
+    open(): SpaceOpening;
+    area(): QuickAccessArea | null;
+    state(): QuickAccessSpaceState;
+    subscribe(listener: () => void): () => void;
+}
+interface QuickAccessSpaceOptions {
+    readonly places: ClientPlaces;
+    readonly minWidth?: number;
+}
+type QuickAccessSpaceState = "closed" | "opening" | "open";
 interface QuickAccessTab {
     readonly key: number;
     show(content: QuickAccessTabContent): QuickAccessTabState;
@@ -702,6 +720,14 @@ interface SignedInUser {
     readonly steamId: string;
     readonly countryCode?: string;
 }
+type SpaceOpening = {
+    readonly ok: true;
+    undo(): void;
+} | {
+    readonly ok: false;
+    readonly reason: SpaceRefusal;
+};
+type SpaceRefusal = "not-found" | "closed" | "taken" | "too-narrow" | "no-writer" | "refused";
 interface SystemInfo {
     readonly osVariantId?: string;
     readonly steamUiVersion?: string;
@@ -818,6 +844,7 @@ export {
   PowerSource,
   QuickAccessAnchor,
   QuickAccessAnchorPoint,
+  QuickAccessArea,
   QuickAccessBox,
   QuickAccessMeasure,
   QuickAccessNavigation,
@@ -825,6 +852,9 @@ export {
   QuickAccessSectionOptions,
   QuickAccessSections,
   QuickAccessSectionsOptions,
+  QuickAccessSpace,
+  QuickAccessSpaceOptions,
+  QuickAccessSpaceState,
   QuickAccessTab,
   QuickAccessTabContent,
   QuickAccessTabMiss,
@@ -842,6 +872,8 @@ export {
   SettingsRefusal,
   SettingsWrite,
   SignedInUser,
+  SpaceOpening,
+  SpaceRefusal,
   SystemInfo,
   SystemInfoReader,
   SystemInfoReport,
@@ -867,6 +899,7 @@ export {
   createFriendStore,
   createMainWindow,
   createQuickAccessSections,
+  createQuickAccessSpace,
   createQuickAccessTab,
   createRoamingStorage,
   createScreenshots,

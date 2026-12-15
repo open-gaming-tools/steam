@@ -177,6 +177,7 @@ interface BatteryStateReport {
     readonly notice: boolean;
     readonly registered: boolean;
 }
+declare const boxRootOf: (box: QuickAccessBox) => unknown;
 type ButtonCodes = Readonly<Partial<Record<ButtonName, number>>>;
 declare function buttonCodesFrom(client: unknown, recorded?: ButtonCodes): ButtonCodes | undefined;
 type ButtonName = "OK" | "CANCEL" | "SECONDARY" | "OPTIONS" | "DIR_UP" | "DIR_DOWN" | "DIR_LEFT" | "DIR_RIGHT" | "BUMPER_LEFT" | "BUMPER_RIGHT" | "TRIGGER_LEFT" | "TRIGGER_RIGHT" | "SELECT" | "START";
@@ -655,6 +656,7 @@ interface EvaluationContext {
 declare function fingerprintOf(record: CriteriaRecord, relied?: readonly ReliedMember[]): string;
 declare function firstHostNode(record: unknown, limit: number): Node | null;
 declare function followDocument(document: Document, changed: () => void): () => void;
+declare function followSpace(box: Element, panel: Document, changed: () => void): () => void;
 interface Friend {
     readonly avatarHash?: string;
     readonly playingAppId?: number;
@@ -842,6 +844,16 @@ declare function ownNames(value: object, limit: number): {
     beyond: number;
 };
 declare function ownValuesOf(holder: object, dataOnly?: boolean): unknown[];
+declare const PANEL_CONTAINER: Readonly<{
+    links: 5;
+    props: Readonly<{
+        active: "active";
+        modals: "ModalManager";
+    }>;
+    flags: 3;
+    header: 1;
+    wide: 2;
+}>;
 declare const PANEL_LIST_INPUTS = 12;
 declare const PANEL_ROOT: Readonly<{
     shown: "active";
@@ -909,6 +921,12 @@ interface QuickAccessAnchorPoint {
     readonly before: Element | null;
     readonly navigation: QuickAccessNavigation;
 }
+interface QuickAccessArea {
+    readonly document: Document;
+    readonly left: number;
+    readonly width: number;
+    readonly height: number;
+}
 interface QuickAccessBox {
     element(): Element | null;
     panelDocument(): Document | null;
@@ -927,6 +945,18 @@ interface QuickAccessNavigation {
     readonly context: object;
     readonly value: object;
 }
+interface QuickAccessSpace {
+    open(): SpaceOpening;
+    area(): QuickAccessArea | null;
+    state(): QuickAccessSpaceState;
+    subscribe(listener: () => void): () => void;
+}
+interface QuickAccessSpaceDeps {
+    readonly places: ClientPlaces;
+    readonly minWidth: number;
+    readonly follow: (box: Element, panel: Document, changed: () => void) => () => void;
+}
+type QuickAccessSpaceState = "closed" | "opening" | "open";
 interface QuickAccessTab {
     readonly key: number;
     show(content: QuickAccessTabContent): QuickAccessTabState;
@@ -1184,6 +1214,15 @@ interface SlotFound {
     readonly tried: number;
     readonly restored: boolean;
 }
+type SpaceOpening = {
+    readonly ok: true;
+    undo(): void;
+} | {
+    readonly ok: false;
+    readonly reason: SpaceRefusal;
+};
+declare function spaceOver(deps: QuickAccessSpaceDeps): QuickAccessSpace;
+type SpaceRefusal = "not-found" | "closed" | "taken" | "too-narrow" | "no-writer" | "refused";
 interface SystemInfo {
     readonly osVariantId?: string;
     readonly steamUiVersion?: string;
@@ -1225,6 +1264,11 @@ interface VerifiedBuild {
     readonly build: string;
 }
 declare function walk(from: unknown, visit: (record: unknown) => boolean | undefined, limit: number, enter?: (record: unknown) => boolean): number;
+interface WideState {
+    readonly wide: boolean;
+    set(wide: boolean): void;
+}
+declare function wideStateOf(panelRoot: unknown): WideState | string;
 type WindowMove = {
     readonly ok: true;
 } | {
@@ -1278,6 +1322,7 @@ export {
   MountedIndex,
   Outcome,
   OwnElement,
+  PANEL_CONTAINER,
   PANEL_LIST_INPUTS,
   PANEL_ROOT,
   PANEL_ROOT_RECORD,
@@ -1290,6 +1335,7 @@ export {
   QUICK_ACCESS_TABS_RECORD,
   QUICK_ACCESS_TAB_KEYS,
   QUICK_ACCESS_TAB_MARK,
+  QuickAccessSpaceDeps,
   QuickAccessTabDeps,
   READ_ALONE,
   RECORDED_CLASSES,
@@ -1312,6 +1358,7 @@ export {
   SystemInfoDeps,
   ValueKind,
   VerifiedBuild,
+  WideState,
   accountStoreOver,
   achievementsOf,
   ancestorsOf,
@@ -1330,6 +1377,7 @@ export {
   asRecord,
   batteryOver,
   batteryReportOf,
+  boxRootOf,
   buttonCodesFrom,
   classAritiesOf,
   classMapOf,
@@ -1366,6 +1414,7 @@ export {
   fingerprintOf,
   firstHostNode,
   followDocument,
+  followSpace,
   friendOf,
   friendStoreOver,
   functionMarkers,
@@ -1436,6 +1485,7 @@ export {
   signedInUserOf,
   simulateRender,
   slideshowScreenshotsOf,
+  spaceOver,
   systemInfoOf,
   systemInfoOver,
   tabContentOf,
@@ -1451,5 +1501,6 @@ export {
   typesOf,
   validateCriteriaRecord,
   walk,
+  wideStateOf,
   wrappersAmong,
 };

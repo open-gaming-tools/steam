@@ -33,7 +33,7 @@ export {
   type RecordedClasses,
   classesOver,
 } from "./client-classes";
-export { PLACES_READ_ALONE, type PlacesDeps, placesOver } from "./client-places";
+export { PLACES_READ_ALONE, type PlacesDeps, boxRootOf, placesOver } from "./client-places";
 export { type ClientReactDeps, clientReactOver } from "./client-react";
 export {
   type IdleTimer,
@@ -152,6 +152,7 @@ export {
 } from "./mounted";
 export {
   PANEL_LIST_INPUTS,
+  PANEL_CONTAINER,
   PANEL_ROOT,
   PANEL_ROOT_RECORD,
   type PanelChain,
@@ -163,7 +164,10 @@ export {
   panelDocumentOf,
   readPanel,
   rootCommitted,
+  type WideState,
+  wideStateOf,
 } from "./quick-access";
+export { type QuickAccessSpaceDeps, followSpace, spaceOver } from "./quick-access-space";
 export {
   QUICK_ACCESS_TABS_RECORD,
   QUICK_ACCESS_TAB_KEYS,

@@ -1,0 +1,391 @@
+import * as React from "react";
+import { describe, expect, it, vi } from "vitest";
+import {
+  type ClientPlaces,
+  type QuickAccessBox,
+  boxRootOf,
+  placesOver,
+} from "../src/client-places";
+import type { CriteriaRecord } from "../src/criteria";
+import { GAME_MENU_RECORD } from "../src/game-menu";
+import { createQuickAccessSpace } from "../src/index";
+import {
+  PANEL_CONTAINER,
+  PANEL_ROOT_RECORD,
+  type RecordLike,
+  panelChain,
+  wideStateOf,
+} from "../src/quick-access";
+import { type QuickAccessSpaceDeps, followSpace, spaceOver } from "../src/quick-access-space";
+import {
+  BUILD,
+  type Mounted,
+  isPluginRoot,
+  mountClient,
+  quickAccessPanel,
+  scopeOver,
+} from "./stand-in";
+
+const VERIFIED = [{ build: BUILD }];
+const verified = (record: CriteriaRecord): CriteriaRecord => ({
+  ...record,
+  verified: VERIFIED,
+  groups: record.groups.map((group) => ({ ...group, verified: VERIFIED })),
+});
+const RECORDS = { quickAccess: verified(PANEL_ROOT_RECORD), gameMenu: verified(GAME_MENU_RECORD) };
+
+const NARROW = 932;
+const WIDE = 426;
+
+const sized = (view: Window, width: number, height: number) =>
+  Object.defineProperties(view, {
+    innerWidth: { value: width, configurable: true },
+    innerHeight: { value: height, configurable: true },
+  });
+
+// The followers the space made, each told inside React's act.
+function followers() {
+  const made: { changed: () => void; stopped: boolean }[] = [];
+  const follow: QuickAccessSpaceDeps["follow"] = (_box, _panel, changed) => {
+    const one = { changed, stopped: false };
+    made.push(one);
+    return () => {
+      one.stopped = true;
+    };
+  };
+  const change = () =>
+    React.act(() => {
+      for (const one of made.filter((each) => !each.stopped)) one.changed();
+    });
+  return { made, follow, change };
+}
+
+interface World {
+  readonly panel: ReturnType<typeof quickAccessPanel>;
+  readonly mounted: Mounted;
+  readonly places: ClientPlaces;
+  readonly box: QuickAccessBox;
+  readonly element: Element;
+  readonly redraw: (options?: Parameters<ReturnType<typeof quickAccessPanel>["draw"]>[0]) => void;
+}
+
+async function world(options: { container?: boolean } = {}): Promise<World> {
+  const panel = quickAccessPanel();
+  const base = { selected: 5 };
+  const drawn = options.container === false ? panel.draw : panel.drawContained;
+  const mounted = mountClient(drawn(base));
+  sized(window, 1_280, 800);
+  sized(panel.panelDocument.defaultView as Window, 854, 454);
+  const places = placesOver({ scope: scopeOver(), records: RECORDS, pluginRoot: isPluginRoot });
+  await places.read();
+  const box = places.quickAccess;
+  const element = box?.element();
+  if (!box || !element) throw new Error("no box");
+  panel.place(element, NARROW);
+  const redraw = (more = {}) => mounted.render(drawn({ ...base, ...more }));
+  return { panel, mounted, places, box, element, redraw };
+}
+
+const wideNow = (box: QuickAccessBox) => {
+  const state = wideStateOf(boxRootOf(box));
+  return typeof state === "string" ? state : state.wide;
+};
+
+// The client turning the panel wide or narrow by itself.
+const setWide = (box: QuickAccessBox, wide: boolean) =>
+  React.act(() => {
+    const state = wideStateOf(boxRootOf(box));
+    if (typeof state !== "string") state.set(wide);
+  });
+
+const spaceIn = (w: World, minWidth = 300) => {
+  const f = followers();
+  const space = spaceOver({ places: w.places, minWidth, follow: f.follow });
+  return { space, ...f };
+};
+
+const opened = (space: ReturnType<typeof spaceOver>) =>
+  React.act(() => {
+    const answer = space.open();
+    if (!answer.ok) throw new Error(answer.reason);
+    return answer;
+  });
+
+describe("the space beside the panel", () => {
+  it("asks for the wide state and shows its area once the panel turns wide", async () => {
+    const w = await world();
+    const { space, change, made } = spaceIn(w);
+    const heard = vi.fn();
+    space.subscribe(heard);
+    expect(made).toHaveLength(0);
+
+    await opened(space);
+    expect(wideNow(w.box)).toBe(true);
+    expect(space.state()).toBe("opening");
+    expect(space.area()).toBeNull();
+
+    w.panel.place(w.element, WIDE);
+    await change();
+    expect(space.state()).toBe("open");
+    expect(space.area()).toEqual({
+      document: w.panel.panelDocument,
+      left: 348,
+      width: 506,
+      height: 454,
+    });
+    expect(heard).toHaveBeenCalledTimes(2);
+  });
+
+  it("gives the wide state back once on undo, and nothing on the second", async () => {
+    const w = await world();
+    const { space, change, made } = spaceIn(w);
+    const answer = await opened(space);
+    w.panel.place(w.element, WIDE);
+    await change();
+
+    await React.act(() => answer.undo());
+    expect(wideNow(w.box)).toBe(false);
+    expect(space.state()).toBe("closed");
+    expect(made[0]?.stopped).toBe(true);
+
+    await setWide(w.box, true);
+    await React.act(() => answer.undo());
+    expect(wideNow(w.box)).toBe(true);
+  });
+
+  it("does not open on a panel the client holds wide, and leaves it wide", async () => {
+    const w = await world();
+    const { space, made } = spaceIn(w);
+    await setWide(w.box, true);
+    expect(space.open()).toEqual({ ok: false, reason: "taken" });
+
+    w.panel.place(w.element, WIDE);
+    expect(space.open()).toEqual({ ok: false, reason: "taken" });
+    expect(space.state()).toBe("closed");
+    expect(made).toHaveLength(0);
+    expect(wideNow(w.box)).toBe(true);
+  });
+
+  it("answers the same opening while it is open", async () => {
+    const w = await world();
+    const { space } = spaceIn(w);
+    const first = await opened(space);
+    expect(space.open()).toBe(first);
+  });
+
+  it("ends and gives the wide state back when the panel closes", async () => {
+    const w = await world();
+    const { space, change } = spaceIn(w);
+    await opened(space);
+    w.panel.place(w.element, WIDE);
+    await change();
+    const heard = vi.fn();
+    space.subscribe(heard);
+
+    w.redraw({ shown: false });
+    w.panel.hide(w.element);
+    await change();
+    expect(space.state()).toBe("closed");
+    expect(space.area()).toBeNull();
+    expect(heard).toHaveBeenCalledTimes(1);
+    expect(wideNow(w.box)).toBe(false);
+  });
+
+  it("ends when another tab is selected, and gives the wide state back", async () => {
+    const w = await world();
+    const { space, change } = spaceIn(w);
+    await opened(space);
+    w.panel.place(w.element, WIDE);
+    await change();
+
+    w.redraw({ selected: 3 });
+    await change();
+    expect(space.state()).toBe("closed");
+    expect(wideNow(w.box)).toBe(false);
+  });
+
+  it("ends when the client turns the panel narrow, and undo then changes nothing", async () => {
+    const w = await world();
+    const { space, change } = spaceIn(w);
+    const answer = await opened(space);
+    w.panel.place(w.element, WIDE);
+    await change();
+
+    await setWide(w.box, false);
+    w.panel.place(w.element, NARROW);
+    await change();
+    expect(space.state()).toBe("closed");
+    // A wide state the client takes again later is the client's.
+    await setWide(w.box, true);
+    await React.act(() => answer.undo());
+    expect(wideNow(w.box)).toBe(true);
+  });
+
+  it("follows the panel window's size and ends once the room is too narrow", async () => {
+    const w = await world();
+    const { space, change } = spaceIn(w);
+    await opened(space);
+    w.panel.place(w.element, WIDE);
+    await change();
+    const view = w.panel.panelDocument.defaultView as Window;
+
+    sized(view, 960, 500);
+    await change();
+    expect(space.area()).toMatchObject({ left: 348, width: 612, height: 500 });
+    sized(view, 600, 500);
+    await change();
+    expect(space.state()).toBe("closed");
+  });
+
+  // The main window, the panel's window and the narrow panel, in CSS pixels.
+  it.each([
+    {
+      screen: "a handheld the wide panel covers",
+      main: [854, 534],
+      panel: [854, 454],
+      narrow: 348,
+    },
+    {
+      screen: "a monitor the wide panel leaves part of",
+      main: [1280, 800],
+      panel: [854, 454],
+      narrow: 348,
+    },
+    { screen: "a larger monitor", main: [1920, 1080], panel: [1281, 681], narrow: 522 },
+    { screen: "the handheld at a larger scale", main: [569, 356], panel: [569, 303], narrow: 232 },
+  ])("measures the room on $screen", async ({ main, panel, narrow }) => {
+    const w = await world();
+    const [mainWidth, mainHeight] = main as [number, number];
+    const [panelWidth, panelHeight] = panel as [number, number];
+    sized(window, mainWidth, mainHeight);
+    sized(w.panel.panelDocument.defaultView as Window, panelWidth, panelHeight);
+    const lay = (left: number) =>
+      Object.defineProperty(w.element, "getBoundingClientRect", {
+        configurable: true,
+        value: () => ({ left, right: left + panelWidth, width: panelWidth, height: panelHeight }),
+      });
+    lay(mainWidth - narrow);
+    const { space, change } = spaceIn(w);
+    await opened(space);
+
+    lay(mainWidth - panelWidth);
+    await change();
+    expect(space.area()).toMatchObject({
+      left: narrow,
+      width: panelWidth - narrow,
+      height: panelHeight,
+    });
+  });
+
+  it("says why it does not open, and asks nothing then", async () => {
+    const w = await world();
+    const unread = placesOver({ scope: scopeOver(), records: RECORDS, pluginRoot: isPluginRoot });
+    const follow = vi.fn(() => () => {});
+    const never = spaceOver({ places: unread, minWidth: 300, follow });
+    expect(never.open()).toEqual({ ok: false, reason: "not-found" });
+    expect(spaceIn(w, 600).space.open()).toEqual({ ok: false, reason: "too-narrow" });
+
+    w.redraw({ shown: false });
+    expect(spaceIn(w).space.open()).toEqual({ ok: false, reason: "closed" });
+    expect(follow).not.toHaveBeenCalled();
+    expect(wideNow(w.box)).toBe(false);
+  });
+
+  it("refuses without the side menus' container", async () => {
+    const bare = await world({ container: false });
+    expect(spaceIn(bare).space.open()).toEqual({ ok: false, reason: "no-writer" });
+  });
+
+  it("refuses when the container's setter throws", async () => {
+    const w = await world();
+    const chain = panelChain(boxRootOf(w.box), PANEL_CONTAINER.links);
+    if (typeof chain === "string") throw new Error(chain);
+    const container = chain.links[PANEL_CONTAINER.links - 1] as RecordLike;
+    const third = (container.memoizedState as { next: { next: { queue: object } } }).next.next;
+    third.queue = {
+      dispatch: () => {
+        throw new Error("refused");
+      },
+    };
+    const { space } = spaceIn(w);
+    expect(space.open()).toEqual({ ok: false, reason: "refused" });
+    expect(space.state()).toBe("closed");
+  });
+
+  it("tells every listener though one throws, and stops one removed", async () => {
+    const w = await world();
+    const { space } = spaceIn(w);
+    const other = vi.fn();
+    space.subscribe(() => {
+      throw new Error("listener");
+    });
+    const removed = vi.fn();
+    space.subscribe(removed)();
+    space.subscribe(other);
+    await opened(space);
+    expect(other).toHaveBeenCalledTimes(1);
+    expect(removed).not.toHaveBeenCalled();
+  });
+
+  it("is made over the places reader by the package entry", async () => {
+    const w = await world();
+    const space = createQuickAccessSpace({ places: w.places });
+    await opened(space);
+    expect(space.state()).toBe("opening");
+    expect(createQuickAccessSpace({ places: w.places, minWidth: 900 }).open()).toMatchObject({
+      reason: "too-narrow",
+    });
+  });
+});
+
+describe("following the space", () => {
+  it("tells a selected tab and a resized window, and nothing once removed", async () => {
+    const w = await world();
+    const changed = vi.fn();
+    const stop = followSpace(w.element, w.panel.panelDocument, changed);
+    const view = w.panel.panelDocument.defaultView as Window & typeof globalThis;
+
+    w.redraw({ selected: 0 });
+    await Promise.resolve();
+    expect(changed).toHaveBeenCalled();
+    changed.mockClear();
+    view.dispatchEvent(new view.Event("resize"));
+    expect(changed).toHaveBeenCalledTimes(1);
+
+    stop();
+    view.dispatchEvent(new view.Event("resize"));
+    w.redraw({ selected: 5 });
+    await Promise.resolve();
+    expect(changed).toHaveBeenCalledTimes(1);
+  });
+
+  it("observes the box's place and size where the window offers it", async () => {
+    const w = await world();
+    const seen: { kind: string; options?: unknown; disconnected: boolean }[] = [];
+    const observer = (kind: string) =>
+      class {
+        readonly one: (typeof seen)[number];
+        constructor(_tell: () => void, options?: unknown) {
+          this.one = { kind, options, disconnected: false };
+          seen.push(this.one);
+        }
+        observe() {}
+        disconnect() {
+          this.one.disconnected = true;
+        }
+      };
+    const view = window as unknown as Record<string, unknown>;
+    view.IntersectionObserver = observer("place");
+    view.ResizeObserver = observer("size");
+    try {
+      const stop = followSpace(w.element, w.panel.panelDocument, () => {});
+      expect(seen.map((one) => one.kind)).toEqual(["place", "size"]);
+      expect(seen[0]?.options).toEqual({ threshold: [0, 0.25, 0.5, 0.75, 1] });
+      stop();
+      expect(seen.every((one) => one.disconnected)).toBe(true);
+    } finally {
+      Reflect.deleteProperty(view, "IntersectionObserver");
+      Reflect.deleteProperty(view, "ResizeObserver");
+    }
+  });
+});

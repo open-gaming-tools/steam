@@ -1,10 +1,11 @@
 // The Quick Access panel as the main window holds it: the panel's root, found by the list it
 // memoizes for its tabs, the chain of records from it up through the portal into the panel's
-// window, and the element that holds that window in the main window's document. Reads only.
+// window, the element that holds that window in the main window's document, and the wide state
+// the container above it keeps. Reads only: the wide state's setter is the client's, handed out.
 import type { CriteriaRecord, VerifiedBuild } from "./criteria";
-import { isElementNode, isNodeLike } from "./inspect";
+import { isElementNode, isNodeLike, kindOf } from "./inspect";
 import { propsOf } from "./mounted";
-import { firstHostNode } from "./tree";
+import { firstHostNode, typesOf } from "./tree";
 
 /**
  * The props the panel's root receives: whether it shows, whether it is wide, whether its header
@@ -230,4 +231,102 @@ export function readPanel(host: Element, panel: Document | null): PanelRead | st
   if (outOfLayout(box)) return { wide: false, narrow: null, window };
   const wide = box.left >= -EDGE && box.right <= main.innerWidth + EDGE;
   return { wide, narrow: wide ? null : Math.max(0, main.innerWidth - box.left), window };
+}
+
+/**
+ * Where the panel's wide state is kept: in the side menus' container, the record `links` above the
+ * portal, a memo that receives whether a side menu is active and the client's modal manager.
+ * Among its hooks, `flags` hold a boolean state with its setter; the one at `header` is passed to
+ * the root as whether its header shows, the one at `wide` as whether it is wide.
+ * @category Quick Access panel
+ */
+export const PANEL_CONTAINER = Object.freeze({
+  links: 5,
+  props: Object.freeze({ active: "active", modals: "ModalManager" }),
+  flags: 3,
+  header: 1,
+  wide: 2,
+});
+
+/**
+ * The panel's wide state as its container keeps it, with the container's own setter.
+ * @category Quick Access panel
+ */
+export interface WideState {
+  /** Whether the container holds the panel wide now. */
+  readonly wide: boolean;
+  /** Asks the client to draw the panel wide, or narrow. */
+  set(wide: boolean): void;
+}
+
+interface Flag {
+  readonly value: boolean;
+  readonly set: (value: boolean) => void;
+}
+
+interface HookLike {
+  readonly memoizedState?: unknown;
+  readonly queue?: { readonly dispatch?: unknown } | null;
+  readonly next?: unknown;
+}
+
+const HOOKS_LIMIT = 256;
+
+function flagOf(hook: HookLike): Flag | null {
+  const value = hook.memoizedState;
+  const set = hook.queue?.dispatch;
+  return typeof value === "boolean" && typeof set === "function"
+    ? { value, set: set as Flag["set"] }
+    : null;
+}
+
+// A component's boolean states, in the order of its hooks.
+function flagsOf(record: RecordLike): Flag[] {
+  const flags: Flag[] = [];
+  let hook = asRecord(record.memoizedState) as HookLike | null;
+  for (let at = 0; hook && at < HOOKS_LIMIT; at++) {
+    const flag = flagOf(hook);
+    if (flag) flags.push(flag);
+    hook = asRecord(hook.next) as HookLike | null;
+  }
+  return flags;
+}
+
+function isContainer(record: RecordLike | undefined): record is RecordLike {
+  const props = propsOf(record);
+  const { active, modals } = PANEL_CONTAINER.props;
+  return (
+    props !== null &&
+    kindOf(typesOf(record).declared) === "memo" &&
+    typeof props[active] === "boolean" &&
+    typeof props[modals] === "object" &&
+    props[modals] !== null
+  );
+}
+
+// The container's flags, once the root receives what they hold.
+function containerFlags(chain: PanelChain): Flag[] | string {
+  const container = chain.links[PANEL_CONTAINER.links - 1];
+  if (!isContainer(container)) return "no side menus' container above the portal";
+  const flags = flagsOf(container);
+  if (flags.length !== PANEL_CONTAINER.flags) return `the container holds ${flags.length} flags`;
+  const { wide, header } = PANEL_ROOT;
+  const agree =
+    chain.rootProps[wide] === flags[PANEL_CONTAINER.wide].value &&
+    chain.rootProps[header] === flags[PANEL_CONTAINER.header].value;
+  return agree ? flags : "the container's flags differ from the root's props";
+}
+
+/**
+ * The panel's wide state, read from the root at each call, or why it is not where the container
+ * keeps it.
+ * @category Quick Access panel
+ */
+export function wideStateOf(panelRoot: unknown): WideState | string {
+  const chain = panelChain(panelRoot, PANEL_CONTAINER.links);
+  if (typeof chain === "string") return chain;
+  const flags = containerFlags(chain);
+  if (typeof flags === "string") return flags;
+  const flag = flags[PANEL_CONTAINER.wide] as Flag;
+  return { wide: flag.value, set: (wide) => flag.set(wide) };
 }

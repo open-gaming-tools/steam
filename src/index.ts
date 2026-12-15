@@ -19,6 +19,7 @@ import { type FriendStore, friendStoreOver } from "./friend-store";
 import type { OwnElement } from "./game-menu";
 import { type MainWindow, mainWindowOver } from "./main-window";
 import { type QuickAccessSections, sectionsOver } from "./quick-access-sections";
+import { type QuickAccessSpace, followSpace, spaceOver } from "./quick-access-space";
 import { type QuickAccessTab, followDocument, quickAccessTabOver } from "./quick-access-tab";
 import { type RoamingStorage, roamingStorageOver } from "./roaming-storage";
 import { contextScope, globalObject } from "./scope";
@@ -70,6 +71,13 @@ export type {
   QuickAccessTabContent,
   QuickAccessTabState,
 } from "./quick-access-tab";
+export type {
+  QuickAccessArea,
+  QuickAccessSpace,
+  QuickAccessSpaceState,
+  SpaceOpening,
+  SpaceRefusal,
+} from "./quick-access-space";
 export type { MenuList, OwnElement } from "./game-menu";
 export type {
   AppLifecycle,
@@ -723,6 +731,45 @@ export function createQuickAccessTab(options: QuickAccessTabOptions): QuickAcces
     order: typeof order === "number" && Number.isFinite(order) ? order : 0,
     arrival: Date.now() + Math.random(),
     follow: followDocument,
+  });
+}
+
+/**
+ * What `createQuickAccessSpace` takes.
+ * @since 0.4.0
+ */
+export interface QuickAccessSpaceOptions {
+  /** The places reader whose box holds the panel's root. */
+  readonly places: ClientPlaces;
+  /**
+   * The narrowest room the space opens in and stays open in, in CSS pixels of the panel's window;
+   * any room by default.
+   */
+  readonly minWidth?: number;
+}
+
+/**
+ * Makes the room beside the Quick Access panel, which the panel's window holds and the client
+ * shows while the panel is wide. {@link QuickAccessSpace.open} asks the client for the wide state
+ * and answers the call that gives it back; the area says where to draw, in the panel window's
+ * document, and `subscribe` tells when the space opens, changes or ends, whether you ended it or
+ * the client did. Nothing is asked and nothing is followed until the first `open`.
+ *
+ * @example
+ * ```ts
+ * const space = createQuickAccessSpace({ places });
+ * const opened = space.open(); // from your panel, after the user's press
+ * const stop = space.subscribe(() => draw(space.area())); // null once it ended
+ * if (opened.ok) opened.undo();
+ * stop();
+ * ```
+ * @since 0.4.0
+ */
+export function createQuickAccessSpace(options: QuickAccessSpaceOptions): QuickAccessSpace {
+  return spaceOver({
+    places: options.places,
+    minWidth: options.minWidth ?? 0,
+    follow: followSpace,
   });
 }
 

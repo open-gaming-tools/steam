@@ -226,6 +226,15 @@ interface Place {
   searches: number;
 }
 
+// The panel's root each box was made over, for the space beside the panel.
+const BOX_ROOTS = new WeakMap<QuickAccessBox, unknown>();
+
+/**
+ * The panel's root record a box reads from, or null for one the package did not make.
+ * @category Readers
+ */
+export const boxRootOf = (box: QuickAccessBox): unknown => BOX_ROOTS.get(box) ?? null;
+
 function boxOver(root: unknown): QuickAccessBox {
   const element = (): Element | null => {
     const chain = panelChain(root, 0);
@@ -240,7 +249,7 @@ function boxOver(root: unknown): QuickAccessBox {
         return null;
       }
     };
-  return Object.freeze({
+  const box: QuickAccessBox = Object.freeze({
     element: guarded(element),
     panelDocument: guarded(() => panelDocumentOf(root)),
     measure: guarded((): QuickAccessMeasure | null => {
@@ -251,6 +260,8 @@ function boxOver(root: unknown): QuickAccessBox {
       return { shown: chain.rootProps[PANEL_ROOT.shown] === true, ...read };
     }),
   });
+  BOX_ROOTS.set(box, root);
+  return box;
 }
 
 function menuOver(menu: unknown, parts: MenuParts, own?: OwnElement): GameMenu {

@@ -26,7 +26,8 @@ main window and the client's own texts.
 It replaces no function and adds no global. To confirm a component it runs it once outside the
 client's tree; while that lasts it puts its own dispatcher in React's hooks slot, and gives the slot
 back as it found it. To tell the apps' lifecycle and the client's other notices it registers with
-the client, only while you listen. It writes the client's idle timeouts only when you send them, and
+the client, only while you listen. It writes the client's idle timeouts only when you send them,
+asks the client to draw the Quick Access panel wide only when you open the space beside it, and
 asks the client to load an app's details only when you ask. Apart from that it only reads.
 A component it cannot tie to the client is left out, with the reason, and you draw your own piece in
 its place.
@@ -258,6 +259,64 @@ createQuickAccessTab({ places, id: "second", order: 20 }); // below it, whicheve
 
 Two copies of one plugin that give the same `id`, such as an old copy that was never taken off,
 share one tab: the one made later shows, and the other answers `newer-copy`.
+
+## The space beside the panel
+
+The Quick Access panel's window holds a room beside the narrow panel, which the client shows while
+the panel is wide. `createQuickAccessSpace` opens it for a column of your own: it asks the client
+for the wide state, tells where the room lies in the panel's window and gives the wide state back.
+
+```tsx
+import {
+  type QuickAccessArea,
+  createClientPlaces,
+  createQuickAccessSpace,
+} from "@open-gaming-tools/steam";
+
+const places = createClientPlaces();
+const space = createQuickAccessSpace({ places });
+
+const placed = (area: QuickAccessArea): React.CSSProperties => ({
+  position: "fixed",
+  top: 0,
+  left: area.left,
+  width: area.width,
+  height: area.height,
+});
+
+// Your panel draws in the panel window's document, where the room lies.
+function MyPanel() {
+  React.useEffect(() => void places.read(), []);
+  const area = React.useSyncExternalStore(space.subscribe, space.area); // null while closed
+  const [opened, setOpened] = React.useState<ReturnType<typeof space.open> | null>(null);
+  return (
+    <>
+      {/* After the user's press: { ok: true, undo } or { ok: false, reason } */}
+      <button onClick={() => setOpened(space.open())}>More</button>
+      {area && (
+        <div style={placed(area)}>
+          <MyColumn onClose={() => opened?.ok && opened.undo()} />
+        </div>
+      )}
+    </>
+  );
+}
+```
+
+`open()` needs the open narrow panel and the box the places reader found. It answers
+`not-found`, `closed`, `taken` (the panel is wide already, and the room shows the client's own
+content), `too-narrow` (the room is under the `minWidth` you give, or no room at all), `no-writer`
+(the container that keeps the wide state is not where the package reads it) or `refused`, and
+then asks nothing.
+
+`state()` is `opening` until the client has drawn the panel wide, then `open` with its `area()`,
+and `closed` again once the space ends: by `undo()`, or by the client when the panel closes, turns
+narrow, its window turns too small or another tab of the strip is selected. `subscribe` tells each
+of those. At its end the space turns the panel narrow again if it is still wide; a second `undo()`,
+or one after the client ended the space, does nothing, so a panel the client turned wide later
+stays wide. While the
+space is open it follows the box and the panel's window with observers of its own, and takes them
+off at its end; nothing is followed while it is closed.
 
 ## The app lifecycle
 

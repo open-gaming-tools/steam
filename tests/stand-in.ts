@@ -350,6 +350,11 @@ export interface PanelOptions {
   readonly noLevel?: boolean;
   // The tabs' contents give no navigation node.
   readonly noNavigation?: boolean;
+  // What the side menus' container gives the root: the panel wide, its header shown.
+  readonly expanded?: boolean;
+  readonly header?: boolean;
+  // The strip's selected tab.
+  readonly selected?: number;
 }
 
 export interface RootProps {
@@ -361,6 +366,9 @@ export interface RootProps {
   readonly mounted: readonly number[];
   readonly level: boolean;
   readonly navigation: boolean;
+  readonly expanded?: boolean;
+  readonly showHeaderAndFooter?: boolean;
+  readonly selected?: number;
 }
 
 // What the client's focusable elements read their place in the gamepad navigation from.
@@ -448,7 +456,14 @@ export function quickAccessPanel() {
       h(
         "div",
         { role: "tablist" },
-        ...tabs.map((tab) => h("button", { key: tab.key, id: `quickaccess_tab_${tab.key}` })),
+        ...tabs.map((tab) =>
+          h("button", {
+            key: tab.key,
+            id: `quickaccess_tab_${tab.key}`,
+            role: "tab",
+            "aria-selected": tab.key === props.selected,
+          }),
+        ),
       ),
       ...props.mounted.map((key) =>
         h(TabContent, { key, tabKey: key, level: props.level, navigation: props.navigation }),
@@ -469,6 +484,19 @@ export function quickAccessPanel() {
   ];
   const Layer = (props: { children?: Children }) =>
     h("div", { className: "layer" }, props.children);
+  // The side menus' container: its boolean states are an unused one, whether the header shows and
+  // whether the panel is wide, which the root receives.
+  const Container = React.memo(function Container(props: {
+    active: boolean;
+    ModalManager: object;
+    draw: (wide: boolean, header: boolean) => React.ReactElement;
+  }) {
+    React.useState(false);
+    const [header] = React.useState(true);
+    const [wide] = React.useState(false);
+    return props.draw(wide, header);
+  });
+  const modals = {};
 
   const draw = ({
     inputs = 12,
@@ -483,6 +511,9 @@ export function quickAccessPanel() {
     mounted = [],
     noLevel = false,
     noNavigation = false,
+    expanded,
+    header,
+    selected,
   }: PanelOptions = {}) => {
     const view = h(
       View,
@@ -497,10 +528,21 @@ export function quickAccessPanel() {
         mounted,
         level: !noLevel,
         navigation: !noNavigation,
+        expanded,
+        showHeaderAndFooter: header,
+        selected,
       }),
     );
     return h(layer ? Layer : React.Fragment, { key: "layer" }, view);
   };
+  // The panel under the side menus' container, which gives the root its wide state.
+  const drawContained = (options: PanelOptions = {}) =>
+    h(Container, {
+      key: "container",
+      active: false,
+      ModalManager: modals,
+      draw: (wide: boolean, shows: boolean) => draw({ ...options, expanded: wide, header: shows }),
+    });
   const lay = (box: Element, rect: Partial<DOMRect>) =>
     Object.defineProperty(box, "getBoundingClientRect", { configurable: true, value: () => rect });
   // The box lies `left` pixels into the main window, as wide as the panel's window.
@@ -508,7 +550,7 @@ export function quickAccessPanel() {
     lay(box, { left, right: left + 854, width: 854, height: 454 });
   // Out of layout, as while the panel is closed, the box has no size.
   const hide = (box: Element) => lay(box, { left: 0, right: 0, width: 0, height: 0 });
-  return { draw, panelDocument, place, hide, PanelRoot, PartyRoot };
+  return { draw, drawContained, panelDocument, place, hide, PanelRoot, PartyRoot };
 }
 
 export interface MenuOptions {
