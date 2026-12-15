@@ -2,6 +2,7 @@
 // memoizes for its tabs, the chain of records from it up through the portal into the panel's
 // window, the element that holds that window in the main window's document, and the wide state
 // the container above it keeps. Reads only: the wide state's setter is the client's, handed out.
+import { memberOf, offers } from "./client-reads";
 import type { CriteriaRecord, VerifiedBuild } from "./criteria";
 import { isElementNode, isNodeLike, kindOf } from "./inspect";
 import { propsOf } from "./mounted";
@@ -280,17 +281,20 @@ function flagOf(hook: HookLike): Flag | null {
     : null;
 }
 
-// A component's boolean states, in the order of its hooks.
-function flagsOf(record: RecordLike): Flag[] {
-  const flags: Flag[] = [];
+// A component's hooks, in their order.
+function hooksOf(record: RecordLike): HookLike[] {
+  const hooks: HookLike[] = [];
   let hook = asRecord(record.memoizedState) as HookLike | null;
   for (let at = 0; hook && at < HOOKS_LIMIT; at++) {
-    const flag = flagOf(hook);
-    if (flag) flags.push(flag);
+    hooks.push(hook);
     hook = asRecord(hook.next) as HookLike | null;
   }
-  return flags;
+  return hooks;
 }
+
+// A component's boolean states, in the order of its hooks.
+const flagsOf = (record: RecordLike): Flag[] =>
+  hooksOf(record).flatMap((hook) => flagOf(hook) ?? []);
 
 function isContainer(record: RecordLike | undefined): record is RecordLike {
   const props = propsOf(record);
@@ -315,6 +319,38 @@ function containerFlags(chain: PanelChain): Flag[] | string {
     chain.rootProps[wide] === flags[PANEL_CONTAINER.wide].value &&
     chain.rootProps[header] === flags[PANEL_CONTAINER.header].value;
   return agree ? flags : "the container's flags differ from the root's props";
+}
+
+/**
+ * Where the panel keeps the menus it shows: a state of the side menus' container holds the
+ * window's menu manager, whose `active` member is the menu it shows and whose `changed` member is
+ * the list it calls, with `register`, each time a menu shows or hides.
+ * @category Quick Access panel
+ */
+export const PANEL_MENUS = Object.freeze({
+  active: "ActiveMenu",
+  changed: "OnMenusChanged",
+  register: "Register",
+});
+
+const isMenus = (value: unknown): value is object =>
+  typeof value === "object" &&
+  value !== null &&
+  PANEL_MENUS.active in value &&
+  offers(memberOf(value, PANEL_MENUS.changed), PANEL_MENUS.register);
+
+/**
+ * The menu manager of the panel's window, read from the root at each call; null when the
+ * container holds none.
+ * @category Quick Access panel
+ */
+export function panelMenusOf(panelRoot: unknown): object | null {
+  const chain = panelChain(panelRoot, PANEL_CONTAINER.links);
+  if (typeof chain === "string") return null;
+  const container = chain.links[PANEL_CONTAINER.links - 1];
+  if (!isContainer(container)) return null;
+  const states = hooksOf(container).map((hook) => (hook.queue ? hook.memoizedState : null));
+  return states.find(isMenus) ?? null;
 }
 
 /**

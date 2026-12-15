@@ -14,6 +14,7 @@ import {
   PANEL_ROOT_RECORD,
   type RecordLike,
   panelChain,
+  panelMenusOf,
   wideStateOf,
 } from "../src/quick-access";
 import { type QuickAccessSpaceDeps, followSpace, spaceOver } from "../src/quick-access-space";
@@ -210,6 +211,64 @@ describe("the space beside the panel", () => {
     await change();
     expect(space.state()).toBe("closed");
     expect(wideNow(w.box)).toBe(false);
+  });
+
+  it("stays open and wide while a menu of the panel's own shows and hides", async () => {
+    const w = await world();
+    const { space, change } = spaceIn(w);
+    await opened(space);
+    w.panel.place(w.element, WIDE);
+    await change();
+    const heard = vi.fn();
+    space.subscribe(heard);
+
+    // Each change is read once the tree is drawn again from its top.
+    await React.act(() => w.panel.menus.show());
+    w.redraw();
+    expect(wideNow(w.box)).toBe(true);
+    await React.act(() => w.panel.menus.hide());
+    w.redraw();
+    expect(wideNow(w.box)).toBe(true);
+    await change();
+    expect(space.state()).toBe("open");
+    expect(heard).not.toHaveBeenCalled();
+  });
+
+  it("leaves the wide state to the client for a menu hidden as the panel closes", async () => {
+    const w = await world();
+    const { space, change } = spaceIn(w);
+    await opened(space);
+    w.panel.place(w.element, WIDE);
+    await change();
+    await React.act(() => w.panel.menus.show());
+
+    w.redraw({ shown: false });
+    w.panel.hide(w.element);
+    await React.act(() => w.panel.menus.hide());
+    w.redraw({ shown: false });
+    expect(wideNow(w.box)).toBe(false);
+    await change();
+    expect(space.state()).toBe("closed");
+  });
+
+  it("listens to the panel's menus only while it is open", async () => {
+    const w = await world();
+    const { space } = spaceIn(w);
+    expect(panelMenusOf(boxRootOf(w.box))).toBe(w.panel.menus.manager);
+    expect(w.panel.menus.listeners()).toBe(1);
+
+    const answer = await opened(space);
+    expect(w.panel.menus.listeners()).toBe(2);
+    await React.act(() => answer.undo());
+    expect(w.panel.menus.listeners()).toBe(1);
+    await React.act(() => w.panel.menus.show());
+    await React.act(() => w.panel.menus.hide());
+    w.redraw();
+    expect(wideNow(w.box)).toBe(false);
+  });
+
+  it("reads no menus without the side menus' container", () => {
+    expect(panelMenusOf(null)).toBeNull();
   });
 
   it("ends when the client turns the panel narrow, and undo then changes nothing", async () => {

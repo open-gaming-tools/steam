@@ -165,6 +165,7 @@ export {
 export {
   PANEL_LIST_INPUTS,
   PANEL_CONTAINER,
+  PANEL_MENUS,
   PANEL_ROOT,
   PANEL_ROOT_RECORD,
   type PanelChain,
@@ -174,6 +175,7 @@ export {
   committedRoot,
   panelChain,
   panelDocumentOf,
+  panelMenusOf,
   readPanel,
   rootCommitted,
   type WideState,

@@ -437,6 +437,41 @@ function storeSubscription() {
   return subscription;
 }
 
+// The menu manager of the panel's window: the menu it shows, and the list it calls, in order,
+// each time a menu shows or hides.
+function panelMenus() {
+  const listeners: (() => void)[] = [];
+  const changed = {
+    Register(listener: () => void) {
+      listeners.push(listener);
+      return {
+        Unregister: () => {
+          listeners.splice(listeners.indexOf(listener), 1);
+        },
+      };
+    },
+    Dispatch() {
+      for (const listener of [...listeners]) listener();
+    },
+  };
+  const manager = {
+    ActiveMenu: undefined as object | undefined,
+    get OnMenusChanged() {
+      return changed;
+    },
+  };
+  const showing = (menu: object | undefined) => {
+    manager.ActiveMenu = menu;
+    changed.Dispatch();
+  };
+  return {
+    manager,
+    show: () => showing({}),
+    hide: () => showing(undefined),
+    listeners: () => listeners.length,
+  };
+}
+
 export function quickAccessPanel() {
   const frame = document.createElement("iframe");
   document.body.appendChild(frame);
@@ -484,8 +519,10 @@ export function quickAccessPanel() {
   ];
   const Layer = (props: { children?: Children }) =>
     h("div", { className: "layer" }, props.children);
+  const menus = panelMenus();
   // The side menus' container: its boolean states are an unused one, whether the header shows and
-  // whether the panel is wide, which the root receives.
+  // whether the panel is wide, which the root receives. It keeps the window's menu manager, and
+  // turns the panel wide while a menu shows and narrow once none does.
   const Container = React.memo(function Container(props: {
     active: boolean;
     ModalManager: object;
@@ -493,7 +530,12 @@ export function quickAccessPanel() {
   }) {
     React.useState(false);
     const [header] = React.useState(true);
-    const [wide] = React.useState(false);
+    const [wide, setWide] = React.useState(false);
+    const [manager] = React.useState(() => menus.manager);
+    React.useLayoutEffect(() => {
+      const told = manager.OnMenusChanged.Register(() => setWide(manager.ActiveMenu !== undefined));
+      return () => told.Unregister();
+    }, [manager]);
     return props.draw(wide, header);
   });
   const modals = {};
@@ -550,7 +592,7 @@ export function quickAccessPanel() {
     lay(box, { left, right: left + 854, width: 854, height: 454 });
   // Out of layout, as while the panel is closed, the box has no size.
   const hide = (box: Element) => lay(box, { left: 0, right: 0, width: 0, height: 0 });
-  return { draw, drawContained, panelDocument, place, hide, PanelRoot, PartyRoot };
+  return { draw, drawContained, panelDocument, place, hide, menus, PanelRoot, PartyRoot };
 }
 
 export interface MenuOptions {

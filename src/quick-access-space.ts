@@ -7,9 +7,9 @@ import {
   type QuickAccessMeasure,
   boxRootOf,
 } from "./client-places";
-import { quietly } from "./client-reads";
+import { memberOf, quietly, registerWith } from "./client-reads";
 import { tell } from "./client-ui";
-import { asRecord, wideStateOf } from "./quick-access";
+import { PANEL_MENUS, asRecord, panelMenusOf, wideStateOf } from "./quick-access";
 import { recordOf } from "./tree";
 
 /**
@@ -237,6 +237,22 @@ function hold(s: SpaceState, room: Room, setWide: (wide: boolean) => void): Held
   return held;
 }
 
+// The client turns the panel narrow as a menu of the panel's own hides. It tells the change to its
+// listeners one after the other before it draws, so asking the wide state back from the last
+// listener keeps the panel wide: the narrow state is never drawn. A menu hidden as the panel
+// closes leaves the wide state to the client.
+function keepWide(s: SpaceState, held: Held): () => void {
+  const menus = panelMenusOf(boxRootOf(held.box));
+  const changed = () => {
+    const hidden = !memberOf(menus, PANEL_MENUS.active);
+    if (s.held === held && hidden && held.box.measure()?.shown) held.setWide(true);
+  };
+  const heard = registerWith(memberOf(menus, PANEL_MENUS.changed), PANEL_MENUS.register, () =>
+    quietly(changed),
+  );
+  return heard ? heard.off : () => {};
+}
+
 // False when following throws: the space then never opens, so it can never stay open unheard.
 function follow(s: SpaceState, held: Held): boolean {
   const element = held.box.element();
@@ -244,7 +260,12 @@ function follow(s: SpaceState, held: Held): boolean {
   if (!element || !panel) return true;
   const changed = () => quietly(() => check(s, held));
   try {
-    held.stop = s.deps.follow(element, panel, changed);
+    const stop = s.deps.follow(element, panel, changed);
+    const kept = keepWide(s, held);
+    held.stop = () => {
+      stop();
+      kept();
+    };
     return true;
   } catch {
     return false;

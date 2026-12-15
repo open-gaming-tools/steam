@@ -323,6 +323,11 @@ or one after the client ended the space, does nothing, so a panel the client tur
 stays wide. While the space is open it follows the box and the panel's window with observers of
 its own, and takes them off at its end; nothing is followed while it is closed.
 
+A list or menu the panel shows over the space, as a dropdown of your column opens, does not end
+it. The client turns the panel narrow as that menu hides; while the space is open, it asks the wide
+state back in the same turn, so the panel never draws narrow and nothing is told. A menu that hides
+as the panel closes leaves the wide state to the client, and the space ends with the panel.
+
 ## Native toasts
 
 ```ts

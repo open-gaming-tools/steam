@@ -952,6 +952,11 @@ declare const PANEL_CONTAINER: Readonly<{
     wide: 2;
 }>;
 declare const PANEL_LIST_INPUTS = 12;
+declare const PANEL_MENUS: Readonly<{
+    active: "ActiveMenu";
+    changed: "OnMenusChanged";
+    register: "Register";
+}>;
 declare const PANEL_ROOT: Readonly<{
     shown: "active";
     wide: "expanded";
@@ -965,6 +970,7 @@ interface PanelChain {
     readonly host: Element | null;
 }
 declare function panelDocumentOf(panelRoot: unknown): Document | null;
+declare function panelMenusOf(panelRoot: unknown): object | null;
 interface PanelRead {
     readonly wide: boolean;
     readonly narrow: number | null;
@@ -1505,6 +1511,7 @@ export {
   OwnElement,
   PANEL_CONTAINER,
   PANEL_LIST_INPUTS,
+  PANEL_MENUS,
   PANEL_ROOT,
   PANEL_ROOT_RECORD,
   PLACES_READ_ALONE,
@@ -1652,6 +1659,7 @@ export {
   ownValuesOf,
   panelChain,
   panelDocumentOf,
+  panelMenusOf,
   panelRootOf,
   parameterCountOf,
   placeAbove,
