@@ -33,6 +33,7 @@ asks the client to draw the Quick Access panel wide only when you open the space
 the client a notification only when you show a toast, shows the client's on-screen keyboard only
 when you open it for a field, and asks the client to load an app's details only when you ask. Apart
 from that it only reads.
+
 A component it cannot tie to the client is left out, with the reason, and you draw your own piece in
 its place.
 
@@ -661,6 +662,9 @@ document, is `not-focusable`, and a focus the client turns down is `refused`.
 
 A text the client does not know, which it answers with the token itself, is `undefined`.
 
+`sideMenu()` gives the client's own number for the open menu; the side menus' reader below gives its
+name.
+
 ### The side menus
 
 ```ts
@@ -675,7 +679,8 @@ const stop = menus.subscribe(() => console.log(menus.open()));
 `open()` reads the main window's menu store at each ask, and is `undefined` when the client holds
 none. `subscribe` finds the two menus' windows for its first listener and listens to each showing
 and hiding, and stops with its last; nothing is followed while nobody listens. `report()` says
-which windows it found.
+which windows it found. The main window's `sideMenu()` gives the client's own number for the same
+menu.
 
 ## The client's React
 

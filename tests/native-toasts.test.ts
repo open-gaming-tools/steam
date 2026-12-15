@@ -74,7 +74,7 @@ function makeClient() {
 
   const submitted: { id: number; kind: number; message: Uint8Array }[] = [];
   const store = makeStore((id, kind, message) => submitted.push({ id, kind, message }));
-  const global: object = { NotificationStore: store, other: { plain: true } };
+  const global: object = { notifications: store, other: { plain: true } };
 
   const shared = document.implementation.createHTMLDocument("shared");
   const host = shared.createElement("div");
@@ -133,6 +133,12 @@ describe("finding the client's toast window", () => {
     const twice = { a: client.store, b: makeStore(() => {}) };
     expect(notificationStoreOf(twice)).toBeNull();
     expect(notificationStoreOf({ a: { plain: true } })).toBeNull();
+  });
+
+  it("gives the store under whatever key the global object holds it", () => {
+    const store = makeStore(() => {});
+    for (const key of ["s", "x7", "store", "a_b"])
+      expect(notificationStoreOf({ [key]: store, other: { plain: true } })).toBe(store);
   });
 
   it("finds the view's container below its portal, outside the shared document", () => {

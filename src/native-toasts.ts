@@ -283,15 +283,15 @@ function deadline(state: ToastsState, p: Period): void {
   end(state, p, "unknown");
 }
 
-// One timer at a time: it looks again until the frame is drawn or the second is over.
-function waitForDraw(state: ToastsState, p: Period, left: number): void {
+// One timer at a time, until the frame is drawn or the second is over.
+function expectFrame(state: ToastsState, p: Period, left: number): void {
   p.cancel = state.deps.after(TOAST_FRAME.recheckMs, () => recheck(state, p, left));
 }
 
 function recheck(state: ToastsState, p: Period, left: number): void {
   check(state, p);
   if (state.period !== p || p.frame) return;
-  if (left > TOAST_FRAME.recheckMs) waitForDraw(state, p, left - TOAST_FRAME.recheckMs);
+  if (left > TOAST_FRAME.recheckMs) expectFrame(state, p, left - TOAST_FRAME.recheckMs);
   else deadline(state, p);
 }
 
@@ -365,7 +365,7 @@ function show(state: ToastsState, toast: NativeToast, draw: ToastDraw): NativeTo
   const { p, outcome } = begin(state, view, toast, draw);
   state.period = p;
   follow(p);
-  waitForDraw(state, p, TOAST_FRAME.drawWithinMs);
+  expectFrame(state, p, TOAST_FRAME.drawWithinMs);
   try {
     at.submit(p.id, openingMessage(toast.title));
   } catch {
