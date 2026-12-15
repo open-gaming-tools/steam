@@ -213,6 +213,52 @@ earlier. A node with no `order` counts as 0, and drawing another node keeps its 
 sections.draw("quick-settings", "top", <MyRows />, { order: -1 }); // before the others
 ```
 
+## A Quick Access tab of your own
+
+`createQuickAccessTab` puts a tab of your own in the strip, after the performance tab, with an
+icon, an accessible name and the panel it shows. The client draws it as one of its own: the strip's
+button and its focus, the panel while the tab is selected, back to leave.
+
+```tsx
+import { createClientPlaces, createQuickAccessTab } from "@open-gaming-tools/steam";
+
+const tab = createQuickAccessTab({ places: createClientPlaces(), id: "my-plugin" });
+tab.show({ icon: <MyIcon />, label: "My plugin", panel: <MyPanel /> }); // "shown"
+tab.show({ icon: <MyIcon />, label: "My plugin", panel: <OtherPanel /> }); // same place
+tab.remove(); // when the plugin stops too
+```
+
+Draw the icon, the panel and the optional `title` above it with the client's React. The tab's key
+comes from its `id` and stays the same in every start, so the client remembers the tab as it
+remembers its own; give `key` to use one of your own instead. Neither moves when another entry has
+it: the tab answers `key-taken`.
+
+The tab stays through the lists the client makes anew; once the panel's root mounts again it asks
+the places reader to read and returns when the root is found. `show` and `state()` answer `shown`,
+`not-found` (the root not found yet), `key-taken` (an entry that is not the tab's holds its key),
+`newer-copy` or `off`. After `remove` nothing of the tab stays in the client's list and nothing is
+followed. `subscribe` tells each change of that state, once per change, also the ones that come
+after `show` returned; it answers the remover.
+
+```tsx
+const stop = tab.subscribe((state) => console.log("tab", state)); // "not-found", then "shown"
+```
+
+The tabs made with the package, by every plugin and each with its own copy of the package, stay
+together in one block after the performance tab; in a strip without it, after the client's last
+tab. An entry another party keeps right after the performance tab stays ahead of the block. Inside
+the block a lower `order` goes first, and among equal orders the one made earlier. A tab that comes
+or goes leaves the others of the block in their order, and a tab in the strip is never moved, so an
+entry another party puts there later sits between the performance tab and the block.
+
+```tsx
+createQuickAccessTab({ places, id: "first", order: 10 }); // first in the block
+createQuickAccessTab({ places, id: "second", order: 20 }); // below it, whichever shows first
+```
+
+Two copies of one plugin that give the same `id`, such as an old copy that was never taken off,
+share one tab: the one made later shows, and the other answers `newer-copy`.
+
 ## The app lifecycle
 
 A third reader tells when apps start and stop, when the system goes to sleep and wakes, and when the
@@ -255,6 +301,15 @@ The client keeps a single listener for the user's activity: whoever registered f
 When anything else in the client registers for it after the reader did, another reader included,
 `active` and `idle` stop coming to the earlier one, and nothing tells it so. A reader that leaves
 `activity` out never takes it from anyone. Starts, stops, sleeps and wakes reach every reader.
+
+`launch(appId)` asks the client to start an app, a shortcut included, as its play button does. It
+answers `{ ok: true }` once the client took it, or `unknown-app`, `not-offered` or `refused`; the
+client then starts the app, or tells the user why not, on its own, and the start comes as an
+`app.start` event. `report().launch` says whether the client offers the call.
+
+```ts
+lifecycle.launch(620); // { ok: true }
+```
 
 ## Client settings
 
@@ -439,7 +494,9 @@ main.sideMenu(); // 0 while no side menu is open
 main.subscribe(() => console.log(main.path()));
 main.closeSideMenus(); // { ok: true }
 main.open("/library/app/10"); // { ok: true }; back() shows the page before again
+main.openApp(620); // the app's page, as the library shows it
 main.back();
+main.focusOn(element); // the controller's focus on an element of the main window
 
 createClientTexts().text("#Settings_Title"); // the client's text in the user's language
 createClientAddresses().address("StoreFrontPage"); // an address the client keeps by name
@@ -449,8 +506,14 @@ The client may make its main window again, so every ask reads it anew; a listene
 window it was registered on until the last one leaves. The moves hand the window and its menus one
 call each, the same ones the client's own buttons make, and answer `{ ok: true }` once the client
 took it, or the reason it sent nothing: `no-window`, `bad-path` (not a path of the client's pages,
-one that starts with a single `/`), `not-offered` or `refused`. A text the client does not know,
-which it answers with the token itself, is `undefined`.
+one that starts with a single `/`, or not an app id), `not-focusable`, `not-offered` or `refused`.
+
+`focusOn` moves the controller's focus from wherever it is, the Quick Access included, to an element
+of the main window or to the nearest focusable element around it. The element must sit inside the
+client's gamepad navigation, as the client's own rows and cards do; one outside it, or in another
+document, is `not-focusable`, and a focus the client turns down is `refused`.
+
+A text the client does not know, which it answers with the token itself, is `undefined`.
 
 ## The client's React
 

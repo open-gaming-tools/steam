@@ -65,9 +65,17 @@ interface AppDetailsStore {
     requestDescriptions(appId: number): Promise<void>;
     report(): AppDetailsReport;
 }
+type AppLaunch = {
+    readonly ok: true;
+} | {
+    readonly ok: false;
+    readonly reason: AppLaunchRefusal;
+};
+type AppLaunchRefusal = "unknown-app" | "not-offered" | "refused";
 interface AppLifecycle {
     subscribe(listener: (event: AppLifecycleEvent) => void): () => void;
     running(): readonly RunningApp[];
+    launch(appId: number): AppLaunch;
     report(): AppLifecycleReport;
 }
 interface AppLifecycleEvent {
@@ -89,6 +97,7 @@ interface AppLifecycleReport {
     readonly notices: readonly LifecycleNotice[];
     readonly registered?: readonly LifecycleNotice[];
     readonly runningList: boolean;
+    readonly launch: boolean;
 }
 interface AppOverview {
     readonly appId: number;
@@ -403,6 +412,7 @@ declare function createDownloadQueue(options?: ClientStoreOptions): DownloadQueu
 declare function createFriendStore(options?: ClientStoreOptions): FriendStore;
 declare function createMainWindow(options?: ClientStoreOptions): MainWindow;
 declare function createQuickAccessSections(options: QuickAccessSectionsOptions): QuickAccessSections;
+declare function createQuickAccessTab(options: QuickAccessTabOptions): QuickAccessTab;
 declare function createRoamingStorage(options?: ClientStoreOptions): RoamingStorage;
 declare function createScreenshots(options?: ClientStoreOptions): Screenshots;
 declare function createSystemInfo(options?: ClientStoreOptions): SystemInfoReader;
@@ -461,8 +471,10 @@ interface MainWindow {
     sideMenu(): number | undefined;
     subscribe(listener: () => void): () => void;
     open(path: string): WindowMove;
+    openApp(appId: number): WindowMove;
     back(): WindowMove;
     closeSideMenus(): WindowMove;
+    focusOn(element: Element): WindowMove;
     report(): MainWindowReport;
 }
 interface MainWindowReport {
@@ -473,6 +485,7 @@ interface MainWindowReport {
     readonly open: boolean;
     readonly back: boolean;
     readonly closeSideMenus: boolean;
+    readonly focus: boolean;
 }
 type MemberProps<Path extends string> = {
     readonly [Name in keyof ReliedOf<Path>]?: KindValues[Extract<ReliedOf<Path>[Name], ReliedKind>];
@@ -545,8 +558,27 @@ interface QuickAccessSectionsOptions {
     readonly react: unknown;
     readonly root: (element: Element) => unknown;
 }
+interface QuickAccessTab {
+    readonly key: number;
+    show(content: QuickAccessTabContent): QuickAccessTabState;
+    remove(): void;
+    state(): QuickAccessTabState;
+    subscribe(onState: (state: QuickAccessTabState) => void): () => void;
+}
+interface QuickAccessTabContent {
+    readonly icon: unknown;
+    readonly label: string;
+    readonly panel: unknown;
+    readonly title?: unknown;
+}
 type QuickAccessTabMiss = "gone" | "not-in-strip" | "not-mounted" | "no-rows" | "no-level-control" | "no-navigation";
 type QuickAccessTabName = "notifications" | "friends" | "quick-settings" | "performance" | "soundtrack" | "help";
+interface QuickAccessTabOptions {
+    readonly places: ClientPlaces;
+    readonly id: string;
+    readonly key?: number;
+    readonly order?: number;
+}
 interface QuickAccessTabRows {
     readonly holder: Element;
     readonly rows: readonly Element[];
@@ -557,6 +589,7 @@ interface QuickAccessTabs {
     overlayLevel(): Element | QuickAccessTabMiss;
     anchor(tab: QuickAccessTabName, anchor: QuickAccessAnchor): QuickAccessAnchorPoint | QuickAccessTabMiss;
 }
+type QuickAccessTabState = "off" | "not-found" | "shown" | "key-taken" | "newer-copy";
 declare const RELIED_PROPS: readonly [
     {
         readonly path: "choice.PickerRow";
@@ -691,7 +724,7 @@ type WindowMove = {
     readonly ok: false;
     readonly reason: WindowMoveRefusal;
 };
-type WindowMoveRefusal = "no-window" | "bad-path" | "not-offered" | "refused";
+type WindowMoveRefusal = "no-window" | "bad-path" | "not-focusable" | "not-offered" | "refused";
 export {
   AbsentReason,
   AccountStore,
@@ -706,6 +739,8 @@ export {
   AppDetails,
   AppDetailsReport,
   AppDetailsStore,
+  AppLaunch,
+  AppLaunchRefusal,
   AppLifecycle,
   AppLifecycleEvent,
   AppLifecycleKind,
@@ -790,9 +825,13 @@ export {
   QuickAccessSectionOptions,
   QuickAccessSections,
   QuickAccessSectionsOptions,
+  QuickAccessTab,
+  QuickAccessTabContent,
   QuickAccessTabMiss,
   QuickAccessTabName,
+  QuickAccessTabOptions,
   QuickAccessTabRows,
+  QuickAccessTabState,
   QuickAccessTabs,
   RoamingStorage,
   RoamingStorageReport,
@@ -828,6 +867,7 @@ export {
   createFriendStore,
   createMainWindow,
   createQuickAccessSections,
+  createQuickAccessTab,
   createRoamingStorage,
   createScreenshots,
   createSystemInfo,

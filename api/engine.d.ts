@@ -84,6 +84,13 @@ interface AppDetailsStore {
     report(): AppDetailsReport;
 }
 declare function appIdOf(value: unknown): number | undefined;
+type AppLaunch = {
+    readonly ok: true;
+} | {
+    readonly ok: false;
+    readonly reason: AppLaunchRefusal;
+};
+type AppLaunchRefusal = "unknown-app" | "not-offered" | "refused";
 declare function appOfOverview(overview: unknown, props?: GameMenuProps): number | null;
 interface AppOverview {
     readonly appId: number;
@@ -647,6 +654,7 @@ interface EvaluationContext {
 }
 declare function fingerprintOf(record: CriteriaRecord, relied?: readonly ReliedMember[]): string;
 declare function firstHostNode(record: unknown, limit: number): Node | null;
+declare function followDocument(document: Document, changed: () => void): () => void;
 interface Friend {
     readonly avatarHash?: string;
     readonly playingAppId?: number;
@@ -735,6 +743,7 @@ interface KnownAccount {
     readonly personaName?: string;
 }
 declare function knownAccountOf(raw: unknown): KnownAccount | undefined;
+declare function launchApp(global: object, appId: number): AppLaunch;
 interface Lifetime {
     readonly appId: number;
     readonly running: boolean;
@@ -746,8 +755,10 @@ interface MainWindow {
     sideMenu(): number | undefined;
     subscribe(listener: () => void): () => void;
     open(path: string): WindowMove;
+    openApp(appId: number): WindowMove;
     back(): WindowMove;
     closeSideMenus(): WindowMove;
+    focusOn(element: Element): WindowMove;
     report(): MainWindowReport;
 }
 interface MainWindowDeps {
@@ -762,6 +773,12 @@ interface MainWindowReport {
     readonly open: boolean;
     readonly back: boolean;
     readonly closeSideMenus: boolean;
+    readonly focus: boolean;
+}
+interface Mark {
+    readonly id: string;
+    readonly order: number;
+    readonly arrival: number;
 }
 declare const MEMBER_RECORDS: readonly CriteriaRecord[];
 type MemberProps<Path extends string> = {
@@ -803,6 +820,8 @@ interface MountedIndex {
 }
 declare function mountedRecords(index: MountedIndex): Candidate[];
 declare function mountedTypes(index: MountedIndex): Candidate[];
+declare function navigationNodeOf(element: Element): object | null;
+declare const offersLaunch: (global: object) => boolean;
 type Outcome<R extends string = SearchReason> = {
     readonly state: "found" | "degraded";
     readonly candidate: Candidate;
@@ -845,6 +864,7 @@ interface PanelRead {
         readonly height: number;
     };
 }
+declare const panelRootOf: (tabs: QuickAccessTabs) => unknown;
 declare function parameterCountOf(value: unknown): number | null;
 declare function placeAbove(record: unknown): unknown;
 type PlaceName = "quickAccess" | "gameMenu" | "quickAccessTabs";
@@ -881,6 +901,7 @@ type Provided = (context: unknown) => {
     readonly value: unknown;
 } | null;
 declare const QUICK_ACCESS_TAB_KEYS: Readonly<Record<QuickAccessTabName, number>>;
+declare const QUICK_ACCESS_TAB_MARK = "quickAccessTab";
 declare const QUICK_ACCESS_TABS_RECORD: Readonly<CriteriaRecord>;
 type QuickAccessAnchor = "top" | "end" | "after-overlay-level";
 interface QuickAccessAnchorPoint {
@@ -906,8 +927,30 @@ interface QuickAccessNavigation {
     readonly context: object;
     readonly value: object;
 }
+interface QuickAccessTab {
+    readonly key: number;
+    show(content: QuickAccessTabContent): QuickAccessTabState;
+    remove(): void;
+    state(): QuickAccessTabState;
+    subscribe(onState: (state: QuickAccessTabState) => void): () => void;
+}
+interface QuickAccessTabContent {
+    readonly icon: unknown;
+    readonly label: string;
+    readonly panel: unknown;
+    readonly title?: unknown;
+}
+interface QuickAccessTabDeps {
+    readonly places: ClientPlaces;
+    readonly id: string;
+    readonly key?: number;
+    readonly order: number;
+    readonly arrival: number;
+    readonly follow: (document: Document, changed: () => void) => () => void;
+}
 type QuickAccessTabMiss = "gone" | "not-in-strip" | "not-mounted" | "no-rows" | "no-level-control" | "no-navigation";
 type QuickAccessTabName = "notifications" | "friends" | "quick-settings" | "performance" | "soundtrack" | "help";
+declare function quickAccessTabOver(deps: QuickAccessTabDeps): QuickAccessTab;
 interface QuickAccessTabRows {
     readonly holder: Element;
     readonly rows: readonly Element[];
@@ -918,6 +961,7 @@ interface QuickAccessTabs {
     overlayLevel(): Element | QuickAccessTabMiss;
     anchor(tab: QuickAccessTabName, anchor: QuickAccessAnchor): QuickAccessAnchorPoint | QuickAccessTabMiss;
 }
+type QuickAccessTabState = "off" | "not-found" | "shown" | "key-taken" | "newer-copy";
 declare function reactMarker(value: unknown): string | null;
 declare const READ_ALONE: Readonly<Record<string, readonly VerifiedBuild[]>>;
 interface ReaderDeps {
@@ -1162,7 +1206,11 @@ interface SystemInfoReport {
     readonly displayRegistered: boolean;
 }
 declare function tabContentOf(panelRoot: unknown, key: number): Element | null;
+declare const tabKeyFor: (id: string, key?: number) => number;
+declare function tabKeyOf(id: string): number;
+declare function tabMarkOf(entry: unknown): Mark | undefined;
 declare function tabNavigationOf(holder: Element, content: Element): QuickAccessNavigation | null;
+declare function tabPlaceIn(list: readonly unknown[], mark: Mark): number;
 declare function tabRowsOf(content: Element): QuickAccessTabRows | null;
 declare function tabsInList(list: readonly unknown[]): QuickAccessTabName[];
 declare function tabsOver(panelRoot: unknown): QuickAccessTabs;
@@ -1183,7 +1231,7 @@ type WindowMove = {
     readonly ok: false;
     readonly reason: WindowMoveRefusal;
 };
-type WindowMoveRefusal = "no-window" | "bad-path" | "not-offered" | "refused";
+type WindowMoveRefusal = "no-window" | "bad-path" | "not-focusable" | "not-offered" | "refused";
 declare function wrappersAmong(types: readonly unknown[], index: MountedIndex): Set<unknown>;
 export {
   AccountStoreDeps,
@@ -1241,6 +1289,8 @@ export {
   PropKind,
   QUICK_ACCESS_TABS_RECORD,
   QUICK_ACCESS_TAB_KEYS,
+  QUICK_ACCESS_TAB_MARK,
+  QuickAccessTabDeps,
   READ_ALONE,
   RECORDED_CLASSES,
   RECORDED_CODES,
@@ -1315,6 +1365,7 @@ export {
   evaluateDeferred,
   fingerprintOf,
   firstHostNode,
+  followDocument,
   friendOf,
   friendStoreOver,
   functionMarkers,
@@ -1339,6 +1390,7 @@ export {
   keyedListOf,
   kindOf,
   knownAccountOf,
+  launchApp,
   lifetimeOf,
   mainWindowOver,
   memoizedListOf,
@@ -1347,6 +1399,8 @@ export {
   mountedCount,
   mountedRecords,
   mountedTypes,
+  navigationNodeOf,
+  offersLaunch,
   outputCarries,
   outputShape,
   outsideRoots,
@@ -1355,11 +1409,13 @@ export {
   ownValuesOf,
   panelChain,
   panelDocumentOf,
+  panelRootOf,
   parameterCountOf,
   placeAbove,
   placesOver,
   propsOf,
   prototypesOf,
+  quickAccessTabOver,
   reactMarker,
   readPanel,
   readProperty,
@@ -1383,7 +1439,11 @@ export {
   systemInfoOf,
   systemInfoOver,
   tabContentOf,
+  tabKeyFor,
+  tabKeyOf,
+  tabMarkOf,
   tabNavigationOf,
+  tabPlaceIn,
   tabRowsOf,
   tabsInList,
   tabsOver,

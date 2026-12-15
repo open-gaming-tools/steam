@@ -19,6 +19,7 @@ import { type FriendStore, friendStoreOver } from "./friend-store";
 import type { OwnElement } from "./game-menu";
 import { type MainWindow, mainWindowOver } from "./main-window";
 import { type QuickAccessSections, sectionsOver } from "./quick-access-sections";
+import { type QuickAccessTab, followDocument, quickAccessTabOver } from "./quick-access-tab";
 import { type RoamingStorage, roamingStorageOver } from "./roaming-storage";
 import { contextScope, globalObject } from "./scope";
 import { type Screenshots, screenshotsOver } from "./screenshots";
@@ -64,6 +65,11 @@ export type {
   QuickAccessSectionOptions,
   QuickAccessSections,
 } from "./quick-access-sections";
+export type {
+  QuickAccessTab,
+  QuickAccessTabContent,
+  QuickAccessTabState,
+} from "./quick-access-tab";
 export type { MenuList, OwnElement } from "./game-menu";
 export type {
   AppLifecycle,
@@ -73,6 +79,7 @@ export type {
   LifecycleNotice,
   RunningApp,
 } from "./app-lifecycle";
+export type { AppLaunch, AppLaunchRefusal } from "./app-launch";
 export type { AppAchievement, AppCopy, AppOverview, AppStore, AppStoreReport } from "./app-store";
 export type {
   AccountStore,
@@ -660,6 +667,63 @@ export function createQuickAccessSections(
   options: QuickAccessSectionsOptions,
 ): QuickAccessSections {
   return sectionsOver(options);
+}
+
+/**
+ * What `createQuickAccessTab` takes.
+ * @since 0.4.0
+ */
+export interface QuickAccessTabOptions {
+  /** The places reader whose tabs place holds the panel's root. */
+  readonly places: ClientPlaces;
+  /**
+   * Names the tab and gives its key, the same in every start. Copies of a plugin that give the
+   * same id share one tab: the one shown last.
+   */
+  readonly id: string;
+  /**
+   * The tab's key in the client's list, in place of the one its id gives. An entry that already
+   * has it keeps the tab out, as for the id's key. Left out, or not a whole number, the id's key.
+   */
+  readonly key?: number;
+  /**
+   * Where the tab goes in the block of the package's tabs, from any plugin: a lower order first,
+   * then the one made earlier. Left out, or not a finite number, it counts as 0.
+   */
+  readonly order?: number;
+}
+
+/**
+ * Makes a tab of your own in the Quick Access strip, after the performance tab. The client
+ * draws it as one of its own: the strip's button and its focus, the panel while it is selected,
+ * back to leave. The tabs made with the package, by any plugin, stay in one block there, behind
+ * the entries other parties keep right after the performance tab, a lower `order` first, then the
+ * one made earlier. It stays through the lists the client makes anew;
+ * once the panel's root mounts again it returns when the places reader finds the root, which the
+ * tab asks for itself. `subscribe` tells each change of where it stands. Take it off with `remove`,
+ * when the plugin stops too: nothing of it then stays in the client's list. Nothing is read until
+ * the first `show`.
+ *
+ * @example
+ * ```tsx
+ * const tab = createQuickAccessTab({ places: createClientPlaces(), id: "my-plugin" });
+ * const stop = tab.subscribe((state) => console.log(state));
+ * tab.show({ icon: <MyIcon />, label: "My plugin", panel: <MyPanel /> }); // "shown"
+ * tab.remove();
+ * stop();
+ * ```
+ * @since 0.4.0
+ */
+export function createQuickAccessTab(options: QuickAccessTabOptions): QuickAccessTab {
+  const order = options.order;
+  return quickAccessTabOver({
+    places: options.places,
+    id: options.id,
+    key: options.key,
+    order: typeof order === "number" && Number.isFinite(order) ? order : 0,
+    arrival: Date.now() + Math.random(),
+    follow: followDocument,
+  });
 }
 
 /**

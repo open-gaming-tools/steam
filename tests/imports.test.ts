@@ -74,6 +74,7 @@ describe("importing the package", () => {
       "createFriendStore",
       "createMainWindow",
       "createQuickAccessSections",
+      "createQuickAccessTab",
       "createRoamingStorage",
       "createScreenshots",
       "createSystemInfo",

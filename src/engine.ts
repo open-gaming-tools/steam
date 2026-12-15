@@ -13,6 +13,7 @@ export {
   appDetailsOver,
 } from "./app-details";
 export { appIdOf, isAppId } from "./app-id";
+export { launchApp, offersLaunch } from "./app-launch";
 export { lifetimeOf } from "./app-lifecycle";
 export { type AppStoreDeps, achievementsOf, appOverviewOf, appStoreOver } from "./app-store";
 export { type BatteryDeps, batteryOver, batteryReportOf } from "./battery";
@@ -131,6 +132,7 @@ export {
   renderSlot,
 } from "./inspect";
 export { type MainWindowDeps, mainWindowOver } from "./main-window";
+export { navigationNodeOf } from "./navigation-node";
 export { CODES_BUILDS, MEMBER_RECORDS, READ_ALONE, RELIED_PROPS } from "./members";
 export {
   type MountedIndex,
@@ -170,9 +172,20 @@ export {
   tabContentOf,
   tabNavigationOf,
   tabRowsOf,
+  panelRootOf,
   tabsInList,
   tabsOver,
 } from "./quick-access-tabs";
+export {
+  QUICK_ACCESS_TAB_MARK,
+  type QuickAccessTabDeps,
+  followDocument,
+  quickAccessTabOver,
+  tabKeyFor,
+  tabKeyOf,
+  tabMarkOf,
+  tabPlaceIn,
+} from "./quick-access-tab";
 export {
   RETRIES,
   type Resolution,

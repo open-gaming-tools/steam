@@ -303,6 +303,15 @@ const guarded =
     }
   };
 
+// The panel's root each tabs reader was made over, for the readers that place a tab of their own.
+const ROOTS = new WeakMap<QuickAccessTabs, unknown>();
+
+/**
+ * The panel's root record a tabs reader reads from, or null for one the package did not make.
+ * @category Quick Access tabs
+ */
+export const panelRootOf = (tabs: QuickAccessTabs): unknown => ROOTS.get(tabs) ?? null;
+
 /**
  * The client's own Quick Access tabs, read from the panel's root record given.
  * @category Quick Access tabs
@@ -310,7 +319,7 @@ const guarded =
 export function tabsOver(panelRoot: unknown): QuickAccessTabs {
   const rows = (tab: QuickAccessTabName): QuickAccessTabRows | QuickAccessTabMiss =>
     rowsIn(panelRoot, tab);
-  return Object.freeze({
+  const tabs: QuickAccessTabs = Object.freeze({
     inStrip: guarded(() => tabsInList(listOf(panelRoot) ?? []), []),
     rows: guarded(rows, "gone"),
     overlayLevel: guarded(() => {
@@ -323,4 +332,6 @@ export function tabsOver(panelRoot: unknown): QuickAccessTabs {
       "gone",
     ),
   });
+  ROOTS.set(tabs, panelRoot);
+  return tabs;
 }

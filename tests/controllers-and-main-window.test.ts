@@ -113,6 +113,7 @@ describe("the main window reader", () => {
       open: false,
       back: false,
       closeSideMenus: false,
+      focus: false,
     });
   });
 
@@ -155,6 +156,7 @@ describe("the main window reader", () => {
       open: false,
       back: false,
       closeSideMenus: false,
+      focus: false,
     });
   });
 
@@ -256,5 +258,96 @@ describe("the main window's moves", () => {
     main.closeSideMenus();
     expect(first.moves).toEqual([]);
     expect(second.moves).toEqual(["close true"]);
+  });
+});
+
+describe("opening an app's page", () => {
+  it("shows the app's page, a shortcut's included", () => {
+    const { global, moves } = moving();
+    const main = createMainWindow({ global });
+    expect(main.openApp(620)).toEqual({ ok: true });
+    expect(main.openApp(3_000_000_001)).toEqual({ ok: true });
+    expect(moves).toEqual(["push /library/app/620 true", "push /library/app/3000000001 true"]);
+  });
+
+  it("sends nothing for what is no app id", () => {
+    const { global, moves } = moving();
+    const main = createMainWindow({ global });
+    for (const id of [0, -1, 2.5, Number.NaN, "620" as unknown as number])
+      expect(main.openApp(id)).toEqual({ ok: false, reason: "bad-path" });
+    expect(moves).toEqual([]);
+    expect(createMainWindow({ global: {} }).openApp(620)).toEqual({
+      ok: false,
+      reason: "no-window",
+    });
+  });
+});
+
+// A focusable element of the main window as the client draws one: a provider above its record
+// gives the navigation node that holds it, in a tree of the client's.
+function focusable(answer: unknown = true) {
+  const taken: unknown[] = [];
+  const tree = {
+    active: false,
+    BIsActive: () => tree.active,
+    Activate: () => (tree.active = true),
+  };
+  const element = document.createElement("div");
+  const node = {
+    m_element: element,
+    m_rgChildren: [],
+    m_Tree: tree,
+    BTakeFocus(by: unknown) {
+      taken.push(by);
+      if (answer instanceof Error) throw answer;
+      return answer;
+    },
+  };
+  const provider = {
+    type: { $$typeof: Symbol.for("react.provider") },
+    memoizedProps: { value: node },
+    return: null,
+  };
+  const host = { stateNode: element, return: { type: () => null, return: provider } };
+  Object.defineProperty(element, "__record", { value: host });
+  document.body.append(element);
+  return { element, node, tree, taken };
+}
+
+describe("moving the controller's focus", () => {
+  it("moves it to the element's node and makes its tree the active one", () => {
+    const { global } = mainWindow();
+    Object.assign(global, { FocusNavController: {} });
+    const { element, tree, taken } = focusable();
+    const main = createMainWindow({ global });
+    expect(main.focusOn(element)).toEqual({ ok: true });
+    expect(taken).toEqual([0]);
+    expect(tree.active).toBe(true);
+    expect(main.report().focus).toBe(true);
+    element.remove();
+  });
+
+  it("refuses an element outside the window's navigation", () => {
+    const { global } = mainWindow();
+    const main = createMainWindow({ global });
+    const loose = document.createElement("div");
+    const elsewhere = document.implementation.createHTMLDocument("x").createElement("div");
+    for (const element of [loose, elsewhere, {} as Element])
+      expect(main.focusOn(element)).toEqual({ ok: false, reason: "not-focusable" });
+    expect(createMainWindow({ global: {} }).focusOn(loose)).toEqual({
+      ok: false,
+      reason: "no-window",
+    });
+  });
+
+  it("says when the client turns the focus down or throws", () => {
+    const { global } = mainWindow();
+    const main = createMainWindow({ global });
+    for (const answer of [false, new Error("refused")]) {
+      const { element, tree } = focusable(answer);
+      expect(main.focusOn(element)).toEqual({ ok: false, reason: "refused" });
+      expect(tree.active).toBe(false);
+      element.remove();
+    }
   });
 });

@@ -514,6 +514,7 @@ describe("the app lifecycle", () => {
       notices: ["lifetime", "suspend", "resume", "activity"],
       registered: ["lifetime", "suspend"],
       runningList: true,
+      launch: false,
     });
     off();
     expect(lifecycle.report().registered).toEqual([]);
@@ -621,6 +622,7 @@ describe("the app lifecycle", () => {
       notices: ["lifetime", "suspend", "resume"],
       registered: [],
       runningList: true,
+      launch: false,
     });
     client.fire("lifetime", start(620));
     off();
@@ -651,6 +653,7 @@ describe("the app lifecycle", () => {
       notices: [],
       registered: [],
       runningList: false,
+      launch: false,
     });
   });
 
@@ -666,5 +669,58 @@ describe("the app lifecycle", () => {
     vi.unstubAllGlobals();
     expect(kinds(heard)).toEqual([["app.start", 620, true]]);
     expect(heard[0]?.at).toBeGreaterThanOrEqual(before);
+  });
+});
+
+describe("launching an app", () => {
+  // A client whose store knows one app of its own and one shortcut, and whose launch call keeps
+  // what it was given.
+  function launcher(answer: (...args: unknown[]) => unknown = () => undefined) {
+    const calls: unknown[][] = [];
+    const overviews = new Map<number, object>([
+      [620, { GetGameID: () => "620" }],
+      [3_000_000_001, { GetGameID: () => "12885622613180137472" }],
+    ]);
+    const global = {
+      appStore: { GetAppOverviewByAppID: (id: number) => overviews.get(id) ?? null },
+      SteamClient: {
+        Apps: {
+          RunGame(...args: unknown[]) {
+            calls.push(args);
+            return answer(...args);
+          },
+        },
+      },
+    };
+    return { lifecycle: createAppLifecycle({ global }), calls };
+  }
+
+  it("hands the client the app's game id as its play button does", () => {
+    const { lifecycle, calls } = launcher();
+    expect(lifecycle.launch(620)).toEqual({ ok: true });
+    expect(lifecycle.launch(3_000_000_001)).toEqual({ ok: true });
+    expect(calls).toEqual([
+      ["620", "", -1, 500],
+      ["12885622613180137472", "", -1, 500],
+    ]);
+    expect(lifecycle.report().launch).toBe(true);
+  });
+
+  it("refuses an id the store does not know, and sends nothing", () => {
+    const { lifecycle, calls } = launcher();
+    for (const id of [440, 0, -3, 1.5, Number.NaN])
+      expect(lifecycle.launch(id)).toEqual({ ok: false, reason: "unknown-app" });
+    expect(calls).toEqual([]);
+  });
+
+  it("says when the client lacks the call or throws in it", () => {
+    const throwing = launcher(() => {
+      throw new Error("refused");
+    });
+    expect(throwing.lifecycle.launch(620)).toEqual({ ok: false, reason: "refused" });
+    const global = { appStore: { GetAppOverviewByAppID: () => ({ GetGameID: () => "620" }) } };
+    const without = createAppLifecycle({ global });
+    expect(without.launch(620)).toEqual({ ok: false, reason: "not-offered" });
+    expect(without.report().launch).toBe(false);
   });
 });

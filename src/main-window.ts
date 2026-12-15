@@ -1,8 +1,19 @@
 // The client's main window in its gamepad interface: the window itself, the page it shows, the
-// side menu open and the notice of a page change, and the window's own moves between pages and
-// closing of its side menus. Read anew at each ask, since the client may make the window again.
-import { listenWith, memberOf, noticesOver, numberOf, offers, textOf } from "./client-reads";
-import { isWindowLike } from "./inspect";
+// side menu open and the notice of a page change, and the window's own moves between pages,
+// closing of its side menus and moving the controller's focus to one of its elements. Read anew at
+// each ask, since the client may make the window again.
+import { isAppId } from "./app-id";
+import {
+  callOf,
+  listenWith,
+  memberOf,
+  noticesOver,
+  numberOf,
+  offers,
+  textOf,
+} from "./client-reads";
+import { isElementNode, isWindowLike } from "./inspect";
+import { navigationNodeOf } from "./navigation-node";
 
 /**
  * What the client offers the main window reader now.
@@ -23,14 +34,22 @@ export interface MainWindowReport {
   readonly back: boolean;
   /** Whether the window's menus close the side menus. */
   readonly closeSideMenus: boolean;
+  /** Whether the client's controller focus is there to move. */
+  readonly focus: boolean;
 }
 
 /**
- * Why a move sent nothing to the client: no main window, a path that is no page of it, or a
- * window that does not offer the move; `refused` when the client threw.
+ * Why a move sent nothing to the client: no main window, a path that is no page of it, an element
+ * the controller cannot move to, or a window that does not offer the move; `refused` when the
+ * client threw or turned the move down.
  * @since 0.4.0
  */
-export type WindowMoveRefusal = "no-window" | "bad-path" | "not-offered" | "refused";
+export type WindowMoveRefusal =
+  | "no-window"
+  | "bad-path"
+  | "not-focusable"
+  | "not-offered"
+  | "refused";
 
 /**
  * What a move answers: whether the client took it.
@@ -64,6 +83,12 @@ export interface MainWindow {
    */
   open(path: string): WindowMove;
   /**
+   * Shows the page of the app with this id, a shortcut included, as the library does when a game
+   * is chosen.
+   * @since 0.4.0
+   */
+  openApp(appId: number): WindowMove;
+  /**
    * Shows the page the window showed before, as the client's own back does.
    * @since 0.4.0
    */
@@ -73,6 +98,13 @@ export interface MainWindow {
    * @since 0.4.0
    */
   closeSideMenus(): WindowMove;
+  /**
+   * Moves the controller's focus to an element of the main window, or to the nearest focusable
+   * element around it, from wherever it is, the Quick Access included. The element must be drawn
+   * inside the client's gamepad navigation, as the client's own rows and cards are.
+   * @since 0.4.0
+   */
+  focusOn(element: Element): WindowMove;
   /** What the client offers now. */
   report(): MainWindowReport;
 }
@@ -90,6 +122,11 @@ const INSTANCE = ["SteamUIStore", "WindowStore", "GamepadUIMainWindowInstance"];
 const OPEN = "Navigate";
 const BACK = "NavigateBack";
 const CLOSE_MENUS = "CloseSideMenus";
+const FOCUS = "FocusNavController";
+const APP_PAGE = "/library/app/";
+
+// The client's number for a focus moved by the controller.
+const BY_CONTROLLER = 0;
 
 const TOOK: WindowMove = Object.freeze({ ok: true });
 const refusal = (reason: WindowMoveRefusal): WindowMove => Object.freeze({ ok: false, reason });
@@ -108,6 +145,29 @@ function moveOn(holder: unknown, name: string, ...args: unknown[]): WindowMove {
 
 const isPagePath = (path: unknown): path is string =>
   typeof path === "string" && path.startsWith("/") && !path.startsWith("//");
+
+// The client answers false to a focus it turns down. The node's tree then becomes the active one,
+// so the controller leaves the window it was in.
+function focusNode(node: object): WindowMove {
+  try {
+    if (
+      (memberOf(node, "BTakeFocus") as (by: number) => unknown).call(node, BY_CONTROLLER) === false
+    )
+      return refusal("refused");
+  } catch {
+    return refusal("refused");
+  }
+  const tree = memberOf(node, "m_Tree");
+  if (callOf(tree, "BIsActive") === false) callOf(tree, "Activate");
+  return TOOK;
+}
+
+function focusIn(view: Window | undefined, element: unknown): WindowMove {
+  if (!isElementNode(element) || element.ownerDocument !== view?.document)
+    return refusal("not-focusable");
+  const node = navigationNodeOf(element);
+  return node ? focusNode(node) : refusal("not-focusable");
+}
 
 const instanceOf = (global: object) =>
   INSTANCE.reduce<unknown>((holder, name) => memberOf(holder, name), global);
@@ -139,8 +199,13 @@ export function mainWindowOver(deps: MainWindowDeps): MainWindow {
     subscribe: notices.subscribe,
     open: (path) =>
       onWindow(() => (isPagePath(path) ? moveOn(instance(), OPEN, path) : refusal("bad-path"))),
+    openApp: (appId) =>
+      onWindow(() =>
+        isAppId(appId) ? moveOn(instance(), OPEN, `${APP_PAGE}${appId}`) : refusal("bad-path"),
+      ),
     back: () => onWindow(() => moveOn(instance(), BACK)),
     closeSideMenus: () => onWindow(() => moveOn(menus(), CLOSE_MENUS)),
+    focusOn: (element) => onWindow(() => focusIn(viewOf(instance()), element)),
     report: () => ({
       instance: instance() !== undefined,
       view: viewOf(instance()) !== undefined,
@@ -149,6 +214,7 @@ export function mainWindowOver(deps: MainWindowDeps): MainWindow {
       open: offers(instance(), OPEN),
       back: offers(instance(), BACK),
       closeSideMenus: offers(menus(), CLOSE_MENUS),
+      focus: memberOf(global, FOCUS) !== undefined,
     }),
   };
 }

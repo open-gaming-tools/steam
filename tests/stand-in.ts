@@ -343,6 +343,8 @@ export interface PanelOptions {
   readonly visible?: boolean;
   // The tab keys the root's list holds, and those whose content is mounted.
   readonly tabs?: readonly number[];
+  // One of the list's inputs: another value makes the root build a new list.
+  readonly generation?: number;
   readonly mounted?: readonly number[];
   // The performance tab draws no level control.
   readonly noLevel?: boolean;
@@ -355,6 +357,7 @@ export interface RootProps {
   readonly visible: boolean;
   readonly inputs: number;
   readonly tabs: readonly number[];
+  readonly generation: number;
   readonly mounted: readonly number[];
   readonly level: boolean;
   readonly navigation: boolean;
@@ -409,6 +412,23 @@ function TabContent(props: { tabKey: number; level: boolean; navigation: boolean
 // The Quick Access panel as the client draws it: the box drawn by a view beside a portal into the
 // panel's own window, under the dimming layer's element, and the panel's root in that window
 // memoizing its tab list.
+// A root's subscription to a store: told of a change, React reads the version and renders again
+// when it differs.
+function storeSubscription() {
+  const subscription = {
+    stateVersion: Symbol(),
+    onStoreChange: undefined as (() => void) | undefined,
+    subscribe(changed: () => void) {
+      subscription.onStoreChange = changed;
+      return () => {
+        subscription.onStoreChange = undefined;
+      };
+    },
+    getSnapshot: () => subscription.stateVersion,
+  };
+  return subscription;
+}
+
 export function quickAccessPanel() {
   const frame = document.createElement("iframe");
   document.body.appendChild(frame);
@@ -416,13 +436,20 @@ export function quickAccessPanel() {
   onTestFinished(() => frame.remove());
 
   function PanelRoot(props: RootProps) {
-    const inputs = Array.from({ length: props.inputs }, (_, i) => i);
+    // The root follows one of the client's stores, as the client's does.
+    const store = React.useRef(storeSubscription()).current;
+    React.useSyncExternalStore(store.subscribe, store.getSnapshot);
+    const inputs = Array.from({ length: props.inputs }, (_, i) => (i === 0 ? props.generation : i));
     // The list is memoized over its inputs as the client's is.
     const tabs = React.useMemo(() => props.tabs.map((key) => ({ key })), inputs);
     return h(
       "div",
       { className: "tabs" },
-      h("div", { role: "tablist" }, ...tabs.map((tab) => h("button", { key: tab.key }))),
+      h(
+        "div",
+        { role: "tablist" },
+        ...tabs.map((tab) => h("button", { key: tab.key, id: `quickaccess_tab_${tab.key}` })),
+      ),
       ...props.mounted.map((key) =>
         h(TabContent, { key, tabKey: key, level: props.level, navigation: props.navigation }),
       ),
@@ -452,6 +479,7 @@ export function quickAccessPanel() {
     shown = true,
     visible = shown,
     tabs = [0, 5],
+    generation = 0,
     mounted = [],
     noLevel = false,
     noNavigation = false,
@@ -465,6 +493,7 @@ export function quickAccessPanel() {
         visible,
         inputs,
         tabs,
+        generation,
         mounted,
         level: !noLevel,
         navigation: !noNavigation,
