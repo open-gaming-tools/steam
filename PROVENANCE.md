@@ -5,10 +5,11 @@
 The reads of a value's shape, the reading and the index of the mounted tree, the criteria records
 with their evaluation and resolution, the confirmations, the simulated render, the read of the
 client build, the button codes, the Quick Access panel's root record and the chain from it to the
-box that holds the panel's window were first written, from November 2026, in the author's host
-runtime, and moved into the package. So was the reading of a class map: its class names checked as
-data, the start they share, the map frozen, and maps that share a start told apart by their order.
-The app lifecycle follows that runtime's reading of the client's app notices and of the user's sleep
+box that holds the panel's window, the side menus' container with the wide state it keeps, and the
+room beside the panel were first written, from November 2026, in the author's host runtime, and
+moved into the package. So was the reading of a class map: its class names checked as data, the
+start they share, the map frozen, and maps that share a start told apart by their order. The app
+lifecycle follows that runtime's reading of the client's app notices and of the user's sleep
 notices. The native toast follows that runtime's toast in the client's own toast window: the
 notification store found by its shape, the opening kind and its message, the toast view and its
 record, and the frame laid over it.
@@ -24,19 +25,20 @@ of the map's members, the write of the idle timeouts, the read of the suspend ti
 whether the screensaver shows, the read of the client's compatibility mark and the readers of the
 client's stores and state (apps, collections, app details, downloads, friends, screenshots, texts,
 addresses, system information, controllers, main window, roaming storage, account and battery), the
-friends' presence and groups, the reader of the side menus, the main window's moves between pages
-and its closing of the side menus, the reader of the client's React and React DOM, the reader of the
-client's classes by group, and the addresses of an app's art with the notice that they changed were
-written for the package.
+friends' presence and groups, the reader of the side menus, the on-screen keyboard for a caller's
+field, the main window's moves between pages and its closing of the side menus, the reader of the
+client's React and React DOM, the reader of the client's classes by group, and the addresses of an
+app's art with the notice that they changed were written for the package.
 
 To read the Steam client it uses React's public element and component markers, the field names of
 React's own mounted records and hooks, the standard accessibility roles of the elements the client
 draws, the public form of a client's user agent, the props the client's own rows, Quick Access
-panel, game menu and compatibility mark receive, the keys of its Quick Access tabs, its button names
-and codes, and the registrations, notices and running list of its scripting object and UI store, the
-keys of its settings store with the field numbers of its settings message, the names of its gamepad
-navigation trees, the names of its stores and of the members it keeps its state under, the names the
-page keeps React and React DOM under, the persona states and the notification kinds and message
-fields of its notification store, the titles of its menu windows, the calls of its main window and
-its menus, the keys and class names of its class maps, and the order and form of the addresses its
-library gives an app's art.
+panel, side menus' container, game menu and compatibility mark receive, the keys of its Quick Access
+tabs, its button names and codes, and the registrations, notices and running list of its scripting
+object and UI store, the keys of its settings store with the field numbers of its settings message,
+the names of its gamepad navigation trees, the names of its stores and of the members it keeps its
+state under, the names the page keeps React and React DOM under, the persona states and the
+notification kinds and message fields of its notification store, the titles of its menu windows, the
+members of its keyboard manager and the props its keyboard's targets take, the calls of its main
+window and its menus, the keys and class names of its class maps, and the order and form of the
+addresses its library gives an app's art.

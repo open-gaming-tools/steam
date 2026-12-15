@@ -138,6 +138,11 @@ export {
 } from "./inspect";
 export { type MainWindowDeps, mainWindowOver } from "./main-window";
 export { type NativeToastsDeps, TOAST_FRAME, nativeToastsOver } from "./native-toasts";
+export {
+  CLIENT_KEYBOARD,
+  type OnScreenKeyboardDeps,
+  onScreenKeyboardOver,
+} from "./on-screen-keyboard";
 export { portalContainerOf } from "./portals";
 export { navigationNodeOf } from "./navigation-node";
 export { CODES_BUILDS, MEMBER_RECORDS, READ_ALONE, RELIED_PROPS } from "./members";

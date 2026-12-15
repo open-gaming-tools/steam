@@ -19,6 +19,7 @@ import { type FriendStore, friendStoreOver } from "./friend-store";
 import type { OwnElement } from "./game-menu";
 import { type MainWindow, mainWindowOver } from "./main-window";
 import { type NativeToasts, nativeToastsOver } from "./native-toasts";
+import { type OnScreenKeyboard, onScreenKeyboardOver } from "./on-screen-keyboard";
 import { type QuickAccessSections, sectionsOver } from "./quick-access-sections";
 import { type QuickAccessSpace, followSpace, spaceOver } from "./quick-access-space";
 import { type QuickAccessTab, followDocument, quickAccessTabOver } from "./quick-access-tab";
@@ -132,6 +133,13 @@ export type {
   ToastDraw,
   ToastFrame,
 } from "./native-toasts";
+export type {
+  KeyboardInput,
+  KeyboardOpening,
+  KeyboardRefusal,
+  OnScreenKeyboard,
+  OnScreenKeyboardReport,
+} from "./on-screen-keyboard";
 export type { Screenshot, Screenshots, ScreenshotsReport } from "./screenshots";
 export type { ClientTexts, ClientTextsReport } from "./client-texts";
 export type { ClientAddresses, ClientAddressesReport } from "./client-addresses";
@@ -603,6 +611,27 @@ export interface SideMenusOptions extends ClientStoreOptions {
  */
 export function createSideMenus(options: SideMenusOptions = {}): SideMenus {
   return sideMenusOver({ global: options.global ?? globalObject(), scope: contextScope(options) });
+}
+
+/**
+ * Makes the client's own on-screen keyboard for a field you draw. Opening it, after the user's
+ * press on the field, shows the keyboard and hands you each key; it closes when you ask, when the
+ * user closes it or when the focus moves from the field to another element. Nothing is held in the
+ * client while it is closed.
+ *
+ * @example
+ * ```ts
+ * const keyboard = createOnScreenKeyboard();
+ * const opened = keyboard.open(field, {
+ *   onKey: (key) => setText((text) => (key === "Backspace" ? text.slice(0, -1) : text + key)),
+ *   onClose: () => setTyping(false),
+ * });
+ * if (!opened.ok) console.log(opened.reason);
+ * ```
+ * @since 0.4.0
+ */
+export function createOnScreenKeyboard(options: ClientStoreOptions = {}): OnScreenKeyboard {
+  return onScreenKeyboardOver({ global: options.global ?? globalObject() });
 }
 
 /**

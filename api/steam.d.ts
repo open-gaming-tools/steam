@@ -412,6 +412,7 @@ declare function createDownloadQueue(options?: ClientStoreOptions): DownloadQueu
 declare function createFriendStore(options?: ClientStoreOptions): FriendStore;
 declare function createMainWindow(options?: ClientStoreOptions): MainWindow;
 declare function createNativeToasts(options?: NativeToastsOptions): NativeToasts;
+declare function createOnScreenKeyboard(options?: ClientStoreOptions): OnScreenKeyboard;
 declare function createQuickAccessSections(options: QuickAccessSectionsOptions): QuickAccessSections;
 declare function createQuickAccessSpace(options: QuickAccessSpaceOptions): QuickAccessSpace;
 declare function createQuickAccessTab(options: QuickAccessTabOptions): QuickAccessTab;
@@ -473,6 +474,19 @@ interface IdleTimeouts {
     readonly onPower?: number;
     readonly onBattery?: number;
 }
+interface KeyboardInput {
+    onKey(key: string): void;
+    onEnter?(): void;
+    onClose?(): void;
+}
+type KeyboardOpening = {
+    readonly ok: true;
+    close(): void;
+} | {
+    readonly ok: false;
+    readonly reason: KeyboardRefusal;
+};
+type KeyboardRefusal = "not-connected" | "no-keyboard" | "refused";
 interface KindValues {
     readonly text: string;
     readonly number: number;
@@ -556,6 +570,16 @@ interface NativeToastsReport {
     readonly opening: boolean;
     readonly busy: boolean;
     readonly off: boolean;
+}
+interface OnScreenKeyboard {
+    open(field: Element, input: KeyboardInput): KeyboardOpening;
+    shown(): boolean | undefined;
+    report(): OnScreenKeyboardReport;
+}
+interface OnScreenKeyboardReport {
+    readonly keyboard: boolean;
+    readonly showing: boolean;
+    readonly open: boolean;
 }
 type OwnElement = (element: unknown) => boolean;
 type PersonaState = "offline" | "online" | "busy" | "away" | "snooze" | "looking-to-trade" | "looking-to-play" | "invisible";
@@ -904,6 +928,9 @@ export {
   FriendStoreReport,
   GameMenu,
   IdleTimeouts,
+  KeyboardInput,
+  KeyboardOpening,
+  KeyboardRefusal,
   KnownAccount,
   LifecycleNotice,
   MainWindow,
@@ -918,6 +945,8 @@ export {
   NativeToasts,
   NativeToastsOptions,
   NativeToastsReport,
+  OnScreenKeyboard,
+  OnScreenKeyboardReport,
   OwnElement,
   PersonaState,
   PlaceName,
@@ -988,6 +1017,7 @@ export {
   createFriendStore,
   createMainWindow,
   createNativeToasts,
+  createOnScreenKeyboard,
   createQuickAccessSections,
   createQuickAccessSpace,
   createQuickAccessTab,

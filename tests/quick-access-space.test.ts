@@ -98,6 +98,14 @@ const setWide = (box: QuickAccessBox, wide: boolean) =>
     if (typeof state !== "string") state.set(wide);
   });
 
+// The container's hook that holds the wide state, whose queue a test may replace.
+function wideHook(w: World): { queue: object } {
+  const chain = panelChain(boxRootOf(w.box), PANEL_CONTAINER.links);
+  if (typeof chain === "string") throw new Error(chain);
+  const container = chain.links[PANEL_CONTAINER.links - 1] as RecordLike;
+  return (container.memoizedState as { next: { next: { queue: object } } }).next.next;
+}
+
 const spaceIn = (w: World, minWidth = 300) => {
   const f = followers();
   const space = spaceOver({ places: w.places, minWidth, follow: f.follow });
@@ -298,10 +306,7 @@ describe("the space beside the panel", () => {
 
   it("refuses when the container's setter throws", async () => {
     const w = await world();
-    const chain = panelChain(boxRootOf(w.box), PANEL_CONTAINER.links);
-    if (typeof chain === "string") throw new Error(chain);
-    const container = chain.links[PANEL_CONTAINER.links - 1] as RecordLike;
-    const third = (container.memoizedState as { next: { next: { queue: object } } }).next.next;
+    const third = wideHook(w);
     third.queue = {
       dispatch: () => {
         throw new Error("refused");
@@ -310,6 +315,23 @@ describe("the space beside the panel", () => {
     const { space } = spaceIn(w);
     expect(space.open()).toEqual({ ok: false, reason: "refused" });
     expect(space.state()).toBe("closed");
+  });
+
+  it("refuses and asks the panel narrow again when following throws", async () => {
+    const w = await world();
+    const third = wideHook(w);
+    const asked: boolean[] = [];
+    third.queue = { dispatch: (wide: boolean) => asked.push(wide) };
+    const follow = () => {
+      throw new Error("no observers");
+    };
+    const space = spaceOver({ places: w.places, minWidth: 300, follow });
+    const heard = vi.fn();
+    space.subscribe(heard);
+    expect(space.open()).toEqual({ ok: false, reason: "refused" });
+    expect(asked).toEqual([true, false]);
+    expect(space.state()).toBe("closed");
+    expect(heard).not.toHaveBeenCalled();
   });
 
   it("tells every listener though one throws, and stops one removed", async () => {
@@ -357,6 +379,25 @@ describe("following the space", () => {
     w.redraw({ selected: 5 });
     await Promise.resolve();
     expect(changed).toHaveBeenCalledTimes(1);
+  });
+
+  it("follows the window's size where the panel's window offers no mutation observer", async () => {
+    const w = await world();
+    const view = w.panel.panelDocument.defaultView as Window & typeof globalThis;
+    const own = Object.getOwnPropertyDescriptor(view, "MutationObserver");
+    Object.defineProperty(view, "MutationObserver", { value: undefined, configurable: true });
+    try {
+      const changed = vi.fn();
+      const stop = followSpace(w.element, w.panel.panelDocument, changed);
+      view.dispatchEvent(new view.Event("resize"));
+      expect(changed).toHaveBeenCalledTimes(1);
+      stop();
+      view.dispatchEvent(new view.Event("resize"));
+      expect(changed).toHaveBeenCalledTimes(1);
+    } finally {
+      if (own) Object.defineProperty(view, "MutationObserver", own);
+      else Reflect.deleteProperty(view, "MutationObserver");
+    }
   });
 
   it("observes the box's place and size where the window offers it", async () => {

@@ -57,6 +57,7 @@ const STARTS = [
   "createFriendStore",
   "createMainWindow",
   "createNativeToasts",
+  "createOnScreenKeyboard",
   "createQuickAccessSections",
   "createRoamingStorage",
   "createScreenshots",

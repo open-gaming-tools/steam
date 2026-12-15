@@ -38,7 +38,7 @@ export type QuickAccessSpaceState = "closed" | "opening" | "open";
  * Why the space did not open: the places reader holds no panel box, the panel is closed, the
  * panel is wide already and its room is the client's, the room is narrower than asked, the
  * container that keeps the wide state is not where the package reads it, or the client threw as
- * it was asked.
+ * it was asked or as the space began to follow it; the wide state is then given back.
  * @since 0.4.0
  */
 export type SpaceRefusal =
@@ -237,12 +237,18 @@ function hold(s: SpaceState, room: Room, setWide: (wide: boolean) => void): Held
   return held;
 }
 
-function follow(s: SpaceState, held: Held): void {
+// False when following throws: the space then never opens, so it can never stay open unheard.
+function follow(s: SpaceState, held: Held): boolean {
   const element = held.box.element();
   const panel = held.box.panelDocument();
-  if (!element || !panel) return;
+  if (!element || !panel) return true;
   const changed = () => quietly(() => check(s, held));
-  held.stop = s.deps.follow(element, panel, changed);
+  try {
+    held.stop = s.deps.follow(element, panel, changed);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 // The open narrow panel's box and the room beside it, or why the space cannot open.
@@ -262,8 +268,12 @@ function open(s: SpaceState): SpaceOpening {
   const setWide = widen(room.box);
   if (typeof setWide === "string") return refused(setWide);
   const held = hold(s, room, setWide);
+  // The client may not have drawn the wide state yet, so it is asked back by the setter itself.
+  if (!follow(s, held)) {
+    quietly(() => setWide(false));
+    return refused("refused");
+  }
   s.held = held;
-  follow(s, held);
   tell(s.listeners);
   check(s, held);
   return held.answer;
@@ -325,9 +335,13 @@ function boxObservers(box: Element, changed: () => void): Disconnecting[] {
 function panelObservers(panel: Document, changed: () => void): Disconnecting[] {
   const view = panel.defaultView;
   if (!view) return [];
-  const selected = new view.MutationObserver(changed);
-  selected.observe(panel, { subtree: true, attributeFilter: ["aria-selected"] });
-  return [selected, resizing(view, changed)];
+  const made = [resizing(view, changed)];
+  if (typeof view.MutationObserver === "function") {
+    const selected = new view.MutationObserver(changed);
+    selected.observe(panel, { subtree: true, attributeFilter: ["aria-selected"] });
+    made.push(selected);
+  }
+  return made;
 }
 
 /**

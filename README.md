@@ -18,19 +18,21 @@ plugin that draws in the client can use the client's rows and the gamepad's focu
 where the client holds the Quick Access panel, the rows of its own Quick Access tabs and the parts
 of its game menu, tells when apps start and stop, the system sleeps and wakes and the user goes
 idle, reads and writes how long the client waits before its own screensaver shows and before it
-suspends, tells whether that screensaver shows, whether the main menu or the Quick Access shows,
-and finds the mark the client draws on game art for how well a game runs on the device. It shows a
-toast of yours in the client's own toast window. It also reads the client's stores and state: the
-apps it knows, the user's collections, the account, friends and their presence, downloads,
-screenshots, controllers, the battery, the main window and the client's own texts.
+suspends, tells whether that screensaver shows, whether the main menu or the Quick Access shows, and
+finds the mark the client draws on game art for how well a game runs on the device. It shows a toast
+of yours in the client's own toast window and opens the client's on-screen keyboard for a field of
+yours. It also reads the client's stores and state: the apps it knows, the user's collections, the
+account, friends and their presence, downloads, screenshots, controllers, the battery, the main
+window and the client's own texts.
 
 It replaces no function and adds no global. To confirm a component it runs it once outside the
 client's tree; while that lasts it puts its own dispatcher in React's hooks slot, and gives the slot
 back as it found it. To tell the apps' lifecycle and the client's other notices it registers with
 the client, only while you listen. It writes the client's idle timeouts only when you send them,
 asks the client to draw the Quick Access panel wide only when you open the space beside it, hands
-the client a notification only when you show a toast, and asks the client to load an app's details
-only when you ask. Apart from that it only reads.
+the client a notification only when you show a toast, shows the client's on-screen keyboard only
+when you open it for a field, and asks the client to load an app's details only when you ask. Apart
+from that it only reads.
 A component it cannot tie to the client is left out, with the reason, and you draw your own piece in
 its place.
 
@@ -308,17 +310,17 @@ function MyPanel() {
 `open()` needs the open narrow panel and the box the places reader found. It answers
 `not-found`, `closed`, `taken` (the panel is wide already, and the room shows the client's own
 content), `too-narrow` (the room is under the `minWidth` you give, or no room at all), `no-writer`
-(the container that keeps the wide state is not where the package reads it) or `refused`, and
-then asks nothing.
+(the container that keeps the wide state is not where the package reads it) or `refused` (the
+client threw as it was asked, or as the space began to follow it). Each leaves the panel narrow,
+and `open()` never throws.
 
 `state()` is `opening` until the client has drawn the panel wide, then `open` with its `area()`,
 and `closed` again once the space ends: by `undo()`, or by the client when the panel closes, turns
 narrow, its window turns too small or another tab of the strip is selected. `subscribe` tells each
 of those. At its end the space turns the panel narrow again if it is still wide; a second `undo()`,
 or one after the client ended the space, does nothing, so a panel the client turned wide later
-stays wide. While the
-space is open it follows the box and the panel's window with observers of its own, and takes them
-off at its end; nothing is followed while it is closed.
+stays wide. While the space is open it follows the box and the panel's window with observers of
+its own, and takes them off at its end; nothing is followed while it is closed.
 
 ## Native toasts
 
@@ -355,6 +357,35 @@ itself, and one toast at a time: `ready()` and `subscribe` tell when the client'
 The notification has no sound of its own. The client files it in its notification list, where it
 draws no row, and counts it as unseen until the list is opened; the entry does not outlive a client
 restart. At rest the reader holds nothing in the client.
+
+## The on-screen keyboard
+
+```ts
+import { createOnScreenKeyboard } from "@open-gaming-tools/steam";
+
+const keyboard = createOnScreenKeyboard();
+
+// After the user's press on your field: the client's keyboard shows, and its keys come to you.
+const opened = keyboard.open(field, {
+  onKey: (key) => setText((text) => (key === "Backspace" ? text.slice(0, -1) : text + key)),
+  onEnter: () => send(),
+  onClose: () => setTyping(false),
+});
+if (!opened.ok) console.log(opened.reason); // "not-connected", "no-keyboard" or "refused"
+```
+
+The client's keyboard manager makes a target for your field and shows its own keyboard, the one
+its text fields open. Each key comes to `onKey` as the client gives it: the character typed, or the
+key's name, such as `Backspace`; Enter comes to `onEnter`, or to `onKey` as `Enter` without it.
+Nothing reaches the field by itself, so a field in the Quick Access panel works as one in the main
+window does.
+
+The keyboard stays open until you call `close()`, the user closes it, a field of the client's takes
+it, or the focus moves from your field to another element; `onClose` tells each, once. Opening it
+for another field of yours closes the first. `shown()` says whether the client's keyboard shows for
+any field. While it is closed the package listens to nothing; the client keeps the last target it
+showed the keyboard for, and the package leaves that target empty and saying its field takes no
+keys.
 
 ## The app lifecycle
 

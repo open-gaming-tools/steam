@@ -207,6 +207,20 @@ declare function classMapOf(value: unknown): Omit<ClassMap, "order"> | undefined
 declare function classMapsOf(values: Iterable<unknown>): readonly ClassMap[];
 declare function classMembersOf(value: unknown): number | null;
 declare function classStaticsOf(value: unknown): number | null;
+declare const CLIENT_KEYBOARD: Readonly<{
+    manager: readonly string[];
+    makeTarget: "CreateVirtualKeyboardRef";
+    showing: "IsShowingVirtualKeyboard";
+    current: "m_currentVirtualKeyboardRef";
+    show: "ShowVirtualKeyboard";
+    hide: "HideVirtualKeyboard";
+    props: Readonly<{
+        field: "current";
+        key: "onTextEntered";
+        enter: "onEnterKeyPress";
+        valid: "BIsElementValidForInput";
+    }>;
+}>;
 interface ClientAddresses {
     address(name: string): string | undefined;
     report(): ClientAddressesReport;
@@ -750,6 +764,19 @@ declare function isWindowLike(value: unknown): value is {
         href?: unknown;
     };
 };
+interface KeyboardInput {
+    onKey(key: string): void;
+    onEnter?(): void;
+    onClose?(): void;
+}
+type KeyboardOpening = {
+    readonly ok: true;
+    close(): void;
+} | {
+    readonly ok: false;
+    readonly reason: KeyboardRefusal;
+};
+type KeyboardRefusal = "not-connected" | "no-keyboard" | "refused";
 declare function keyedListOf(record: unknown, type: unknown, min: number, ofType: number): unknown[] | null;
 declare function kindOf(value: unknown): ValueKind;
 interface KindValues {
@@ -879,6 +906,20 @@ interface NativeToastsReport {
 declare function navigationNodeOf(element: Element): object | null;
 declare function notificationStoreOf(global: object): object | null;
 declare const offersLaunch: (global: object) => boolean;
+interface OnScreenKeyboard {
+    open(field: Element, input: KeyboardInput): KeyboardOpening;
+    shown(): boolean | undefined;
+    report(): OnScreenKeyboardReport;
+}
+interface OnScreenKeyboardDeps {
+    readonly global: object;
+}
+declare function onScreenKeyboardOver(deps: OnScreenKeyboardDeps): OnScreenKeyboard;
+interface OnScreenKeyboardReport {
+    readonly keyboard: boolean;
+    readonly showing: boolean;
+    readonly open: boolean;
+}
 declare function openingMessage(description: string): Uint8Array;
 type Outcome<R extends string = SearchReason> = {
     readonly state: "found" | "degraded";
@@ -1423,6 +1464,7 @@ export {
   ButtonCodes,
   ButtonName,
   CLASS_GROUPS,
+  CLIENT_KEYBOARD,
   CODES_BUILDS,
   Candidate,
   ClassMap,
@@ -1458,6 +1500,7 @@ export {
   MenuParts,
   MountedIndex,
   NativeToastsDeps,
+  OnScreenKeyboardDeps,
   Outcome,
   OwnElement,
   PANEL_CONTAINER,
@@ -1599,6 +1642,7 @@ export {
   navigationNodeOf,
   notificationStoreOf,
   offersLaunch,
+  onScreenKeyboardOver,
   openingMessage,
   outputCarries,
   outputShape,
