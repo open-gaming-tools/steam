@@ -89,18 +89,25 @@ describe("the friend reader", () => {
     const store: { allFriends?: unknown } = {};
     const friends = createFriendStore({ global: { friendStore: store } });
     expect(friends.friends()).toBeUndefined();
-    expect(friends.report()).toEqual({ store: true, list: false });
+    expect(friends.report()).toMatchObject({ store: true, list: false });
     store.allFriends = 3;
     expect(friends.friends()).toBeUndefined();
     store.allFriends = new Set([FRIEND, {}]);
     expect(friends.friends()).toHaveLength(2);
-    expect(friends.report()).toEqual({ store: true, list: true });
+    expect(friends.report()).toMatchObject({ store: true, list: true });
   });
 
   it("answers nothing on a client without the store, or whose list throws", () => {
     const none = createFriendStore({ global: {} });
     expect(none.friends()).toBeUndefined();
-    expect(none.report()).toEqual({ store: false, list: false });
+    expect(none.report()).toEqual({
+      store: false,
+      list: false,
+      self: false,
+      groups: false,
+      notice: false,
+      registered: false,
+    });
     const global = { friendStore: throwingOn({}, "allFriends") };
     expect(createFriendStore({ global }).friends()).toBeUndefined();
   });

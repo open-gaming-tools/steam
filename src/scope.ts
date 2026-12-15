@@ -38,3 +38,12 @@ export function contextScope(given: Partial<ClientScope> = {}): ClientScope {
 }
 
 export const globalObject = (): object => globalThis;
+
+/**
+ * Calls `task` once `ms` milliseconds have passed; answers the call that cancels it.
+ * @category Scope
+ */
+export function timerAfter(ms: number, task: () => void): () => void {
+  const timer = setTimeout(task, ms);
+  return () => clearTimeout(timer);
+}

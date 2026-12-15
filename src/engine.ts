@@ -97,7 +97,12 @@ export {
 export { type CustomCriterionKeys, validateCriteriaRecord } from "./criteria-validation";
 export { type DownloadQueueDeps, downloadItemOf, downloadQueueOver } from "./download-queue";
 export { fingerprintOf } from "./fingerprint";
-export { type FriendStoreDeps, friendOf, friendStoreOver } from "./friend-store";
+export {
+  type FriendStoreDeps,
+  friendGroupOf,
+  friendOf,
+  friendStoreOver,
+} from "./friend-store";
 export {
   GAME_MENU_PROPS,
   GAME_MENU_RECORD,
@@ -132,6 +137,8 @@ export {
   renderSlot,
 } from "./inspect";
 export { type MainWindowDeps, mainWindowOver } from "./main-window";
+export { type NativeToastsDeps, TOAST_FRAME, nativeToastsOver } from "./native-toasts";
+export { portalContainerOf } from "./portals";
 export { navigationNodeOf } from "./navigation-node";
 export { CODES_BUILDS, MEMBER_RECORDS, READ_ALONE, RELIED_PROPS } from "./members";
 export {
@@ -202,8 +209,25 @@ export {
 export { type RoamingStorageDeps, roamingStorageOver } from "./roaming-storage";
 export { type ClientScope, contextScope } from "./scope";
 export { type ScreenshotsDeps, screenshotOf, screenshotsOver } from "./screenshots";
+export { type SideMenusDeps, sideMenuDocuments, sideMenusOver } from "./side-menus";
 export { type DispatcherSlot, dispatcherSlotOf, simulateRender } from "./simulate";
 export { type SystemInfoDeps, systemInfoOf, systemInfoOver } from "./system-info";
+export {
+  TOAST_OPENING,
+  TOAST_VIEW,
+  type ToastBox,
+  type ToastRecord,
+  type ToastView,
+  type ToastWindow,
+  notificationStoreOf,
+  openingMessage,
+  submitEntryOf,
+  toastBoxOf,
+  toastContainerOf,
+  toastRecordOf,
+  toastViewIn,
+  toastWindowOf,
+} from "./toast-window";
 export {
   type RootContainer,
   containerRecordOf,

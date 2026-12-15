@@ -56,9 +56,11 @@ const STARTS = [
   "createDownloadQueue",
   "createFriendStore",
   "createMainWindow",
+  "createNativeToasts",
   "createQuickAccessSections",
   "createRoamingStorage",
   "createScreenshots",
+  "createSideMenus",
   "createSystemInfo",
 ];
 const withExample = (name: string) =>

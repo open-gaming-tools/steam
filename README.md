@@ -18,17 +18,19 @@ plugin that draws in the client can use the client's rows and the gamepad's focu
 where the client holds the Quick Access panel, the rows of its own Quick Access tabs and the parts
 of its game menu, tells when apps start and stop, the system sleeps and wakes and the user goes
 idle, reads and writes how long the client waits before its own screensaver shows and before it
-suspends, tells whether that screensaver shows, and finds the mark the client draws on game art for
-how well a game runs on the device. It also reads the client's stores and state: the apps it knows,
-the user's collections, the account, friends, downloads, screenshots, controllers, the battery, the
-main window and the client's own texts.
+suspends, tells whether that screensaver shows, whether the main menu or the Quick Access shows,
+and finds the mark the client draws on game art for how well a game runs on the device. It shows a
+toast of yours in the client's own toast window. It also reads the client's stores and state: the
+apps it knows, the user's collections, the account, friends and their presence, downloads,
+screenshots, controllers, the battery, the main window and the client's own texts.
 
 It replaces no function and adds no global. To confirm a component it runs it once outside the
 client's tree; while that lasts it puts its own dispatcher in React's hooks slot, and gives the slot
 back as it found it. To tell the apps' lifecycle and the client's other notices it registers with
 the client, only while you listen. It writes the client's idle timeouts only when you send them,
-asks the client to draw the Quick Access panel wide only when you open the space beside it, and
-asks the client to load an app's details only when you ask. Apart from that it only reads.
+asks the client to draw the Quick Access panel wide only when you open the space beside it, hands
+the client a notification only when you show a toast, and asks the client to load an app's details
+only when you ask. Apart from that it only reads.
 A component it cannot tie to the client is left out, with the reason, and you draw your own piece in
 its place.
 
@@ -318,6 +320,42 @@ stays wide. While the
 space is open it follows the box and the panel's window with observers of its own, and takes them
 off at its end; nothing is followed while it is closed.
 
+## Native toasts
+
+```ts
+import { createNativeToasts } from "@open-gaming-tools/steam";
+
+const toasts = createNativeToasts();
+const sent = toasts.show({ title: "Library synced", key: "sync-42" }, (frame) => {
+  // An element of the package's own, over the client's toast, in the toast window's document.
+  const root = createRoot(frame.element);
+  root.render(<MyToast title="Library synced" />);
+  return () => root.unmount();
+});
+if (sent.ok) await sent.outcome; // "shown", "unknown" or "failed"
+```
+
+A toast hands the client one notification of a kind that opens its toast window with nothing drawn
+in it, and the client's own queue decides when the window shows, as for its own toasts. Once the
+client's toast names that notification, by the id the toast gave it, while the window shows, your
+`draw` gets a frame laid over it, and the frame goes when the window hides, the client names
+another notification or draws in its toast, or `durationMs` is over; the cleanup you answer is
+called then.
+
+`show` answers `{ ok: true }` once the client took the notification, or why nothing was handed over:
+`unsupported` (no toast window that opens this way on this client: only the Deck shows it, on the
+builds the package knows), `busy` (a toast of yours is pending or shows, or the client's toast
+window shows a notification or another party's element), `duplicate` (the `key` was taken), `empty`
+or `failed`. The `outcome` is `shown` only once the client named the toast's notification and the
+frame was drawn; `unknown` when that did not happen within a second, since the client may show it
+later or never; `failed` when the window could not be read or `draw` threw. After a failure, or
+three toasts in a row the client did not name, the reader turns off. Nothing is sent again by
+itself, and one toast at a time: `ready()` and `subscribe` tell when the client's window is idle.
+
+The notification has no sound of its own. The client files it in its notification list, where it
+draws no row, and counts it as unseen until the list is opened; the entry does not outlive a client
+restart. At rest the reader holds nothing in the client.
+
 ## The app lifecycle
 
 A third reader tells when apps start and stop, when the system goes to sleep and wakes, and when the
@@ -486,7 +524,7 @@ import {
 createAccountStore().user(); // { steamId: "76561198000000000" }
 createAccountStore().clientCountryCode(); // undefined, or "BR"
 createAccountStore().accounts(); // [{ steamId: "76561198000000000", personaName: "Ana" }]
-createFriendStore().friends(); // [{ avatarHash, playingAppId: 620, lastSeenPlayingAt, … }]
+createFriendStore().friends(); // [{ steamId, name: "Ana", state: "online", inGame: true, … }]
 createDownloadQueue().items(); // [{ appId: 620, completed: false }]
 ```
 
@@ -498,6 +536,24 @@ the client's, comes only when the client holds one, and its current builds hold 
 `lastSeenPlayingAt` is when the client saw the friend stop playing, in milliseconds since the epoch;
 the client sets it only for a stop it sees, not one from before it started. The queue is this
 device's.
+
+### Presence
+
+```ts
+const friends = createFriendStore();
+friends.friends()?.filter((friend) => friend.state === "online").length;
+friends.self(); // { steamId, name: "Me", state: "away", avatarUrl: "https://…" }
+friends.groups(); // [{ id: 4, name: "Raids", memberIds: ["76561198000000000"] }]
+const stop = friends.subscribe(() => console.log("a presence changed"));
+```
+
+Each friend comes with the SteamID64 the client gives, the name they show, the nickname the user
+gave them, their `state` (`offline`, `online`, `busy`, `away`, `snooze`, `looking-to-trade`,
+`looking-to-play` or `invisible`), whether they play now, and their avatar's address as the client
+makes it. A friend who shows as invisible reads `offline`, as the client gives it. `self()` is the
+user as others see them, and `groups()` the groups the user made, each with its friends' ids. The
+reader only reads: it never changes a presence. `subscribe` registers with the client's notices of
+a presence or a game changing for its first listener, and takes them off with its last.
 
 ### Screenshots and roaming storage
 
@@ -573,6 +629,22 @@ client's gamepad navigation, as the client's own rows and cards do; one outside 
 document, is `not-focusable`, and a focus the client turns down is `refused`.
 
 A text the client does not know, which it answers with the token itself, is `undefined`.
+
+### The side menus
+
+```ts
+import { createSideMenus } from "@open-gaming-tools/steam";
+
+const menus = createSideMenus();
+menus.open(); // null, "main-menu" or "quick-access"
+menus.shown("quick-access"); // false
+const stop = menus.subscribe(() => console.log(menus.open()));
+```
+
+`open()` reads the main window's menu store at each ask, and is `undefined` when the client holds
+none. `subscribe` finds the two menus' windows for its first listener and listens to each showing
+and hiding, and stops with its last; nothing is followed while nobody listens. `report()` says
+which windows it found.
 
 ## The client's React
 

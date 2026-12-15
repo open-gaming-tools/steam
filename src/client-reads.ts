@@ -85,6 +85,10 @@ export interface Registration {
   off(): void;
 }
 
+// The client's handles take a registration off by either spelling.
+const unregisterOf = (handle: unknown) =>
+  offers(handle, "unregister") ? "unregister" : "Unregister";
+
 /**
  * Registers `heard` with the client through `holder[name]`. The client hands back an object whose
  * `unregister` takes it off; the answer is undefined when nothing was registered.
@@ -100,9 +104,10 @@ export function registerWith(
       holder,
       heard,
     );
+    const off = unregisterOf(handle);
     return {
-      removable: offers(handle, "unregister"),
-      off: () => quietly(() => callOf(handle, "unregister")),
+      removable: offers(handle, off),
+      off: () => quietly(() => callOf(handle, off)),
     };
   } catch {
     return undefined;

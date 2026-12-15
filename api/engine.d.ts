@@ -627,6 +627,7 @@ interface ElementLike {
     readonly children?: unknown;
 }
 declare function elementsIn(output: unknown): ElementLike[];
+type Entry = (...args: unknown[]) => unknown;
 declare function enumKeys(value: unknown): number[];
 declare function evaluateCheap(record: CriteriaRecord, candidate: Candidate, ctx: EvaluationContext): {
     passed: string[];
@@ -658,14 +659,29 @@ declare function firstHostNode(record: unknown, limit: number): Node | null;
 declare function followDocument(document: Document, changed: () => void): () => void;
 declare function followSpace(box: Element, panel: Document, changed: () => void): () => void;
 interface Friend {
+    readonly steamId?: string;
+    readonly name?: string;
+    readonly nickname?: string;
+    readonly state?: PersonaState;
+    readonly inGame?: boolean;
+    readonly avatarUrl?: string;
     readonly avatarHash?: string;
     readonly playingAppId?: number;
     readonly lastSeenPlayingAppId?: number;
     readonly lastSeenPlayingAt?: number;
 }
+interface FriendGroup {
+    readonly id: number;
+    readonly name?: string;
+    readonly memberIds: readonly string[];
+}
+declare function friendGroupOf(raw: unknown): FriendGroup | undefined;
 declare function friendOf(raw: unknown): Friend;
 interface FriendStore {
     friends(): readonly Friend[] | undefined;
+    self(): Friend | undefined;
+    groups(): readonly FriendGroup[] | undefined;
+    subscribe(listener: () => void): () => void;
     report(): FriendStoreReport;
 }
 interface FriendStoreDeps {
@@ -675,6 +691,10 @@ declare function friendStoreOver(deps: FriendStoreDeps): FriendStore;
 interface FriendStoreReport {
     readonly store: boolean;
     readonly list: boolean;
+    readonly self: boolean;
+    readonly groups: boolean;
+    readonly notice: boolean;
+    readonly registered: boolean;
 }
 declare function functionMarkers(fn: unknown): string[];
 declare const GAME_MENU_PROPS: Readonly<{
@@ -822,8 +842,44 @@ interface MountedIndex {
 }
 declare function mountedRecords(index: MountedIndex): Candidate[];
 declare function mountedTypes(index: MountedIndex): Candidate[];
+interface NativeToast {
+    readonly title: string;
+    readonly durationMs?: number;
+    readonly key?: string;
+}
+type NativeToastOutcome = "shown" | "unknown" | "failed";
+type NativeToastRefusal = "unsupported" | "busy" | "duplicate" | "empty" | "failed";
+interface NativeToasts {
+    show(toast: NativeToast, draw: ToastDraw): NativeToastSend;
+    ready(): boolean;
+    subscribe(listener: () => void): () => void;
+    report(): NativeToastsReport;
+}
+interface NativeToastsDeps {
+    readonly scope: ClientScope;
+    readonly window: () => ToastWindow | null;
+    readonly after: (ms: number, task: () => void) => () => void;
+    readonly start: number;
+}
+type NativeToastSend = {
+    readonly ok: true;
+    readonly outcome: Promise<NativeToastOutcome>;
+    end(): void;
+} | {
+    readonly ok: false;
+    readonly reason: NativeToastRefusal;
+};
+declare function nativeToastsOver(deps: NativeToastsDeps): NativeToasts;
+interface NativeToastsReport {
+    readonly window: boolean;
+    readonly opening: boolean;
+    readonly busy: boolean;
+    readonly off: boolean;
+}
 declare function navigationNodeOf(element: Element): object | null;
+declare function notificationStoreOf(global: object): object | null;
 declare const offersLaunch: (global: object) => boolean;
+declare function openingMessage(description: string): Uint8Array;
 type Outcome<R extends string = SearchReason> = {
     readonly state: "found" | "degraded";
     readonly candidate: Candidate;
@@ -878,6 +934,7 @@ interface PanelRead {
 }
 declare const panelRootOf: (tabs: QuickAccessTabs) => unknown;
 declare function parameterCountOf(value: unknown): number | null;
+type PersonaState = "offline" | "online" | "busy" | "away" | "snooze" | "looking-to-trade" | "looking-to-play" | "invisible";
 declare function placeAbove(record: unknown): unknown;
 type PlaceName = "quickAccess" | "gameMenu" | "quickAccessTabs";
 type PlaceReason = "not-read" | "not-found" | "several-candidates" | "confirmation-failed" | "unverified" | "no-tree" | "not-reached";
@@ -903,6 +960,7 @@ interface PlacesDeps {
 }
 declare function placesOver(deps: PlacesDeps): ClientPlaces;
 type PluginRoot = (element: Element) => boolean;
+declare function portalContainerOf(record: unknown): Element | null;
 type PowerSource = keyof IdleTimeouts;
 type PropKind = "text" | "element" | "function" | "number" | "boolean" | "object" | "list";
 declare function propsOf(record: unknown): Record<string, unknown> | null;
@@ -1186,6 +1244,24 @@ type SettingsWrite = {
 };
 declare function settleRecord(record: CriteriaRecord, pool: readonly Candidate[], ctx: ConfirmationContext, options: ResolveOptions): Promise<Resolution>;
 declare function shapeOf(candidate: Candidate): string;
+type SideMenu = "main-menu" | "quick-access";
+declare function sideMenuDocuments(roots: readonly unknown[]): Map<SideMenu, Document>;
+interface SideMenus {
+    open(): SideMenu | null | undefined;
+    shown(menu: SideMenu): boolean | undefined;
+    subscribe(listener: () => void): () => void;
+    report(): SideMenusReport;
+}
+interface SideMenusDeps {
+    readonly global: object;
+    readonly scope: ClientScope;
+}
+declare function sideMenusOver(deps: SideMenusDeps): SideMenus;
+interface SideMenusReport {
+    readonly store: boolean;
+    readonly windows: readonly SideMenu[];
+    readonly listening: boolean;
+}
 interface SignedInUser {
     readonly steamId: string;
     readonly countryCode?: string;
@@ -1223,6 +1299,10 @@ type SpaceOpening = {
 };
 declare function spaceOver(deps: QuickAccessSpaceDeps): QuickAccessSpace;
 type SpaceRefusal = "not-found" | "closed" | "taken" | "too-narrow" | "no-writer" | "refused";
+declare function submitEntryOf(store: object): {
+    slot: string;
+    entry: Entry;
+} | null;
 interface SystemInfo {
     readonly osVariantId?: string;
     readonly steamUiVersion?: string;
@@ -1253,6 +1333,63 @@ declare function tabPlaceIn(list: readonly unknown[], mark: Mark): number;
 declare function tabRowsOf(content: Element): QuickAccessTabRows | null;
 declare function tabsInList(list: readonly unknown[]): QuickAccessTabName[];
 declare function tabsOver(panelRoot: unknown): QuickAccessTabs;
+declare const TOAST_FRAME: Readonly<{
+    mark: "data-native-toast";
+    drawWithinMs: 1000;
+    recheckMs: 50;
+    missedMax: 3;
+    keysKept: 64;
+}>;
+declare const TOAST_OPENING: Readonly<{
+    verified: readonly {
+        build: string;
+    }[];
+    device: "[Steam Deck";
+    kind: 14;
+    fields: Readonly<{
+        handle: 1;
+        description: 2;
+    }>;
+    handle: "0";
+    ids: Readonly<{
+        first: 2000000000;
+        size: 100000000;
+    }>;
+}>;
+declare const TOAST_VIEW: Readonly<{
+    dismiss: "onDismiss";
+    reference: "refToast";
+}>;
+interface ToastBox {
+    readonly width: number;
+    readonly height: number;
+    readonly insets: Readonly<Record<"top" | "right" | "bottom" | "left", string>>;
+}
+declare function toastBoxOf(view: ToastView): ToastBox | null;
+declare function toastContainerOf(roots: readonly unknown[], shared: Document | null): Element | null;
+type ToastDraw = (frame: ToastFrame) => (() => void) | undefined;
+interface ToastFrame {
+    readonly document: Document;
+    readonly element: HTMLElement;
+    readonly width: number;
+    readonly height: number;
+}
+interface ToastRecord {
+    readonly names: boolean;
+    readonly matches: boolean;
+    readonly durationMs: number | null;
+}
+declare function toastRecordOf(view: ToastView, id: number | null): ToastRecord | null;
+interface ToastView {
+    readonly document: Document;
+    readonly element: Element;
+}
+declare function toastViewIn(container: Element | null): ToastView | null;
+interface ToastWindow {
+    submit(id: number, message: Uint8Array): void;
+    view(): ToastView | null;
+}
+declare function toastWindowOf(global: object, roots: readonly unknown[], shared: Document | null): ToastWindow | null;
 declare function topLevelListOf(value: unknown, parts: MenuParts, props?: GameMenuProps, own?: OwnElement): MenuList | null;
 declare function typesOf(record: unknown): {
     declared: unknown;
@@ -1320,6 +1457,7 @@ export {
   MenuList,
   MenuParts,
   MountedIndex,
+  NativeToastsDeps,
   Outcome,
   OwnElement,
   PANEL_CONTAINER,
@@ -1355,7 +1493,15 @@ export {
   ScreenshotsDeps,
   SearchReason,
   SettingsDeps,
+  SideMenusDeps,
   SystemInfoDeps,
+  TOAST_FRAME,
+  TOAST_OPENING,
+  TOAST_VIEW,
+  ToastBox,
+  ToastRecord,
+  ToastView,
+  ToastWindow,
   ValueKind,
   VerifiedBuild,
   WideState,
@@ -1415,6 +1561,7 @@ export {
   firstHostNode,
   followDocument,
   followSpace,
+  friendGroupOf,
   friendOf,
   friendStoreOver,
   functionMarkers,
@@ -1448,8 +1595,11 @@ export {
   mountedCount,
   mountedRecords,
   mountedTypes,
+  nativeToastsOver,
   navigationNodeOf,
+  notificationStoreOf,
   offersLaunch,
+  openingMessage,
   outputCarries,
   outputShape,
   outsideRoots,
@@ -1462,6 +1612,7 @@ export {
   parameterCountOf,
   placeAbove,
   placesOver,
+  portalContainerOf,
   propsOf,
   prototypesOf,
   quickAccessTabOver,
@@ -1482,10 +1633,13 @@ export {
   settingsOver,
   settleRecord,
   shapeOf,
+  sideMenuDocuments,
+  sideMenusOver,
   signedInUserOf,
   simulateRender,
   slideshowScreenshotsOf,
   spaceOver,
+  submitEntryOf,
   systemInfoOf,
   systemInfoOver,
   tabContentOf,
@@ -1497,6 +1651,11 @@ export {
   tabRowsOf,
   tabsInList,
   tabsOver,
+  toastBoxOf,
+  toastContainerOf,
+  toastRecordOf,
+  toastViewIn,
+  toastWindowOf,
   topLevelListOf,
   typesOf,
   validateCriteriaRecord,

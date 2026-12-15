@@ -73,11 +73,13 @@ describe("importing the package", () => {
       "createDownloadQueue",
       "createFriendStore",
       "createMainWindow",
+      "createNativeToasts",
       "createQuickAccessSections",
       "createQuickAccessSpace",
       "createQuickAccessTab",
       "createRoamingStorage",
       "createScreenshots",
+      "createSideMenus",
       "createSystemInfo",
     ]);
     expect(Object.keys(engine).length).toBeGreaterThan(80);

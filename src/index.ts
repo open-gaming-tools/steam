@@ -18,13 +18,17 @@ import { type DownloadQueue, downloadQueueOver } from "./download-queue";
 import { type FriendStore, friendStoreOver } from "./friend-store";
 import type { OwnElement } from "./game-menu";
 import { type MainWindow, mainWindowOver } from "./main-window";
+import { type NativeToasts, nativeToastsOver } from "./native-toasts";
 import { type QuickAccessSections, sectionsOver } from "./quick-access-sections";
 import { type QuickAccessSpace, followSpace, spaceOver } from "./quick-access-space";
 import { type QuickAccessTab, followDocument, quickAccessTabOver } from "./quick-access-tab";
 import { type RoamingStorage, roamingStorageOver } from "./roaming-storage";
-import { contextScope, globalObject } from "./scope";
+import { contextScope, globalObject, timerAfter } from "./scope";
 import { type Screenshots, screenshotsOver } from "./screenshots";
+import { type SideMenus, sideMenusOver } from "./side-menus";
 import { type SystemInfoReader, systemInfoOver } from "./system-info";
+import { TOAST_OPENING, toastWindowOf } from "./toast-window";
+import { rootContainersOf } from "./tree";
 
 export type {
   AbsentReason,
@@ -110,7 +114,24 @@ export type {
 } from "./app-details";
 export type { AppArt, AppArtReader, ArtKind } from "./app-art";
 export type { DownloadItem, DownloadQueue, DownloadQueueReport } from "./download-queue";
-export type { Friend, FriendStore, FriendStoreReport } from "./friend-store";
+export type {
+  Friend,
+  FriendGroup,
+  FriendStore,
+  FriendStoreReport,
+  PersonaState,
+} from "./friend-store";
+export type { SideMenu, SideMenus, SideMenusReport } from "./side-menus";
+export type {
+  NativeToast,
+  NativeToastOutcome,
+  NativeToastRefusal,
+  NativeToastSend,
+  NativeToasts,
+  NativeToastsReport,
+  ToastDraw,
+  ToastFrame,
+} from "./native-toasts";
 export type { Screenshot, Screenshots, ScreenshotsReport } from "./screenshots";
 export type { ClientTexts, ClientTextsReport } from "./client-texts";
 export type { ClientAddresses, ClientAddressesReport } from "./client-addresses";
@@ -444,12 +465,15 @@ export function createDownloadQueue(options: ClientStoreOptions = {}): DownloadQ
 }
 
 /**
- * Makes a reader of what the user's friends play, now and last.
+ * Makes a reader of the user's friends: who they are, how they show to others and what they play,
+ * the user's own presence and the groups the user made. It only reads.
  *
  * @example
  * ```ts
  * const friends = createFriendStore();
- * friends.friends()?.filter((friend) => friend.playingAppId === 620).length;
+ * friends.friends()?.filter((friend) => friend.state !== "offline").length;
+ * friends.self()?.state; // "online"
+ * const stop = friends.subscribe(() => console.log("a presence changed"));
  * ```
  * @since 0.4.0
  */
@@ -554,6 +578,72 @@ export function createControllers(options: ClientStoreOptions = {}): Controllers
  */
 export function createMainWindow(options: ClientStoreOptions = {}): MainWindow {
   return mainWindowOver({ global: options.global ?? globalObject() });
+}
+
+/**
+ * What `createSideMenus` takes; every option may be left out.
+ * @since 0.4.0
+ */
+export interface SideMenusOptions extends ClientStoreOptions {
+  /** The document of the client's shared context, whose tree draws the menus' windows. */
+  readonly document?: Document;
+}
+
+/**
+ * Makes a reader of whether the client's main menu or its Quick Access shows. It reads the main
+ * window's menu store at each ask, and listens to the two menus' windows only while you do.
+ *
+ * @example
+ * ```ts
+ * const menus = createSideMenus();
+ * menus.open(); // null, "main-menu" or "quick-access"
+ * const stop = menus.subscribe(() => console.log(menus.shown("quick-access")));
+ * ```
+ * @since 0.4.0
+ */
+export function createSideMenus(options: SideMenusOptions = {}): SideMenus {
+  return sideMenusOver({ global: options.global ?? globalObject(), scope: contextScope(options) });
+}
+
+/**
+ * What `createNativeToasts` takes; every option may be left out.
+ * @since 0.4.0
+ */
+export interface NativeToastsOptions extends ClientStoreOptions {
+  /** The document of the client's shared context, whose tree draws the toast window. */
+  readonly document?: Document;
+  /** The client's user agent, which names its build and device; the global one by default. */
+  readonly userAgent?: string;
+}
+
+/**
+ * Makes the toasts drawn in the client's own toast window. A toast hands the client one
+ * notification of a kind that opens its toast window with nothing drawn in it; once the client
+ * shows the window for that notification, when its own queue decides, you draw in a frame laid
+ * over the client's toast. Nothing is asked of the client until you show a toast.
+ *
+ * @example
+ * ```ts
+ * const toasts = createNativeToasts();
+ * const sent = toasts.show({ title: "Library synced" }, (frame) => {
+ *   frame.element.textContent = "Library synced";
+ *   return undefined;
+ * });
+ * if (sent.ok) console.log(await sent.outcome); // "shown", "unknown" or "failed"
+ * ```
+ * @since 0.4.0
+ */
+export function createNativeToasts(options: NativeToastsOptions = {}): NativeToasts {
+  const global = options.global ?? globalObject();
+  const scope = contextScope(options);
+  const roots = () =>
+    scope.document ? rootContainersOf(scope.document).map((root) => root.record) : [];
+  return nativeToastsOver({
+    scope,
+    window: () => toastWindowOf(global, roots(), scope.document),
+    after: timerAfter,
+    start: Math.floor(Math.random() * TOAST_OPENING.ids.size),
+  });
 }
 
 /**

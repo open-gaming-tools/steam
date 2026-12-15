@@ -411,11 +411,13 @@ declare function createControllers(options?: ClientStoreOptions): Controllers;
 declare function createDownloadQueue(options?: ClientStoreOptions): DownloadQueue;
 declare function createFriendStore(options?: ClientStoreOptions): FriendStore;
 declare function createMainWindow(options?: ClientStoreOptions): MainWindow;
+declare function createNativeToasts(options?: NativeToastsOptions): NativeToasts;
 declare function createQuickAccessSections(options: QuickAccessSectionsOptions): QuickAccessSections;
 declare function createQuickAccessSpace(options: QuickAccessSpaceOptions): QuickAccessSpace;
 declare function createQuickAccessTab(options: QuickAccessTabOptions): QuickAccessTab;
 declare function createRoamingStorage(options?: ClientStoreOptions): RoamingStorage;
 declare function createScreenshots(options?: ClientStoreOptions): Screenshots;
+declare function createSideMenus(options?: SideMenusOptions): SideMenus;
 declare function createSystemInfo(options?: ClientStoreOptions): SystemInfoReader;
 interface DownloadItem {
     readonly appId: number;
@@ -430,18 +432,36 @@ interface DownloadQueueReport {
     readonly queue: boolean;
 }
 interface Friend {
+    readonly steamId?: string;
+    readonly name?: string;
+    readonly nickname?: string;
+    readonly state?: PersonaState;
+    readonly inGame?: boolean;
+    readonly avatarUrl?: string;
     readonly avatarHash?: string;
     readonly playingAppId?: number;
     readonly lastSeenPlayingAppId?: number;
     readonly lastSeenPlayingAt?: number;
 }
+interface FriendGroup {
+    readonly id: number;
+    readonly name?: string;
+    readonly memberIds: readonly string[];
+}
 interface FriendStore {
     friends(): readonly Friend[] | undefined;
+    self(): Friend | undefined;
+    groups(): readonly FriendGroup[] | undefined;
+    subscribe(listener: () => void): () => void;
     report(): FriendStoreReport;
 }
 interface FriendStoreReport {
     readonly store: boolean;
     readonly list: boolean;
+    readonly self: boolean;
+    readonly groups: boolean;
+    readonly notice: boolean;
+    readonly registered: boolean;
 }
 interface GameMenu {
     readonly menu: unknown;
@@ -506,7 +526,39 @@ interface MenuList {
     readonly list: readonly unknown[];
     readonly appId: number;
 }
+interface NativeToast {
+    readonly title: string;
+    readonly durationMs?: number;
+    readonly key?: string;
+}
+type NativeToastOutcome = "shown" | "unknown" | "failed";
+type NativeToastRefusal = "unsupported" | "busy" | "duplicate" | "empty" | "failed";
+interface NativeToasts {
+    show(toast: NativeToast, draw: ToastDraw): NativeToastSend;
+    ready(): boolean;
+    subscribe(listener: () => void): () => void;
+    report(): NativeToastsReport;
+}
+type NativeToastSend = {
+    readonly ok: true;
+    readonly outcome: Promise<NativeToastOutcome>;
+    end(): void;
+} | {
+    readonly ok: false;
+    readonly reason: NativeToastRefusal;
+};
+interface NativeToastsOptions extends ClientStoreOptions {
+    readonly document?: Document;
+    readonly userAgent?: string;
+}
+interface NativeToastsReport {
+    readonly window: boolean;
+    readonly opening: boolean;
+    readonly busy: boolean;
+    readonly off: boolean;
+}
 type OwnElement = (element: unknown) => boolean;
+type PersonaState = "offline" | "online" | "busy" | "away" | "snooze" | "looking-to-trade" | "looking-to-play" | "invisible";
 type PlaceName = "quickAccess" | "gameMenu" | "quickAccessTabs";
 type PlaceReason = "not-read" | "not-found" | "several-candidates" | "confirmation-failed" | "unverified" | "no-tree" | "not-reached";
 interface PlaceReport {
@@ -716,6 +768,21 @@ type SettingsWrite = {
     readonly ok: false;
     readonly reason: SettingsRefusal;
 };
+type SideMenu = "main-menu" | "quick-access";
+interface SideMenus {
+    open(): SideMenu | null | undefined;
+    shown(menu: SideMenu): boolean | undefined;
+    subscribe(listener: () => void): () => void;
+    report(): SideMenusReport;
+}
+interface SideMenusOptions extends ClientStoreOptions {
+    readonly document?: Document;
+}
+interface SideMenusReport {
+    readonly store: boolean;
+    readonly windows: readonly SideMenu[];
+    readonly listening: boolean;
+}
 interface SignedInUser {
     readonly steamId: string;
     readonly countryCode?: string;
@@ -743,6 +810,13 @@ interface SystemInfoReport {
     readonly info: boolean;
     readonly displayNotice: boolean;
     readonly displayRegistered: boolean;
+}
+type ToastDraw = (frame: ToastFrame) => (() => void) | undefined;
+interface ToastFrame {
+    readonly document: Document;
+    readonly element: HTMLElement;
+    readonly width: number;
+    readonly height: number;
 }
 type WindowMove = {
     readonly ok: true;
@@ -825,6 +899,7 @@ export {
   DownloadQueue,
   DownloadQueueReport,
   Friend,
+  FriendGroup,
   FriendStore,
   FriendStoreReport,
   GameMenu,
@@ -836,7 +911,15 @@ export {
   MemberProps,
   MemberReport,
   MenuList,
+  NativeToast,
+  NativeToastOutcome,
+  NativeToastRefusal,
+  NativeToastSend,
+  NativeToasts,
+  NativeToastsOptions,
+  NativeToastsReport,
   OwnElement,
+  PersonaState,
   PlaceName,
   PlaceReason,
   PlaceReport,
@@ -871,12 +954,18 @@ export {
   ScreenshotsReport,
   SettingsRefusal,
   SettingsWrite,
+  SideMenu,
+  SideMenus,
+  SideMenusOptions,
+  SideMenusReport,
   SignedInUser,
   SpaceOpening,
   SpaceRefusal,
   SystemInfo,
   SystemInfoReader,
   SystemInfoReport,
+  ToastDraw,
+  ToastFrame,
   WindowMove,
   WindowMoveRefusal,
   createAccountStore,
@@ -898,10 +987,12 @@ export {
   createDownloadQueue,
   createFriendStore,
   createMainWindow,
+  createNativeToasts,
   createQuickAccessSections,
   createQuickAccessSpace,
   createQuickAccessTab,
   createRoamingStorage,
   createScreenshots,
+  createSideMenus,
   createSystemInfo,
 };
