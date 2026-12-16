@@ -8,6 +8,7 @@ import {
   type QuickAccessAnchor,
   type QuickAccessTabName,
   type QuickAccessTabs,
+  SECTION_MARK,
 } from "../src/quick-access-tabs";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -310,6 +311,45 @@ describe("the Quick Access sections", () => {
     expect(sections.offer("performance", "after-overlay-level")).toBe("lost");
     levelBlock(performance);
     expect(sections.offer("performance", "after-overlay-level")).toBe("lost");
+    sections.stop();
+  });
+
+  it("keep the node after the level control while its tab shows, placed only once", async () => {
+    const c = client();
+    const performance = tabPanel(1);
+    levelBlock(performance);
+    const block = performance.lastElementChild as HTMLElement;
+    showTab(performance, true);
+    showTab(block, true);
+    c.holders.performance = performance;
+    const sections = sectionsOf(c);
+    sections.subscribe(() => {});
+    sections.draw("performance", "after-overlay-level", <Rows label="level" />);
+    await panel(true);
+    const [element] = placed();
+    expect(element?.parentElement).toBe(block);
+    expect(element?.previousElementSibling?.querySelector('[role="slider"]')).not.toBeNull();
+
+    const sectionsIn = (nodes: NodeList) =>
+      Array.from(nodes).filter((node) => (node as Element).hasAttribute?.(SECTION_MARK)).length;
+    let comings = 0;
+    let goings = 0;
+    const counted = new MutationObserver((records) => {
+      for (const record of records) {
+        comings += sectionsIn(record.addedNodes);
+        goings += sectionsIn(record.removedNodes);
+      }
+    });
+    counted.observe(performance, { childList: true, subtree: true });
+    for (let i = 0; i < 30; i++) {
+      await act(async () => sized.forEach((heard) => heard()));
+      await act(async () => void (performance.children[1] as Element).append("."));
+    }
+    await settle();
+    counted.disconnect();
+    expect([comings, goings]).toEqual([0, 0]);
+    expect(placed()).toEqual([element]);
+    expect(sections.offer("performance", "after-overlay-level")).toBe(true);
     sections.stop();
   });
 

@@ -172,15 +172,21 @@ export function tabRowsOf(content: Element): QuickAccessTabRows | null {
   return { holder: at, rows: Array.from(at.children) };
 }
 
+// The attribute on the element each section of the package's is drawn in, from any copy of it.
+export const SECTION_MARK = "data-quick-access-section";
+
 const holds = (row: Element | null, selector: string): boolean =>
   row?.querySelector(selector) != null;
 
 // A separator between rows holds nothing.
 const isEmpty = (element: Element): boolean => element.childNodes.length === 0;
 
+// A section a host drew among the rows is not one of the client's.
+const isClients = (element: Element): boolean => !element.hasAttribute(SECTION_MARK);
+
 function nextFilled(row: Element): Element | null {
   let next = row.nextElementSibling;
-  while (next && isEmpty(next)) next = next.nextElementSibling;
+  while (next && (isEmpty(next) || !isClients(next))) next = next.nextElementSibling;
   return next;
 }
 
@@ -192,11 +198,14 @@ const isLevelControl = (row: Element): boolean => {
 /**
  * In the performance tab, the level control's row: among the rows each of its blocks holds, the
  * first with a slider whose next row holds a button and no slider, the one that switches the
- * tab's view.
+ * tab's view. Sections drawn among the rows are neither blocks, rows nor the next row.
  * @category Quick Access tabs
  */
 export const overlayLevelOf = (rows: QuickAccessTabRows): Element | null =>
-  rows.rows.flatMap((block) => Array.from(block.children)).find(isLevelControl) ?? null;
+  rows.rows
+    .filter(isClients)
+    .flatMap((block) => Array.from(block.children).filter(isClients))
+    .find(isLevelControl) ?? null;
 
 /**
  * Where a section goes at an anchor among a tab's rows: `top` before the first row that holds

@@ -177,7 +177,8 @@ navigation: the client's React context and the value the tab's rows receive from
 section's content inside that context with that value and its focusable elements join the tab's
 navigation. The point holds for the tab's current render: ask again after the tab draws anew. It
 also answers `no-level-control`, or `no-navigation` when no context above the rows gives the tab's
-navigation node.
+navigation node. Sections placed by `createQuickAccessSections`, from any copy of the package, are
+not taken for the tab's rows.
 
 `quickAccessTabs` is verified on one client build so far, the one its report line names. `gameMenu`
 is found only by a read made while a game menu shows, and stays found. `ownElement` tells the

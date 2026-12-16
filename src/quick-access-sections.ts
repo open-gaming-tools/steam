@@ -6,12 +6,13 @@
 // package at the same anchor share its place in one order, read from the marks on their elements.
 import type { ClientPlaces } from "./client-places";
 import { readProperty } from "./inspect";
-import type {
-  QuickAccessAnchor,
-  QuickAccessAnchorPoint,
-  QuickAccessTabMiss,
-  QuickAccessTabName,
-  QuickAccessTabs,
+import {
+  type QuickAccessAnchor,
+  type QuickAccessAnchorPoint,
+  type QuickAccessTabMiss,
+  type QuickAccessTabName,
+  type QuickAccessTabs,
+  SECTION_MARK,
 } from "./quick-access-tabs";
 
 /** Why an anchor takes no node now: the tabs place not read yet, not handed out on this build, or
@@ -76,7 +77,6 @@ export interface SectionsDeps {
   readonly root: (element: Element) => unknown;
 }
 
-const MARK = "data-quick-access-section";
 const ORDER = "data-quick-access-section-order";
 const ARRIVAL = "data-quick-access-section-arrival";
 
@@ -208,7 +208,7 @@ function close(s: State): void {
 
 // One of the package's elements, placed now or just taken away.
 const ours = (s: State, node: Node) =>
-  (node as Partial<Element>).hasAttribute?.(MARK) === true ||
+  (node as Partial<Element>).hasAttribute?.(SECTION_MARK) === true ||
   Array.from(s.placed.values()).some((at) => at.element.contains(node));
 
 // A change of the client's, not one of the nodes' own drawing or placing.
@@ -270,7 +270,7 @@ function follow(s: State, next: Document | undefined): void {
 
 function made(s: State, key: string, page: Document): Placed | undefined {
   const element = page.createElement("div");
-  element.setAttribute(MARK, key);
+  element.setAttribute(SECTION_MARK, key);
   let root: unknown;
   tried(() => {
     root = s.deps.root(element);
@@ -299,7 +299,8 @@ const rankOf = (element: Element): Rank => ({
 const goesAfter = (one: Rank, other: Rank) =>
   one.order === other.order ? one.arrival > other.arrival : one.order > other.order;
 
-const isSection = (element: Element | null, key: string) => element?.getAttribute(MARK) === key;
+const isSection = (element: Element | null, key: string) =>
+  element?.getAttribute(SECTION_MARK) === key;
 
 // The client's own node the anchor's sections sit before: the point's, past any of theirs.
 function endOf(key: string, before: Element | null): Element | null {
