@@ -286,14 +286,26 @@ describe("the space beside the panel", () => {
 
   it("gives the focus back to the main window once the panel hides after its menu", async () => {
     const w = await world();
-    const { focusMain, change } = await menuOver(w);
+    const { space, focusMain, change } = await menuOver(w);
     mainFocused(false);
 
     await closeOver(w);
     await change();
+    expect(space.state()).toBe("closed");
     w.panel.panelDocument.dispatchEvent(new Event("visibilitychange"));
     expect(focusMain).not.toHaveBeenCalled();
     panelHides(w);
+    panelHides(w);
+    expect(focusMain).toHaveBeenCalledOnce();
+  });
+
+  it("hears the panel's document once though the menus tell the close twice", async () => {
+    const w = await world();
+    const { focusMain } = await menuOver(w);
+    mainFocused(false);
+
+    await closeOver(w);
+    await React.act(() => w.panel.menus.hide());
     panelHides(w);
     expect(focusMain).toHaveBeenCalledOnce();
   });

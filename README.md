@@ -323,7 +323,8 @@ narrow, its window turns too small or another tab of the strip is selected. `sub
 of those. At its end the space turns the panel narrow again if it is still wide; a second `undo()`,
 or one after the client ended the space, does nothing, so a panel the client turned wide later
 stays wide. While the space is open it follows the box and the panel's window with observers of
-its own, and takes them off at its end; nothing is followed while it is closed.
+its own, and takes them off at its end. Nothing is followed while it is closed, except the panel's
+window after it closed over a menu, heard only until it hides.
 
 A list or menu the panel shows over the space, as a dropdown of your column opens, does not end
 it. The client turns the panel narrow as that menu hides; while the space is open, the space asks
@@ -332,10 +333,11 @@ that hides as the panel closes leaves the wide state to the client, and the spac
 panel.
 
 The client hides that menu itself when the panel closes over it, but then leaves the focus in the
-panel's hidden window: no window has it, and the controller's buttons open nothing. While the space
-is open, once the panel's window has hidden, it asks the client to focus its main window, as after
-any other close. A menu of the panel's own shown without the space leaves the client the same way
-when the panel closes over it.
+panel's hidden window: no window has it, and the controller's buttons open nothing. When the panel
+closes over such a menu with the space open, the space, by then ended, hears the panel's window
+until it hides and asks the client to focus its main window, as after any other close. A menu of
+the panel's own shown without the space leaves the client the same way when the panel closes over
+it.
 
 ## Native toasts
 
