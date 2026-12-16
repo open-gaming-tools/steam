@@ -172,7 +172,7 @@ export function tabRowsOf(content: Element): QuickAccessTabRows | null {
   return { holder: at, rows: Array.from(at.children) };
 }
 
-// The attribute on the element each section of the package's is drawn in, from any copy of it.
+// Marks the element each section is drawn in, for sections from any copy of the package.
 export const SECTION_MARK = "data-quick-access-section";
 
 const holds = (row: Element | null, selector: string): boolean =>
