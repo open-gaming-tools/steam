@@ -312,12 +312,14 @@ describe("the space beside the panel", () => {
 
   it("gives the focus back at once when the panel hid before its menu", async () => {
     const w = await world();
-    const { focusMain } = await menuOver(w);
+    const { space, focusMain } = await menuOver(w);
+    const states: string[] = [];
+    focusMain.mockImplementation(() => states.push(space.state()));
     mainFocused(false);
     panelHides(w);
 
     await closeOver(w);
-    expect(focusMain).toHaveBeenCalledOnce();
+    expect(states).toEqual(["open"]);
   });
 
   it("leaves the focus alone where the main window has it", async () => {

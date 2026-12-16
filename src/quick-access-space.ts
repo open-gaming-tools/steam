@@ -120,8 +120,6 @@ interface SpaceState {
 }
 
 const SELECTED_TAB = '[role="tab"][aria-selected="true"]';
-// The panel's documents heard until they hide, after the panel closed over a menu of its own.
-const hiding = new WeakSet<Document>();
 const KEY_LINKS = 8;
 
 // The key of the record that draws a tab of the strip.
@@ -241,21 +239,24 @@ function hold(s: SpaceState, room: Room, setWide: (wide: boolean) => void): Held
   return held;
 }
 
+// The panel's documents heard until they hide. A document already heard is not heard twice, so
+// the client is asked once.
+const HEARD_PANELS = new WeakSet<Document>();
+
 // The client hides a menu of the panel's own as the panel closes, and then leaves the focus in the
 // panel's window, which hides, instead of giving it to the main window as after any other close.
-// Once the panel's window is hidden, the client is asked to focus the main window. A document
-// already heard is not heard twice, so the client is asked once.
+// Once the panel's window is hidden, the client is asked to focus the main window.
 function refocusMain(s: SpaceState, held: Held): void {
   const panel = held.box.panelDocument();
   const main = held.box.element()?.ownerDocument;
-  if (!panel || !main || hiding.has(panel)) return;
+  if (!panel || !main || HEARD_PANELS.has(panel)) return;
   const hidden = () => {
     if (panel.visibilityState !== "hidden") return;
-    hiding.delete(panel);
+    HEARD_PANELS.delete(panel);
     panel.removeEventListener("visibilitychange", hidden);
     if (!main.hasFocus()) quietly(s.deps.focusMain);
   };
-  hiding.add(panel);
+  HEARD_PANELS.add(panel);
   panel.addEventListener("visibilitychange", hidden);
   hidden();
 }
