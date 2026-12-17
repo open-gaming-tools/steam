@@ -33,19 +33,29 @@ const OUTPUTS_DESCRIBED = 8;
  */
 export const RETRIES = 8;
 
-/** @category Resolution */
+/**
+ * How a record is resolved.
+ * @category Resolution
+ */
 export interface ResolveOptions {
+  /** A clock in milliseconds. */
   readonly now: () => number;
-  // Says what was left when a record resolves to nothing, as a diagnosis wants.
+  /** Says what was left when a record resolves to nothing, as a diagnosis wants. */
   readonly describe: boolean;
-  // Stands in for the record's own confirmation.
+  /** Stands in for the record's own confirmation. */
   readonly confirmWith?: typeof confirm;
 }
 
-/** @category Resolution */
+/**
+ * What a record resolved to.
+ * @category Resolution
+ */
 export interface Resolution {
+  /** The value found, or why none. */
   readonly outcome: Outcome;
+  /** The confirmation's answer; null when no candidate reached it. */
   readonly confirmation: ConfirmationResult | null;
+  /** What the search and the confirmation noted, in short sentences. */
   readonly notes: readonly string[];
 }
 

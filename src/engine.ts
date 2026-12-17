@@ -1,6 +1,22 @@
 // What the reader is built from, for a host that composes a wider port over the same engine.
+export {
+  type AccountStoreDeps,
+  accountStoreOver,
+  knownAccountOf,
+  signedInUserOf,
+} from "./account-store";
+export { type AppArtDeps, appArtOf, appArtOver } from "./app-art";
+export {
+  type AppDetailsDeps,
+  appDescriptionsOf,
+  appDetailsOf,
+  appDetailsOver,
+} from "./app-details";
 export { appIdOf, isAppId } from "./app-id";
+export { launchApp, offersLaunch } from "./app-launch";
 export { lifetimeOf } from "./app-lifecycle";
+export { type AppStoreDeps, achievementsOf, appOverviewOf, appStoreOver } from "./app-store";
+export { type BatteryDeps, batteryOver, batteryReportOf } from "./battery";
 export { clientBuildOf } from "./build";
 export {
   type ButtonCodes,
@@ -8,15 +24,33 @@ export {
   RECORDED_CODES,
   buttonCodesFrom,
 } from "./button-codes";
-export { PLACES_READ_ALONE, type PlacesDeps, placesOver } from "./client-places";
+export { type ClassMap, classMapOf, classMapsOf, holdsKeys } from "./class-maps";
+export { type ClientAddressesDeps, clientAddressesOver } from "./client-addresses";
+export {
+  CLASS_GROUPS,
+  type ClassesDeps,
+  RECORDED_CLASSES,
+  type RecordedClasses,
+  classesOver,
+} from "./client-classes";
+export { PLACES_READ_ALONE, type PlacesDeps, boxRootOf, placesOver } from "./client-places";
+export { type ClientReactDeps, clientReactOver } from "./client-react";
 export {
   type IdleTimer,
   type SettingsDeps,
   idleTimeoutsMessage,
   idleTimeoutsOf,
   settingsOver,
+  slideshowScreenshotsOf,
 } from "./client-settings";
+export { type ClientTextsDeps, clientTextOf, clientTextsOver } from "./client-texts";
 export { type PluginRoot, type ReaderDeps, outsideRoots, readerOver } from "./client-ui";
+export {
+  type CollectionStoreDeps,
+  collectionAppIdsOf,
+  collectionOf,
+  collectionStoreOver,
+} from "./collection-store";
 export {
   type ConfirmationContext,
   type ConfirmationResult,
@@ -26,6 +60,7 @@ export {
   confirm,
   documentHasRecord,
 } from "./confirm";
+export { type ControllersDeps, controllersOver } from "./controllers";
 export type {
   Confirmation,
   CriteriaGroup,
@@ -60,7 +95,14 @@ export {
   resolveRecord,
 } from "./criteria-evaluation";
 export { type CustomCriterionKeys, validateCriteriaRecord } from "./criteria-validation";
+export { type DownloadQueueDeps, downloadItemOf, downloadQueueOver } from "./download-queue";
 export { fingerprintOf } from "./fingerprint";
+export {
+  type FriendStoreDeps,
+  friendGroupOf,
+  friendOf,
+  friendStoreOver,
+} from "./friend-store";
 export {
   GAME_MENU_PROPS,
   GAME_MENU_RECORD,
@@ -94,6 +136,15 @@ export {
   readProperty,
   renderSlot,
 } from "./inspect";
+export { type MainWindowDeps, focusAppRoot, mainWindowOver } from "./main-window";
+export { type NativeToastsDeps, TOAST_FRAME, nativeToastsOver } from "./native-toasts";
+export {
+  CLIENT_KEYBOARD,
+  type OnScreenKeyboardDeps,
+  onScreenKeyboardOver,
+} from "./on-screen-keyboard";
+export { portalContainerOf } from "./portals";
+export { navigationNodeOf } from "./navigation-node";
 export { CODES_BUILDS, MEMBER_RECORDS, READ_ALONE, RELIED_PROPS } from "./members";
 export {
   type MountedIndex,
@@ -113,6 +164,8 @@ export {
 } from "./mounted";
 export {
   PANEL_LIST_INPUTS,
+  PANEL_CONTAINER,
+  PANEL_MENUS,
   PANEL_ROOT,
   PANEL_ROOT_RECORD,
   type PanelChain,
@@ -122,9 +175,13 @@ export {
   committedRoot,
   panelChain,
   panelDocumentOf,
+  panelMenusOf,
   readPanel,
   rootCommitted,
+  type WideState,
+  wideStateOf,
 } from "./quick-access";
+export { type QuickAccessSpaceDeps, followSpace, spaceOver } from "./quick-access-space";
 export {
   QUICK_ACCESS_TABS_RECORD,
   QUICK_ACCESS_TAB_KEYS,
@@ -133,9 +190,20 @@ export {
   tabContentOf,
   tabNavigationOf,
   tabRowsOf,
+  panelRootOf,
   tabsInList,
   tabsOver,
 } from "./quick-access-tabs";
+export {
+  QUICK_ACCESS_TAB_MARK,
+  type QuickAccessTabDeps,
+  followDocument,
+  quickAccessTabOver,
+  tabKeyFor,
+  tabKeyOf,
+  tabMarkOf,
+  tabPlaceIn,
+} from "./quick-access-tab";
 export {
   RETRIES,
   type Resolution,
@@ -145,8 +213,28 @@ export {
   settleRecord,
   shapeOf,
 } from "./resolve";
+export { type RoamingStorageDeps, roamingStorageOver } from "./roaming-storage";
 export { type ClientScope, contextScope } from "./scope";
+export { type ScreenshotsDeps, screenshotOf, screenshotsOver } from "./screenshots";
+export { type SideMenusDeps, sideMenuDocuments, sideMenusOver } from "./side-menus";
 export { type DispatcherSlot, dispatcherSlotOf, simulateRender } from "./simulate";
+export { type SystemInfoDeps, systemInfoOf, systemInfoOver } from "./system-info";
+export {
+  TOAST_OPENING,
+  TOAST_VIEW,
+  type ToastBox,
+  type ToastRecord,
+  type ToastView,
+  type ToastWindow,
+  notificationStoreOf,
+  openingMessage,
+  submitEntryOf,
+  toastBoxOf,
+  toastContainerOf,
+  toastRecordOf,
+  toastViewIn,
+  toastWindowOf,
+} from "./toast-window";
 export {
   type RootContainer,
   containerRecordOf,

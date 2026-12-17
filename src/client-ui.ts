@@ -64,7 +64,7 @@ export interface ClientUiReport {
   readonly reactVersion: string | null;
   /** Whether the React given is the one the client's own components were drawn with. */
   readonly clientsReact: boolean;
-  /** How many reads have run. */
+  /** How many reads were made. */
   readonly reads: number;
   /** The mounted records the last read indexed. */
   readonly records: number;
@@ -125,14 +125,25 @@ export interface ClientUi {
  */
 export type PluginRoot = (element: Element) => boolean;
 
-/** @category Readers */
+/**
+ * What the reader of the client's components is made over.
+ * @category Readers
+ */
 export interface ReaderDeps {
-  // The React the caller draws with.
+  /** The React the caller draws with. */
   readonly react: unknown;
+  /** The document, user agent and clock the reader reads by. */
   readonly scope: ClientScope;
+  /** Tells the elements a plugin draws under, which are never taken as the client's. */
   readonly pluginRoot?: PluginRoot;
+  /**
+   * The members' records; the package's own by default. Each is validated once, as the reader is
+   * made.
+   */
   readonly records?: readonly CriteriaRecord[];
+  /** The member table, each member's path and relied props; the package's own by default. */
   readonly relied?: readonly ReliedMember[];
+  /** The client builds the button codes are verified on; the package's own by default. */
   readonly codesBuilds?: readonly VerifiedBuild[];
 }
 
@@ -499,7 +510,10 @@ function reportOf(state: ReadState): ClientUiReport {
   };
 }
 
-/** @category Readers */
+/**
+ * The reader of the client's components, over the React, scope and records given.
+ * @category Readers
+ */
 export function readerOver(deps: ReaderDeps): ClientUi {
   const relied = deps.relied ?? RELIED_PROPS;
   const state: ReadState = {
@@ -517,7 +531,7 @@ export function readerOver(deps: ReaderDeps): ClientUi {
     codes: null,
   };
   const listeners = new Set<() => void>();
-  let running: Promise<ClientUiReport> | null = null;
+  let nextReport: Promise<ClientUiReport> | null = null;
 
   const reportFailure = (path: string, detail: string): void => {
     const member = state.members.find((held) => held.path === path);
@@ -554,12 +568,12 @@ export function readerOver(deps: ReaderDeps): ClientUi {
       return map;
     },
     read: () => {
-      if (running) return running;
+      if (nextReport) return nextReport;
       if (!state.members.some(wanted)) return Promise.resolve(reportOf(state));
-      running = read().finally(() => {
-        running = null;
+      nextReport = read().finally(() => {
+        nextReport = null;
       });
-      return running;
+      return nextReport;
     },
     report: () => reportOf(state),
     subscribe: (listener) => {

@@ -9,6 +9,8 @@ import {
   QUICK_ACCESS_TABS_RECORD,
   type QuickAccessAnchorPoint,
   type QuickAccessTabRows,
+  overlayLevelOf,
+  SECTION_MARK,
   tabNavigationOf,
   tabRowsOf,
 } from "../src/quick-access-tabs";
@@ -169,7 +171,7 @@ describe("the Quick Access tabs", () => {
     await places.read();
     const tabs = places.quickAccessTabs;
     const drawn = panel.panelDocument.body.innerHTML;
-    const anchors = ["top", "end", "after-overlay-level"] as const;
+    const anchors = ["top", "end", "before-overlay-level", "after-overlay-level"] as const;
     const first = anchors.map((anchor) => pointOf(tabs?.anchor("performance", anchor)));
     const again = anchors.map((anchor) => pointOf(tabs?.anchor("performance", anchor)));
     for (const [i, point] of first.entries()) {
@@ -194,6 +196,78 @@ describe("the Quick Access tabs", () => {
     block.prepend(block.children[2] as Element);
     expect(anchorPlaceOf(rows, "after-overlay-level")).toBeNull();
     expect(anchorPlaceOf({ holder, rows: [] }, "top")).toEqual({ holder, before: null });
+  });
+
+  it("finds the level control with sections drawn among the rows, and takes none for a row", () => {
+    const holder = document.createElement("div");
+    holder.innerHTML = [
+      "<div></div>",
+      `<div ${SECTION_MARK}="performance/top">`,
+      '<p><i role="slider"></i></p><p><button></button></p></div>',
+      '<div><p>b</p><p><i role="slider"></i></p>',
+      `<div ${SECTION_MARK}="performance/after-overlay-level"><p>s</p></div>`,
+      `<div ${SECTION_MARK}="performance/after-overlay-level"><p><i role="slider"></i></p></div>`,
+      "<div></div><p><button></button></p></div>",
+    ].join("");
+    const rows = { holder, rows: Array.from(holder.children) };
+    const block = holder.children[2] as Element;
+    expect(overlayLevelOf(rows)).toBe(block.children[1]);
+    expect(anchorPlaceOf(rows, "after-overlay-level")).toEqual({
+      holder: block,
+      before: block.children[2],
+    });
+  });
+
+  it("keeps the level control's point with a section at it in the client's tab", async () => {
+    mountClient(quickAccessPanel().draw({ mounted: [5] }));
+    const places = reader();
+    await places.read();
+    const tabs = places.quickAccessTabs;
+    const level = tabs?.overlayLevel() as Element;
+    const section = document.createElement("div");
+    section.setAttribute(SECTION_MARK, "performance/after-overlay-level");
+    section.innerHTML = "<p>s</p>";
+    level.after(section);
+    expect(tabs?.overlayLevel()).toBe(level);
+    const after = pointOf(tabs?.anchor("performance", "after-overlay-level"));
+    expect(after.holder).toBe(level.parentElement);
+    expect(after.before).toBe(section);
+  });
+
+  it("puts the point before the level control right before its row, past sections there", () => {
+    const holder = document.createElement("div");
+    holder.innerHTML = [
+      "<div></div>",
+      '<div><p>b</p><div></div><p><i role="slider"></i></p>',
+      "<div></div><p><button></button></p></div>",
+    ].join("");
+    const rows = { holder, rows: Array.from(holder.children) };
+    const block = holder.children[1] as Element;
+    const level = block.children[2] as Element;
+    expect(anchorPlaceOf(rows, "before-overlay-level")).toEqual({ holder: block, before: level });
+    const section = document.createElement("div");
+    section.setAttribute(SECTION_MARK, "performance/before-overlay-level");
+    section.innerHTML = '<p><i role="slider"></i></p><p><button></button></p>';
+    level.before(section);
+    expect(overlayLevelOf(rows)).toBe(level);
+    expect(anchorPlaceOf(rows, "before-overlay-level")).toEqual({ holder: block, before: level });
+    level.querySelector('[role="slider"]')?.remove();
+    expect(anchorPlaceOf(rows, "before-overlay-level")).toBeNull();
+  });
+
+  it("puts the point before the level control in the client's tab", async () => {
+    mountClient(quickAccessPanel().draw({ mounted: [0, 5] }));
+    const places = reader();
+    await places.read();
+    const tabs = places.quickAccessTabs;
+    const level = tabs?.overlayLevel() as Element;
+    const before = pointOf(tabs?.anchor("performance", "before-overlay-level"));
+    expect(before.holder).toBe(level.parentElement);
+    expect(before.before).toBe(level);
+    expect(before.navigation.value).toBe(
+      pointOf(tabs?.anchor("performance", "top")).navigation.value,
+    );
+    expect(tabs?.anchor("notifications", "before-overlay-level")).toBe("no-level-control");
   });
 
   it("says why an anchor has no point", async () => {

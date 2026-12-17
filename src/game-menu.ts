@@ -18,10 +18,16 @@ export const GAME_MENU_PROPS = Object.freeze({
   apps: "rgApps",
 });
 
-/** @category Game menu */
+/**
+ * The names of the props a game menu's parts receive.
+ * @category Game menu
+ */
 export interface GameMenuProps {
+  /** The prop that holds the app's overview. */
   readonly overview: string;
+  /** The overview's member that holds the app's id. */
   readonly appId: string;
+  /** The prop that holds the list of target apps. */
   readonly apps: string;
 }
 
@@ -30,7 +36,9 @@ export interface GameMenuProps {
  * @category Game menu
  */
 export interface MenuParts {
+  /** The component of an entry. */
   readonly entry: unknown;
+  /** The component of a submenu. */
   readonly submenu: unknown;
 }
 
@@ -63,7 +71,10 @@ const read = (holder: unknown, name: string): unknown =>
     ? (holder as Record<string, unknown>)[name]
     : undefined;
 
-/** @category Game menu */
+/**
+ * The app id an overview holds; null when it holds none.
+ * @category Game menu
+ */
 export function appOfOverview(overview: unknown, props: GameMenuProps = GAME_MENU_PROPS) {
   const id = read(overview, props.appId);
   return isAppId(id) ? id : null;

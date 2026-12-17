@@ -18,12 +18,24 @@ plugin that draws in the client can use the client's rows and the gamepad's focu
 where the client holds the Quick Access panel, the rows of its own Quick Access tabs and the parts
 of its game menu, tells when apps start and stop, the system sleeps and wakes and the user goes
 idle, reads and writes how long the client waits before its own screensaver shows and before it
-suspends, and tells whether that screensaver shows.
+suspends, tells whether that screensaver shows, whether the main menu or the Quick Access shows, and
+finds the mark the client draws on game art for how well a game runs on the device. It shows a toast
+of yours in the client's own toast window and opens the client's on-screen keyboard for a field of
+yours. It also reads the client's stores and state: the apps it knows, the user's collections, the
+account, friends and their presence, downloads, screenshots, controllers, the battery, the main
+window and the client's own texts.
 
 It replaces no function and adds no global. To confirm a component it runs it once outside the
 client's tree; while that lasts it puts its own dispatcher in React's hooks slot, and gives the slot
-back as it found it. To tell the apps' lifecycle it registers with the client, only while you
-listen. It writes the client's idle timeouts only when you send them. Apart from that it only reads.
+back as it found it. To tell the apps' lifecycle and the client's other notices it registers with
+the client, only while you listen, and with the panel's menus while the space beside the Quick
+Access panel is open. It writes the client's idle timeouts only when you send them, asks the client
+to draw the panel wide only while the space beside it is open (as you open it, and again each time
+a menu of the panel's own hides), asks the client to focus its main window only when the panel
+closes over such a menu with the space open, hands the client a notification only when you show a
+toast, shows the client's on-screen keyboard only when you open it for a field, and asks the client
+to load an app's details only when you ask. Apart from that it only reads.
+
 A component it cannot tie to the client is left out, with the reason, and you draw your own piece in
 its place.
 
@@ -159,18 +171,240 @@ it; `read()` again finds the new one. A tab's rows are drawn only once the tab w
 `rows(tab)` answers why it has none: `not-in-strip`, `not-mounted`, `no-rows` or `gone`.
 
 `anchor(tab, anchor)` takes `top`, before the tab's first row that holds anything, `end`, after its
-last, or `after-overlay-level`, right after the level control's row. It gives the element your
-section's own element goes into, the child it goes before (null for last), and the tab's gamepad
-navigation: the client's React context and the value the tab's rows receive from it. Render your
-section's content inside that context with that value and its focusable elements join the tab's
-navigation. The point holds for the tab's current render: ask again after the tab draws anew. It
-also answers `no-level-control`, or `no-navigation` when no context above the rows gives the tab's
-navigation node.
+last, `before-overlay-level`, right before the level control's row, or `after-overlay-level`, right
+after it. It gives the element your section's own element goes into, the child it goes before (null
+for last), and the tab's gamepad navigation: the client's React context and the value the tab's rows
+receive from it. Render your section's content inside that context with that value and its focusable
+elements join the tab's navigation. The point holds for the tab's current render: ask again after
+the tab draws anew. It also answers `no-level-control`, or `no-navigation` when no context above the
+rows gives the tab's navigation node. Sections placed by `createQuickAccessSections`, from any copy
+of the package, are not taken for the tab's rows.
 
 `quickAccessTabs` is verified on one client build so far, the one its report line names. `gameMenu`
 is found only by a read made while a game menu shows, and stays found. `ownElement` tells the
 entries you put in a menu's list yourself, so they are not counted. `places.report()` says why a
 place is absent, by the same reasons, and the client builds its reading was verified on.
+
+## Quick Access sections
+
+To put a node of your own at an anchor of a client tab, without following the panel yourself,
+hand the places reader, the client's React and a way to make one of its roots to
+`createQuickAccessSections`:
+
+```tsx
+import { createClientPlaces, createQuickAccessSections } from "@open-gaming-tools/steam";
+
+const sections = createQuickAccessSections({
+  places: createClientPlaces(),
+  react: React,
+  root: (element) => ReactDOM.createRoot(element),
+});
+sections.offer("quick-settings", "top"); // true, or why not
+sections.draw("quick-settings", "top", <MyRows />);
+sections.draw("quick-settings", "top", null); // takes it away
+```
+
+A node shows only while the open panel shows its tab: it is mounted anew at each showing, drawn in
+an element of its own at the anchor's point and inside the tab's navigation, and put back at the
+point when the client draws the tab again. With the panel closed nothing stays in the client's tabs,
+and only the panel window's visibility is heard, while a node is drawn or a listener is subscribed;
+an opening that finds the tabs place missing asks the places reader to read again. `offer` answers
+`not-read`, `unverified`, `not-found`, `gone`, `not-in-strip`, `not-mounted` (the performance tab
+not drawn since the client started, before its level control was found), `no-level-control`, or
+`lost`: the anchor was missing from its shown tab, and stays out for the life of these sections.
+`subscribe` hears when an answer may have changed. Nothing is read before the first call.
+
+Several plugins, each with its own copy of this package, can draw at the same anchor. Their nodes
+share the place in one order that every copy keeps: a lower `order` first, then the one drawn
+earlier. A node with no `order` counts as 0, and drawing another node keeps its turn.
+
+```tsx
+sections.draw("quick-settings", "top", <MyRows />, { order: -1 }); // before the others
+```
+
+## A Quick Access tab of your own
+
+`createQuickAccessTab` puts a tab of your own in the strip, after the performance tab, with an
+icon, an accessible name and the panel it shows. The client draws it as one of its own: the strip's
+button and its focus, the panel while the tab is selected, back to leave.
+
+```tsx
+import { createClientPlaces, createQuickAccessTab } from "@open-gaming-tools/steam";
+
+const tab = createQuickAccessTab({ places: createClientPlaces(), id: "my-plugin" });
+tab.show({ icon: <MyIcon />, label: "My plugin", panel: <MyPanel /> }); // "shown"
+tab.show({ icon: <MyIcon />, label: "My plugin", panel: <OtherPanel /> }); // same place
+tab.remove(); // when the plugin stops too
+```
+
+Draw the icon, the panel and the optional `title` above it with the client's React. The tab's key
+comes from its `id` and stays the same in every start, so the client remembers the tab as it
+remembers its own; give `key` to use one of your own instead. Neither moves when another entry has
+it: the tab answers `key-taken`.
+
+The tab stays through the lists the client makes anew; once the panel's root mounts again it asks
+the places reader to read and returns when the root is found. `show` and `state()` answer `shown`,
+`not-found` (the root not found yet), `key-taken` (an entry that is not the tab's holds its key),
+`newer-copy` or `off`. After `remove` nothing of the tab stays in the client's list and nothing is
+followed. `subscribe` tells each change of that state, once per change, also the ones that come
+after `show` returned; it answers the remover.
+
+```tsx
+const stop = tab.subscribe((state) => console.log("tab", state)); // "not-found", then "shown"
+```
+
+The tabs made with the package, by every plugin and each with its own copy of the package, stay
+together in one block after the performance tab; in a strip without it, after the client's last
+tab. An entry another party keeps right after the performance tab stays ahead of the block. Inside
+the block a lower `order` goes first, and among equal orders the one made earlier. A tab that comes
+or goes leaves the others of the block in their order, and a tab in the strip is never moved, so an
+entry another party puts there later sits between the performance tab and the block.
+
+```tsx
+createQuickAccessTab({ places, id: "first", order: 10 }); // first in the block
+createQuickAccessTab({ places, id: "second", order: 20 }); // below it, whichever shows first
+```
+
+Two copies of one plugin that give the same `id`, such as an old copy that was never taken off,
+share one tab: the one made later shows, and the other answers `newer-copy`.
+
+## The space beside the panel
+
+The Quick Access panel's window holds a room beside the narrow panel, which the client shows while
+the panel is wide. `createQuickAccessSpace` opens it for a column of your own: it asks the client
+for the wide state, tells where the room lies in the panel's window and gives the wide state back.
+
+```tsx
+import {
+  type QuickAccessArea,
+  createClientPlaces,
+  createQuickAccessSpace,
+} from "@open-gaming-tools/steam";
+
+const places = createClientPlaces();
+const space = createQuickAccessSpace({ places });
+
+const placed = (area: QuickAccessArea): React.CSSProperties => ({
+  position: "fixed",
+  top: 0,
+  left: area.left,
+  width: area.width,
+  height: area.height,
+});
+
+// Your panel draws in the panel window's document, where the room lies.
+function MyPanel() {
+  React.useEffect(() => void places.read(), []);
+  const area = React.useSyncExternalStore(space.subscribe, space.area); // null while closed
+  const [opened, setOpened] = React.useState<ReturnType<typeof space.open> | null>(null);
+  return (
+    <>
+      {/* After the user's press: { ok: true, undo } or { ok: false, reason } */}
+      <button onClick={() => setOpened(space.open())}>More</button>
+      {area && (
+        <div style={placed(area)}>
+          <MyColumn onClose={() => opened?.ok && opened.undo()} />
+        </div>
+      )}
+    </>
+  );
+}
+```
+
+`open()` needs the open narrow panel and the box the places reader found. It answers
+`not-found`, `closed`, `taken` (the panel is wide already, and the room shows the client's own
+content), `too-narrow` (the room is under the `minWidth` you give, or no room at all), `no-writer`
+(the container that keeps the wide state is not where the package reads it) or `refused` (the
+client threw as it was asked, or as the space began to follow it). Each leaves the panel narrow,
+and `open()` never throws.
+
+`state()` is `opening` until the client has drawn the panel wide, then `open` with its `area()`,
+and `closed` again once the space ends: by `undo()`, or by the client when the panel closes, turns
+narrow, its window turns too small or another tab of the strip is selected. `subscribe` tells each
+of those. At its end the space turns the panel narrow again if it is still wide; a second `undo()`,
+or one after the client ended the space, does nothing, so a panel the client turned wide later
+stays wide. While the space is open it follows the box and the panel's window with observers of
+its own, and takes them off at its end. Once it is closed, one thing alone can stay heard: the
+panel's window after the panel shut over a menu, and only until that window hides.
+
+A list or menu the panel shows over the space, as a dropdown of your column opens, does not end
+it. The client turns the panel narrow as that menu hides; while the space is open, the space asks
+the wide state back in the same turn, so the panel never draws narrow and nothing is told. A menu
+that hides as the panel closes leaves the wide state to the client, and the space ends with the
+panel.
+
+The client hides that menu itself when the panel closes over it, but then leaves the focus in the
+panel's hidden window: no window has it, and the controller's buttons open nothing. If that
+happens with the space open, the space listens to the panel's window and, when it is hidden, has
+the client give its main window the focus, as the client does after any other close. Most often
+the space has ended by then; if the window was hidden before the menu, the request goes at once.
+A menu of the panel's own shown without the space leaves the client the same way when the panel
+closes over it.
+
+## Native toasts
+
+```ts
+import { createNativeToasts } from "@open-gaming-tools/steam";
+
+const toasts = createNativeToasts();
+const sent = toasts.show({ title: "Library synced", key: "sync-42" }, (frame) => {
+  // An element of the package's own, over the client's toast, in the toast window's document.
+  const root = createRoot(frame.element);
+  root.render(<MyToast title="Library synced" />);
+  return () => root.unmount();
+});
+if (sent.ok) await sent.outcome; // "shown", "unknown" or "failed"
+```
+
+A toast hands the client one notification of a kind that opens its toast window with nothing drawn
+in it, and the client's own queue decides when the window shows, as for its own toasts. Once the
+client's toast names that notification, by the id the toast gave it, while the window shows, your
+`draw` gets a frame laid over it, and the frame goes when the window hides, the client names
+another notification or draws in its toast, or `durationMs` is over; the cleanup you answer is
+called then.
+
+`show` answers `{ ok: true }` once the client took the notification, or why nothing was handed over:
+`unsupported` (no toast window that opens this way on this client: only the Deck shows it, on the
+builds the package knows), `busy` (a toast of yours is pending or shows, or the client's toast
+window shows a notification or another party's element), `duplicate` (the `key` was taken), `empty`
+or `failed`. The `outcome` is `shown` only once the client named the toast's notification and the
+frame was drawn; `unknown` when that did not happen within a second, since the client may show it
+later or never; `failed` when the window could not be read or `draw` threw. After a failure, or
+three toasts in a row the client did not name, the reader turns off. Nothing is sent again by
+itself, and one toast at a time: `ready()` and `subscribe` tell when the client's window is idle.
+
+The notification has no sound of its own. The client files it in its notification list, where it
+draws no row, and counts it as unseen until the list is opened; the entry does not outlive a client
+restart. At rest the reader holds nothing in the client.
+
+## The on-screen keyboard
+
+```ts
+import { createOnScreenKeyboard } from "@open-gaming-tools/steam";
+
+const keyboard = createOnScreenKeyboard();
+
+// After the user's press on your field: the client's keyboard shows, and its keys come to you.
+const opened = keyboard.open(field, {
+  onKey: (key) => setText((text) => (key === "Backspace" ? text.slice(0, -1) : text + key)),
+  onEnter: () => send(),
+  onClose: () => setTyping(false),
+});
+if (!opened.ok) console.log(opened.reason); // "not-connected", "no-keyboard" or "refused"
+```
+
+The client's keyboard manager makes a target for your field and shows its own keyboard, the one
+its text fields open. Each key comes to `onKey` as the client gives it: the character typed, or the
+key's name, such as `Backspace`; Enter comes to `onEnter`, or to `onKey` as `Enter` without it.
+Nothing reaches the field by itself, so a field in the Quick Access panel works as one in the main
+window does.
+
+The keyboard stays open until you call `close()`, the user closes it, a field of the client's takes
+it, or the focus moves from your field to another element; `onClose` tells each, once. Opening it
+for another field of yours closes the first. `shown()` says whether the client's keyboard shows for
+any field. While it is closed the package listens to nothing; the client keeps the last target it
+showed the keyboard for, and the package leaves that target empty and saying its field takes no
+keys.
 
 ## The app lifecycle
 
@@ -215,6 +449,15 @@ When anything else in the client registers for it after the reader did, another 
 `active` and `idle` stop coming to the earlier one, and nothing tells it so. A reader that leaves
 `activity` out never takes it from anyone. Starts, stops, sleeps and wakes reach every reader.
 
+`launch(appId)` asks the client to start an app, a shortcut included, as its play button does. It
+answers `{ ok: true }` once the client took it, or `unknown-app`, `not-offered` or `refused`; the
+client then starts the app, or tells the user why not, on its own, and the start comes as an
+`app.start` event. `report().launch` says whether the client offers the call.
+
+```ts
+lifecycle.launch(620); // { ok: true }
+```
+
 ## Client settings
 
 A fourth reader gives how long the client waits without input before its own screensaver shows and
@@ -241,19 +484,310 @@ read right after may still give the earlier ones. To give the user's timeouts ba
 you read before you write. `setSuspendTimeouts` works the same way and changes when the device
 sleeps, so send it only what the user chose.
 
-`screensaverShown()` is `true` while the client's screensaver popup is mounted, and `undefined`
-when the client offers no gamepad navigation to tell it by. `report()` says whether the client holds
-the store, which sides it holds for each timer, whether it offers the write and whether it offers
-the navigation.
+`screensaverShown()` is `true` while the client's gamepad navigation holds its screensaver popup's
+tree mounted, and `undefined` when the client offers no gamepad navigation to tell it by.
+`slideshowScreenshots()` gives the choice of screenshots the client's slideshow screensaver shows,
+as the client keeps it. `report()` says whether the client holds the store, which sides it holds
+for each timer, whether it offers the write and the navigation, and whether it holds the
+screensaver's own settings.
+
+## Client stores
+
+More readers give what the client's stores and scripting object hold, one family each. They share
+one way of working: each takes `{ global }`, the object the client keeps them on, the global one by
+default; each ask reads the client anew and answers a frozen copy, with a field the client does not
+hold, or holds as another kind, left out; nothing throws, and a promise never rejects. A reader with
+a `subscribe` registers with the client for its first listener and takes the registration off with
+its last. Each has a `report()` that says what the client offers now, apart from what it answers.
+
+### Apps
+
+```ts
+import { createAppDetailsStore, createAppStore } from "@open-gaming-tools/steam";
+
+const apps = createAppStore({ storeCategories: [28] });
+apps.overview(620); // { appId: 620, name: "Portal 2", installed: true, minutesPlayed: 754, … }
+apps.overviews(); // every app the store lists
+apps.tagName(492); // "Indie"
+await apps.achievements(620); // [{ achieved: true }, …]
+const stop = apps.subscribe(() => console.log("an overview changed"));
+
+const details = createAppDetailsStore();
+await details.requestDetails(620); // asks the client to load them
+details.details(620); // { developer: "Valve", assets: { header, heroAddress, … }, … }
+await details.requestDescriptions(620);
+details.descriptions(620); // { short: "…", full: "…" }
+```
+
+An overview whose client object keeps no list of store features is asked for the ones in
+`storeCategories`, one at a time. `details()` and `descriptions()` give only what the client has
+already loaded: ask it to load first, then read. The art comes as the client names it: `header` and
+`logo` are file names, which may start with a folder of the client's (`<hash>/library_header.jpg`),
+while the art behind the page comes as a whole address in `heroAddress`, with its blurred form in
+`heroBlurAddress`; `hero` holds a file name only when the client gives one.
+
+```ts
+import { createAppArt } from "@open-gaming-tools/steam";
+
+const art = createAppArt();
+art.art(620); // { portrait: […], header: […], header2x: […], hero: […], logo: […], … }
+const stop = art.subscribe(620, () => console.log("the art of 620 changed"));
+```
+
+`art()` gives each kind's addresses in the order the client's library tries them: the user's own
+images the client says it found, at the time they last changed; then the client's copies, at their
+version; then the store's, at the time its art changed. `header2x` is the header drawn large: the
+store's file at twice the size comes before the rest. The details' file names and hero address
+count once the client has loaded them, so ask for the details first where they matter. A shortcut
+the user added gets no store address. `subscribe()` tells the listeners of one app each time the
+client says an overview changed and what that app's art is made from is not the same, as when the
+user sets an image of their own.
+
+### Collections
+
+```ts
+import { createCollectionStore } from "@open-gaming-tools/steam";
+
+const collections = createCollectionStore();
+collections.ready(); // true once the client has filled its list of every app
+collections.collections(); // [{ id: "favorite", name: "Favorites", dynamic: false, appIds }, …]
+collections.collection("favorite");
+collections.hidden(620); // false
+collections.subscribe(() => console.log("the collections changed"));
+```
+
+`collections()` lists the user's own collections, then the one of the apps installed here, and is
+empty until `ready()`. `appIds` holds every app of a collection, `visibleAppIds` the ones it shows.
+`subscribe` tells only when the store offers its notice of a change, and the client's current
+builds offer none: the listener is then never called, and `report()` says `notices: false` and
+`registered: false`. Read the collections again when you need them.
+
+### The account, friends and downloads
+
+```ts
+import {
+  createAccountStore,
+  createDownloadQueue,
+  createFriendStore,
+} from "@open-gaming-tools/steam";
+
+createAccountStore().user(); // { steamId: "76561198000000000" }
+createAccountStore().clientCountryCode(); // undefined, or "BR"
+createAccountStore().accounts(); // [{ steamId: "76561198000000000", personaName: "Ana" }]
+createFriendStore().friends(); // [{ steamId, name: "Ana", state: "online", inGame: true, … }]
+createDownloadQueue().items(); // [{ appId: 620, completed: false }]
+```
+
+`user()` is `undefined` while nobody is signed in, and `friends()` until the client has made its
+list. `accounts()` gives the accounts the client keeps on this device to sign in with, each once,
+with the persona name only when the client holds one; it is `undefined` while the client holds no
+such list, and `subscribe` tells when the kept accounts may have changed. A country, the user's or
+the client's, comes only when the client holds one, and its current builds hold none.
+`lastSeenPlayingAt` is when the client saw the friend stop playing, in milliseconds since the epoch;
+the client sets it only for a stop it sees, not one from before it started. The queue is this
+device's.
+
+### Presence
+
+```ts
+const friends = createFriendStore();
+friends.friends()?.filter((friend) => friend.state === "online").length;
+friends.self(); // { steamId, name: "Me", state: "away", avatarUrl: "https://…" }
+friends.groups(); // [{ id: 4, name: "Raids", memberIds: ["76561198000000000"] }]
+const stop = friends.subscribe(() => console.log("a presence changed"));
+```
+
+Each friend comes with the SteamID64 the client gives, the name they show, the nickname the user
+gave them, their `state` (`offline`, `online`, `busy`, `away`, `snooze`, `looking-to-trade`,
+`looking-to-play` or `invisible`), whether they play now, and their avatar's address as the client
+makes it. A friend who shows as invisible reads `offline`, as the client gives it. `self()` is the
+user as others see them, and `groups()` the groups the user made, each with its friends' ids. The
+reader only reads: it never changes a presence. `subscribe` registers with the client's notices of
+a presence or a game changing for its first listener, and takes them off with its last.
+
+### Screenshots and roaming storage
+
+```ts
+import { createRoamingStorage, createScreenshots } from "@open-gaming-tools/steam";
+
+const screenshots = createScreenshots();
+const count = (await screenshots.count()) ?? 0;
+await screenshots.range(0, Math.min(count, 10) - 1); // [{ appId: 620, path: "https://…" }]
+
+await createRoamingStorage().read("my-plugin.settings"); // the text, or undefined
+```
+
+Both ask the client each time and settle to `undefined` when it gives nothing. A range includes
+both ends. Roaming storage is only read here.
+
+### The battery, the system and controllers
+
+```ts
+import { createBattery, createControllers, createSystemInfo } from "@open-gaming-tools/steam";
+
+const battery = createBattery();
+battery.subscribe((report) => console.log(report.level)); // 0 to 1
+battery.last(); // { hasBattery: true, state: 1, power: 1, level: 0.82 }
+
+const system = createSystemInfo();
+await system.info(); // { osVariantId: "steamdeck", steamVersion: 1765000000 }
+system.subscribeDisplay(() => console.log("the display changed"));
+
+const controllers = createControllers();
+controllers.counts(); // { bound: 1, unbound: 0 }
+controllers.subscribe(() => console.log(controllers.counts()));
+```
+
+The client tells the battery only by its notice, so `last()` is `undefined` until a listener has
+heard one. A registration the client gives no way to take off, the battery's or any other, is kept
+for as long as the reader lives and never made twice. `info()` leaves out a field the client does
+not give: its current builds give neither `steamUiVersion` nor `clientVersion`.
+
+### The main window and the client's texts
+
+```ts
+import {
+  createClientAddresses,
+  createClientTexts,
+  createMainWindow,
+} from "@open-gaming-tools/steam";
+
+const main = createMainWindow();
+main.view(); // the main window, with its document
+main.path(); // "/library/home"
+main.sideMenu(); // 0 while no side menu is open
+main.subscribe(() => console.log(main.path()));
+main.closeSideMenus(); // { ok: true }
+main.open("/library/app/10"); // { ok: true }; back() shows the page before again
+main.openApp(620); // the app's page, as the library shows it
+main.back();
+main.focusOn(element); // the controller's focus on an element of the main window
+
+createClientTexts().text("#Settings_Title"); // the client's text in the user's language
+createClientAddresses().address("StoreFrontPage"); // an address the client keeps by name
+```
+
+The client may make its main window again, so every ask reads it anew; a listener stays with the
+window it was registered on until the last one leaves. The moves hand the window and its menus one
+call each, the same ones the client's own buttons make, and answer `{ ok: true }` once the client
+took it, or the reason it sent nothing: `no-window`, `bad-path` (not a path of the client's pages,
+one that starts with a single `/`, or not an app id), `not-focusable`, `not-offered` or `refused`.
+
+`focusOn` moves the controller's focus from wherever it is, the Quick Access included, to an element
+of the main window or to the nearest focusable element around it. The element must sit inside the
+client's gamepad navigation, as the client's own rows and cards do; one outside it, or in another
+document, is `not-focusable`, and a focus the client turns down is `refused`.
+
+A text the client does not know, which it answers with the token itself, is `undefined`.
+
+`sideMenu()` gives the client's own number for the open menu; the side menus' reader below gives its
+name.
+
+### The side menus
+
+```ts
+import { createSideMenus } from "@open-gaming-tools/steam";
+
+const menus = createSideMenus();
+menus.open(); // null, "main-menu" or "quick-access"
+menus.shown("quick-access"); // false
+const stop = menus.subscribe(() => console.log(menus.open()));
+```
+
+`open()` reads the main window's menu store at each ask, and is `undefined` when the client holds
+none. `subscribe` finds the two menus' windows for its first listener and listens to each showing
+and hiding, and stops with its last; nothing is followed while nobody listens. `report()` says
+which windows it found. The main window's `sideMenu()` gives the client's own number for the same
+menu.
+
+## The client's React
+
+A plugin that is not handed the client's React can read it, and React DOM with it, where the page
+holds them on its global object (`SP_REACT`, `SP_REACTDOM`). The client's builds that load as
+modules do not set them; they are there when something else loaded in the page put them there, and
+the reader says `not-held` when nothing did:
+
+```ts
+import { createClientReact } from "@open-gaming-tools/steam";
+
+const client = createClientReact();
+const React = client.react() as typeof import("react") | undefined;
+const dom = client.dom();
+const portal = React && dom?.createPortal(React.createElement(MyPanel), element);
+```
+
+React is handed out only once the client's mounted tree confirms it is the copy the client draws
+with: its classes extend that React's bases, and its elements carry the marker it makes. React
+DOM comes only with it, when it holds `createPortal` and gives the same version, and `createRoot`
+comes with it only where that React DOM holds it: `report().roots` says so. On the builds that load
+the client as modules it does not, so draw into the client's tree with a portal. `report()` says
+what is missing: `not-held`, `no-tree`, `not-clients-react` or `other-version`. A plugin that
+already has the client's React passes it to `createClientUi` as before.
+
+## Classes
+
+The client's class names change with its builds, while its own keys for them stay. A reader gives
+them by key, in the groups the package names, and tells which key a class name stands for:
+
+```ts
+import { createClientClasses, createMainWindow } from "@open-gaming-tools/steam";
+
+const classes = createClientClasses({ document: createMainWindow().view()?.document });
+const card = classes.className("libraryItem", "LibraryItemBox");
+classes.keyOf(card ?? ""); // { group: "libraryItem", key: "LibraryItemBox" }
+```
+
+| Group | What it names |
+|---|---|
+| `libraryItem` | a game's card in the library and on the Home |
+| `gameRow` | the Home's rows of games and their labels |
+
+A group comes from the class maps you pass as `maps`, such as the exports of the client's style
+modules your environment reaches, and is taken only when every map that holds its keys gives the
+same names. Without them, the names the package records for the client's builds are given once the
+page's stylesheets name the classes of the group's own keys, so a build that renamed them reads
+`not-in-page`. Pass the main window's document: the shared context's has none of its stylesheets.
+A group found stays for the reader's life; a missing one is read again at the next ask. The package
+inserts no style and keeps no class of its own.
+
+## Compatibility mark
+
+Another reader finds the client's own compatibility mark: the dark pill it draws on a game's art,
+with the device's logo beside the verdict of how well the game runs there. Draw it with the client's
+React for any game, given the verdict as `category` (1 unsupported, 2 playable, 3 verified) and your
+class, and your art carries the client's own mark.
+
+```tsx
+import { createCompatibilityMark } from "@open-gaming-tools/steam";
+
+const marks = createCompatibilityMark({
+  pluginRoot: (element) => element.hasAttribute("data-my-plugin"),
+});
+marks.subscribe(() => redraw());
+void marks.read();
+
+const Mark = marks.component;
+return Mark ? <Mark category={3} className="my-mark" /> : <MyMark verdict="verified" />;
+```
+
+The client mounts the mark only where it shows game art, as its recents row and its library do, so
+`read()` finds it only while one of those is drawn: call it as the client moves between pages, and
+draw your own mark until it is found. Once found, the component stays and `read()` does nothing. It
+is taken only when exactly one type outside the plugin roots receives a number `category` and a
+text `className`, and returns, called once outside the client's tree with a verdict and a class of
+the reader's, an element that carries that class and holds two components. A type that needs
+React's hooks for that call is refused. `report()` says why it is absent: `not-read`, `no-tree`,
+`not-found`, `several-candidates` or `confirmation-failed`.
 
 ## The engine entry
 
 `@open-gaming-tools/steam/engine` exports what the readers are built from: the reads of a value's
-shape, the index of the mounted tree, the criteria records with their validation and evaluation,
-the simulated render, the member table, the places' records and reads, the reads of an app id and
-of a lifetime notice, and the read and the message of the idle timeouts. A host that reaches more of
-the client than the tree composes a wider port from them. A plugin has no use for it, and it makes
-no stability promise before 1.0.
+shape, the index of the mounted tree, the criteria records with their validation and evaluation, the
+simulated render, the member table, the places' records and reads, the reads of an app id and of a
+lifetime notice, the read and the message of the idle timeouts, the reads of a class map, and the
+reads of each store's objects with the readers over a given object. A host that reaches more of the
+client than the tree composes a wider port from them. A plugin has no use for it, and it makes no
+stability promise before 1.0.
 
 A searched record carries its fingerprint, a short text over what it searches for, how it confirms
 what it found, the props its member relies on and the version of the package's evaluation.

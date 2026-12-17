@@ -283,8 +283,14 @@ export interface TestScope extends ClientScope {
   readonly outstanding: () => number;
 }
 
+// A clock that moves one millisecond at each call, so no test depends on how busy the machine is.
+function steadyClock(): () => number {
+  let at = 0;
+  return () => ++at;
+}
+
 // The reader's scope over the test document, with a real scheduler that counts its tasks.
-export function scopeOver(userAgent = USER_AGENT, now: () => number = () => performance.now()) {
+export function scopeOver(userAgent = USER_AGENT, now: () => number = steadyClock()) {
   let scheduled = 0;
   let outstanding = 0;
   const scope: TestScope = {
@@ -337,11 +343,18 @@ export interface PanelOptions {
   readonly visible?: boolean;
   // The tab keys the root's list holds, and those whose content is mounted.
   readonly tabs?: readonly number[];
+  // One of the list's inputs: another value makes the root build a new list.
+  readonly generation?: number;
   readonly mounted?: readonly number[];
   // The performance tab draws no level control.
   readonly noLevel?: boolean;
   // The tabs' contents give no navigation node.
   readonly noNavigation?: boolean;
+  // What the side menus' container gives the root: the panel wide, its header shown.
+  readonly expanded?: boolean;
+  readonly header?: boolean;
+  // The strip's selected tab.
+  readonly selected?: number;
 }
 
 export interface RootProps {
@@ -349,9 +362,13 @@ export interface RootProps {
   readonly visible: boolean;
   readonly inputs: number;
   readonly tabs: readonly number[];
+  readonly generation: number;
   readonly mounted: readonly number[];
   readonly level: boolean;
   readonly navigation: boolean;
+  readonly expanded?: boolean;
+  readonly showHeaderAndFooter?: boolean;
+  readonly selected?: number;
 }
 
 // What the client's focusable elements read their place in the gamepad navigation from.
@@ -403,6 +420,60 @@ function TabContent(props: { tabKey: number; level: boolean; navigation: boolean
 // The Quick Access panel as the client draws it: the box drawn by a view beside a portal into the
 // panel's own window, under the dimming layer's element, and the panel's root in that window
 // memoizing its tab list.
+// A root's subscription to a store: told of a change, React reads the version and renders again
+// when it differs.
+function storeSubscription() {
+  const subscription = {
+    stateVersion: Symbol(),
+    onStoreChange: undefined as (() => void) | undefined,
+    subscribe(changed: () => void) {
+      subscription.onStoreChange = changed;
+      return () => {
+        subscription.onStoreChange = undefined;
+      };
+    },
+    getSnapshot: () => subscription.stateVersion,
+  };
+  return subscription;
+}
+
+// The menu manager of the panel's window: the menu it shows, and the list it calls, in order,
+// each time a menu shows or hides.
+function panelMenus() {
+  const listeners: (() => void)[] = [];
+  const changed = {
+    Register(listener: () => void) {
+      listeners.push(listener);
+      return {
+        Unregister: () => {
+          listeners.splice(listeners.indexOf(listener), 1);
+        },
+      };
+    },
+    Dispatch() {
+      for (const listener of [...listeners]) listener();
+    },
+  };
+  const manager = {
+    ActiveMenu: undefined as object | undefined,
+    get OnMenusChanged() {
+      return changed;
+    },
+  };
+  const showing = (menu: object | undefined) => {
+    manager.ActiveMenu = menu;
+    changed.Dispatch();
+  };
+  return {
+    manager,
+    show: () => showing({}),
+    hide: () => showing(undefined),
+    listeners: () => listeners.length,
+    // The first listener, the container's, registers again and is called last.
+    listenAgain: () => listeners.push(...listeners.splice(0, 1)),
+  };
+}
+
 export function quickAccessPanel() {
   const frame = document.createElement("iframe");
   document.body.appendChild(frame);
@@ -410,13 +481,27 @@ export function quickAccessPanel() {
   onTestFinished(() => frame.remove());
 
   function PanelRoot(props: RootProps) {
-    const inputs = Array.from({ length: props.inputs }, (_, i) => i);
+    // The root follows one of the client's stores, as the client's does.
+    const store = React.useRef(storeSubscription()).current;
+    React.useSyncExternalStore(store.subscribe, store.getSnapshot);
+    const inputs = Array.from({ length: props.inputs }, (_, i) => (i === 0 ? props.generation : i));
     // The list is memoized over its inputs as the client's is.
     const tabs = React.useMemo(() => props.tabs.map((key) => ({ key })), inputs);
     return h(
       "div",
       { className: "tabs" },
-      h("div", { role: "tablist" }, ...tabs.map((tab) => h("button", { key: tab.key }))),
+      h(
+        "div",
+        { role: "tablist" },
+        ...tabs.map((tab) =>
+          h("button", {
+            key: tab.key,
+            id: `quickaccess_tab_${tab.key}`,
+            role: "tab",
+            "aria-selected": tab.key === props.selected,
+          }),
+        ),
+      ),
       ...props.mounted.map((key) =>
         h(TabContent, { key, tabKey: key, level: props.level, navigation: props.navigation }),
       ),
@@ -436,6 +521,26 @@ export function quickAccessPanel() {
   ];
   const Layer = (props: { children?: Children }) =>
     h("div", { className: "layer" }, props.children);
+  const menus = panelMenus();
+  // The side menus' container: its boolean states are an unused one, whether the header shows and
+  // whether the panel is wide, which the root receives. It keeps the window's menu manager, and
+  // turns the panel wide while a menu shows and narrow once none does.
+  const Container = React.memo(function Container(props: {
+    active: boolean;
+    ModalManager: object;
+    draw: (wide: boolean, header: boolean) => React.ReactElement;
+  }) {
+    React.useState(false);
+    const [header] = React.useState(true);
+    const [wide, setWide] = React.useState(false);
+    const [manager] = React.useState(() => menus.manager);
+    React.useLayoutEffect(() => {
+      const told = manager.OnMenusChanged.Register(() => setWide(manager.ActiveMenu !== undefined));
+      return () => told.Unregister();
+    }, [manager]);
+    return props.draw(wide, header);
+  });
+  const modals = {};
 
   const draw = ({
     inputs = 12,
@@ -446,9 +551,13 @@ export function quickAccessPanel() {
     shown = true,
     visible = shown,
     tabs = [0, 5],
+    generation = 0,
     mounted = [],
     noLevel = false,
     noNavigation = false,
+    expanded,
+    header,
+    selected,
   }: PanelOptions = {}) => {
     const view = h(
       View,
@@ -459,13 +568,25 @@ export function quickAccessPanel() {
         visible,
         inputs,
         tabs,
+        generation,
         mounted,
         level: !noLevel,
         navigation: !noNavigation,
+        expanded,
+        showHeaderAndFooter: header,
+        selected,
       }),
     );
     return h(layer ? Layer : React.Fragment, { key: "layer" }, view);
   };
+  // The panel under the side menus' container, which gives the root its wide state.
+  const drawContained = (options: PanelOptions = {}) =>
+    h(Container, {
+      key: "container",
+      active: false,
+      ModalManager: modals,
+      draw: (wide: boolean, shows: boolean) => draw({ ...options, expanded: wide, header: shows }),
+    });
   const lay = (box: Element, rect: Partial<DOMRect>) =>
     Object.defineProperty(box, "getBoundingClientRect", { configurable: true, value: () => rect });
   // The box lies `left` pixels into the main window, as wide as the panel's window.
@@ -473,7 +594,7 @@ export function quickAccessPanel() {
     lay(box, { left, right: left + 854, width: 854, height: 454 });
   // Out of layout, as while the panel is closed, the box has no size.
   const hide = (box: Element) => lay(box, { left: 0, right: 0, width: 0, height: 0 });
-  return { draw, panelDocument, place, hide, PanelRoot, PartyRoot };
+  return { draw, drawContained, panelDocument, place, hide, menus, PanelRoot, PartyRoot };
 }
 
 export interface MenuOptions {

@@ -25,25 +25,38 @@ export type ReliedKind = "text" | "number" | "boolean" | "function" | "node" | "
  * @category Confirmation
  */
 export interface ReliedMember {
+  /** The member's path in the map, as `controls.ToggleRow`. */
   readonly path: string;
+  /** The props a caller relies on, each with the kind of value it takes. */
   readonly props?: Readonly<Record<string, ReliedKind>>;
 }
 
-/** @category Confirmation */
+/**
+ * What a found value is confirmed with: the criteria's context, the member table and the client's
+ * own roots.
+ * @category Confirmation
+ */
 export interface ConfirmationContext extends EvaluationContext {
-  // The member table, whose rows name each component's relied props.
+  /** The member table, whose rows name each component's relied props. */
   readonly members: readonly ReliedMember[];
-  // The root records the client's own tree hangs from.
+  /** The root records the client's own tree hangs from. */
   readonly mainRoots: readonly unknown[];
+  /** How many records a confirmation reads below a root, at most. */
   readonly treeWalkLimit: number;
-  // Makes a custom confirmation; without it every one fails.
+  /** Makes a custom confirmation; without it every one fails. */
   confirm?(how: CustomConfirmation, candidate: Candidate): ConfirmationResult;
 }
 
-/** @category Confirmation */
+/**
+ * Whether a found value passed its confirmation.
+ * @category Confirmation
+ */
 export interface ConfirmationResult {
+  /** Whether it passed. */
   readonly ok: boolean;
+  /** The confirmation's name, as reports give it. */
   readonly name: string;
+  /** What the confirmation noted, in short sentences. */
   readonly notes: readonly string[];
 }
 

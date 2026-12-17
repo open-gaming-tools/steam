@@ -65,13 +65,21 @@ export function containerRecordOf(node: Node): unknown {
 
 const CONTAINER_SCAN = 2_000;
 
-/** @category Tree */
+/**
+ * A node React renders a root into, with the root's current record.
+ * @category Tree
+ */
 export interface RootContainer {
+  /** The node the root draws into. */
   readonly node: Node;
+  /** The root's current record. */
   readonly record: unknown;
 }
 
-/** @category Tree */
+/**
+ * The React roots a document holds: on the document itself and on its elements.
+ * @category Tree
+ */
 export function rootContainersOf(document: Document): RootContainer[] {
   const roots: RootContainer[] = [];
   const nodes: Node[] = [
@@ -165,7 +173,10 @@ export function walkOn(
   return visited;
 }
 
-/** @category Tree */
+/**
+ * The first DOM node at or below a record, reading at most `limit` records; null when none.
+ * @category Tree
+ */
 export function firstHostNode(record: unknown, limit: number): Node | null {
   let found: Node | null = null;
   walk(
@@ -186,7 +197,10 @@ export function firstHostNode(record: unknown, limit: number): Node | null {
 // The most hook states read from one record.
 const HOOKS_LIMIT = 256;
 
-/** @category Tree */
+/**
+ * The states of a record's hooks, in order.
+ * @category Tree
+ */
 export function hookStates(record: unknown): unknown[] {
   const states: unknown[] = [];
   let hook = asRecord(asRecord(record)?.memoizedState);
@@ -197,13 +211,19 @@ export function hookStates(record: unknown): unknown[] {
   return states;
 }
 
-/** @category Tree */
+/**
+ * A record's declared type (`elementType`) and resolved type (`type`), null for each it lacks.
+ * @category Tree
+ */
 export function typesOf(record: unknown): { declared: unknown; resolved: unknown } {
   const r = asRecord(record);
   return { declared: r?.elementType ?? null, resolved: r?.type ?? null };
 }
 
-/** @category Tree */
+/**
+ * Whether a record's declared or resolved type is the one given.
+ * @category Tree
+ */
 export function isInstanceOf(record: unknown, type: unknown): boolean {
   const types = typesOf(record);
   return (

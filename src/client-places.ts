@@ -90,7 +90,7 @@ export interface ClientPlacesReport {
   readonly build: string | null;
   /** True when no place's record names that build. */
   readonly unnamedBuild: boolean;
-  /** How many reads have run. */
+  /** How many reads were made. */
   readonly reads: number;
   /** The mounted records the last read indexed. */
   readonly records: number;
@@ -161,11 +161,21 @@ export interface ClientPlaces {
   subscribe(listener: () => void): () => void;
 }
 
-/** @category Readers */
+/**
+ * What the places reader is made over.
+ * @category Readers
+ */
 export interface PlacesDeps {
+  /** The document, user agent and clock the reader reads by. */
   readonly scope: ClientScope;
+  /** Tells the elements a plugin draws under, which are never taken as the client's. */
   readonly pluginRoot?: PluginRoot;
+  /** Tells the entries the caller put in a game menu's list itself. */
   readonly ownElement?: OwnElement;
+  /**
+   * The records of the panel's root, the game menu and the Quick Access tabs; the package's own by
+   * default. Each is validated once, as the reader is made.
+   */
   readonly records?: {
     readonly quickAccess: CriteriaRecord;
     readonly gameMenu: CriteriaRecord;
@@ -216,6 +226,15 @@ interface Place {
   searches: number;
 }
 
+// The panel's root each box was made over, for the space beside the panel.
+const BOX_ROOTS = new WeakMap<QuickAccessBox, unknown>();
+
+/**
+ * The panel's root record a box reads from, or null for one the package did not make.
+ * @category Readers
+ */
+export const boxRootOf = (box: QuickAccessBox): unknown => BOX_ROOTS.get(box) ?? null;
+
 function boxOver(root: unknown): QuickAccessBox {
   const element = (): Element | null => {
     const chain = panelChain(root, 0);
@@ -230,7 +249,7 @@ function boxOver(root: unknown): QuickAccessBox {
         return null;
       }
     };
-  return Object.freeze({
+  const box: QuickAccessBox = Object.freeze({
     element: guarded(element),
     panelDocument: guarded(() => panelDocumentOf(root)),
     measure: guarded((): QuickAccessMeasure | null => {
@@ -241,6 +260,8 @@ function boxOver(root: unknown): QuickAccessBox {
       return { shown: chain.rootProps[PANEL_ROOT.shown] === true, ...read };
     }),
   });
+  BOX_ROOTS.set(box, root);
+  return box;
 }
 
 function menuOver(menu: unknown, parts: MenuParts, own?: OwnElement): GameMenu {
@@ -511,7 +532,10 @@ function reportOf(state: PlacesState): ClientPlacesReport {
   };
 }
 
-/** @category Readers */
+/**
+ * The places reader, over the scope and records given.
+ * @category Readers
+ */
 export function placesOver(deps: PlacesDeps): ClientPlaces {
   const records = deps.records ?? {
     quickAccess: { ...PANEL_ROOT_RECORD, verified: PLACES_READ_ALONE.quickAccess },
@@ -534,7 +558,7 @@ export function placesOver(deps: PlacesDeps): ClientPlaces {
   };
   if (deps.records) refuseInvalid(placesIn(state));
   const listeners = new Set<() => void>();
-  let running: Promise<ClientPlacesReport> | null = null;
+  let nextReport: Promise<ClientPlacesReport> | null = null;
 
   async function read(): Promise<ClientPlacesReport> {
     const started = state.scope.now();
@@ -563,13 +587,13 @@ export function placesOver(deps: PlacesDeps): ClientPlaces {
       return state.tabs.value as QuickAccessTabs | null;
     },
     read: () => {
-      if (running) return running;
+      if (nextReport) return nextReport;
       if (!placesIn(state).some(wanted) && staleIn(state).length === 0)
         return Promise.resolve(reportOf(state));
-      running = read().finally(() => {
-        running = null;
+      nextReport = read().finally(() => {
+        nextReport = null;
       });
-      return running;
+      return nextReport;
     },
     report: () => reportOf(state),
     subscribe: (listener) => {

@@ -5,9 +5,13 @@
  * @category Scope
  */
 export interface ClientScope {
+  /** The document of the context the package runs in; null when it has none. */
   readonly document: Document | null;
+  /** The client's user agent, empty when it names none. */
   readonly userAgent: string;
+  /** A clock in milliseconds. */
   now(): number;
+  /** Calls `task` once the current task is over. */
   later(task: () => void): void;
 }
 
@@ -18,7 +22,10 @@ interface Global {
   setTimeout?(task: () => void, ms: number): unknown;
 }
 
-/** @category Scope */
+/**
+ * The scope of the context the package runs in, with any part given in its place.
+ * @category Scope
+ */
 export function contextScope(given: Partial<ClientScope> = {}): ClientScope {
   const global = globalThis as Global;
   const agent = global.navigator?.userAgent;
@@ -31,3 +38,12 @@ export function contextScope(given: Partial<ClientScope> = {}): ClientScope {
 }
 
 export const globalObject = (): object => globalThis;
+
+/**
+ * Calls `task` once `ms` milliseconds have passed; answers the call that cancels it.
+ * @category Scope
+ */
+export function timerAfter(ms: number, task: () => void): () => void {
+  const timer = setTimeout(task, ms);
+  return () => clearTimeout(timer);
+}

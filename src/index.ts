@@ -1,9 +1,35 @@
+import { type AccountStore, accountStoreOver } from "./account-store";
+import { type AppArtReader, appArtOver } from "./app-art";
+import { type AppDetailsStore, appDetailsOver } from "./app-details";
 import { type AppLifecycle, type LifecycleNotice, lifecycleOver } from "./app-lifecycle";
+import { type AppStore, appStoreOver } from "./app-store";
+import { type Battery, batteryOver } from "./battery";
+import { type ClientAddresses, clientAddressesOver } from "./client-addresses";
+import { type ClientClasses, classesOver } from "./client-classes";
 import { type ClientPlaces, placesOver } from "./client-places";
+import { type ClientReact, clientReactOver } from "./client-react";
 import { type ClientSettings, settingsOver } from "./client-settings";
+import { type ClientTexts, clientTextsOver } from "./client-texts";
 import { type ClientUi, type PluginRoot, readerOver } from "./client-ui";
+import { type CollectionStore, collectionStoreOver } from "./collection-store";
+import { type CompatibilityMark, compatibilityMarkOver } from "./compatibility-mark";
+import { type Controllers, controllersOver } from "./controllers";
+import { type DownloadQueue, downloadQueueOver } from "./download-queue";
+import { type FriendStore, friendStoreOver } from "./friend-store";
 import type { OwnElement } from "./game-menu";
-import { contextScope, globalObject } from "./scope";
+import { type MainWindow, focusAppRoot, mainWindowOver } from "./main-window";
+import { type NativeToasts, nativeToastsOver } from "./native-toasts";
+import { type OnScreenKeyboard, onScreenKeyboardOver } from "./on-screen-keyboard";
+import { type QuickAccessSections, sectionsOver } from "./quick-access-sections";
+import { type QuickAccessSpace, followSpace, spaceOver } from "./quick-access-space";
+import { type QuickAccessTab, followDocument, quickAccessTabOver } from "./quick-access-tab";
+import { type RoamingStorage, roamingStorageOver } from "./roaming-storage";
+import { contextScope, globalObject, timerAfter } from "./scope";
+import { type Screenshots, screenshotsOver } from "./screenshots";
+import { type SideMenus, sideMenusOver } from "./side-menus";
+import { type SystemInfoReader, systemInfoOver } from "./system-info";
+import { TOAST_OPENING, toastWindowOf } from "./toast-window";
+import { rootContainersOf } from "./tree";
 
 export type {
   AbsentReason,
@@ -14,6 +40,12 @@ export type {
   PluginRoot,
 } from "./client-ui";
 export type { ClientComponent, MemberProps } from "./member-types";
+export type {
+  CompatibilityMark,
+  CompatibilityMarkProps,
+  CompatibilityMarkReason,
+  CompatibilityMarkReport,
+} from "./compatibility-mark";
 export type { ButtonCodes, ButtonName } from "./button-codes";
 export type {
   ClientPlaces,
@@ -34,6 +66,23 @@ export type {
   QuickAccessTabRows,
   QuickAccessTabs,
 } from "./quick-access-tabs";
+export type {
+  QuickAccessSectionMiss,
+  QuickAccessSectionOptions,
+  QuickAccessSections,
+} from "./quick-access-sections";
+export type {
+  QuickAccessTab,
+  QuickAccessTabContent,
+  QuickAccessTabState,
+} from "./quick-access-tab";
+export type {
+  QuickAccessArea,
+  QuickAccessSpace,
+  QuickAccessSpaceState,
+  SpaceOpening,
+  SpaceRefusal,
+} from "./quick-access-space";
 export type { MenuList, OwnElement } from "./game-menu";
 export type {
   AppLifecycle,
@@ -43,6 +92,80 @@ export type {
   LifecycleNotice,
   RunningApp,
 } from "./app-lifecycle";
+export type { AppLaunch, AppLaunchRefusal } from "./app-launch";
+export type { AppAchievement, AppCopy, AppOverview, AppStore, AppStoreReport } from "./app-store";
+export type {
+  AccountStore,
+  AccountStoreReport,
+  KnownAccount,
+  SignedInUser,
+} from "./account-store";
+export type { Battery, BatteryReport, BatteryStateReport } from "./battery";
+export type {
+  Collection,
+  CollectionStore,
+  CollectionStoreReport,
+} from "./collection-store";
+export type {
+  AppAssets,
+  AppDescriptions,
+  AppDetails,
+  AppDetailsReport,
+  AppDetailsStore,
+} from "./app-details";
+export type { AppArt, AppArtReader, ArtKind } from "./app-art";
+export type { DownloadItem, DownloadQueue, DownloadQueueReport } from "./download-queue";
+export type {
+  Friend,
+  FriendGroup,
+  FriendStore,
+  FriendStoreReport,
+  PersonaState,
+} from "./friend-store";
+export type { SideMenu, SideMenus, SideMenusReport } from "./side-menus";
+export type {
+  NativeToast,
+  NativeToastOutcome,
+  NativeToastRefusal,
+  NativeToastSend,
+  NativeToasts,
+  NativeToastsReport,
+  ToastDraw,
+  ToastFrame,
+} from "./native-toasts";
+export type {
+  KeyboardInput,
+  KeyboardOpening,
+  KeyboardRefusal,
+  OnScreenKeyboard,
+  OnScreenKeyboardReport,
+} from "./on-screen-keyboard";
+export type { Screenshot, Screenshots, ScreenshotsReport } from "./screenshots";
+export type { ClientTexts, ClientTextsReport } from "./client-texts";
+export type { ClientAddresses, ClientAddressesReport } from "./client-addresses";
+export type { SystemInfo, SystemInfoReader, SystemInfoReport } from "./system-info";
+export type { ControllerCounts, Controllers, ControllersReport } from "./controllers";
+export type {
+  MainWindow,
+  MainWindowReport,
+  WindowMove,
+  WindowMoveRefusal,
+} from "./main-window";
+export type {
+  ClientReact,
+  ClientReactDom,
+  ClientReactMiss,
+  ClientReactReport,
+  ClientRoot,
+} from "./client-react";
+export type {
+  ClassGroupMiss,
+  ClassGroupName,
+  ClassGroupSource,
+  ClientClasses,
+  ClientClassesReport,
+} from "./client-classes";
+export type { RoamingStorage, RoamingStorageReport } from "./roaming-storage";
 export type {
   ClientSettings,
   ClientSettingsReport,
@@ -68,7 +191,7 @@ export interface ClientUiOptions {
   readonly document?: Document;
   /** A clock in milliseconds; `performance.now` by default. */
   readonly now?: () => number;
-  /** Runs a task after the current one; a zero timeout by default. */
+  /** Calls a task after the current one; a zero timeout by default. */
   readonly later?: (task: () => void) => void;
 }
 
@@ -102,7 +225,7 @@ export interface ClientPlacesOptions {
   readonly document?: Document;
   /** A clock in milliseconds; `performance.now` by default. */
   readonly now?: () => number;
-  /** Runs a task after the current one; a zero timeout by default. */
+  /** Calls a task after the current one; a zero timeout by default. */
   readonly later?: (task: () => void) => void;
   /** Tells the element your drawing hangs from, so nothing you draw is taken for the client's. */
   readonly pluginRoot?: PluginRoot;
@@ -130,7 +253,7 @@ export interface AppLifecycleOptions {
   readonly wall?: () => number;
   /** A clock in milliseconds that stops while the device sleeps; `performance.now` by default. */
   readonly now?: () => number;
-  /** Runs a task after the current one; a zero timeout by default. */
+  /** Calls a task after the current one; a zero timeout by default. */
   readonly later?: (task: () => void) => void;
   /**
    * The notices the lifecycle registers for, all four by default. Leave `activity` out when you
@@ -190,4 +313,618 @@ export interface ClientSettingsOptions {
  */
 export function createClientSettings(options: ClientSettingsOptions = {}): ClientSettings {
   return settingsOver({ global: options.global ?? globalObject() });
+}
+
+/**
+ * What the readers of the client's stores and state take; every option may be left out.
+ * @since 0.4.0
+ */
+export interface ClientStoreOptions {
+  /** The object the client keeps its stores and scripting object on; the global one by default. */
+  readonly global?: object;
+}
+
+/**
+ * What `createAppStore` takes; every option may be left out.
+ * @since 0.4.0
+ */
+export interface AppStoreOptions extends ClientStoreOptions {
+  /**
+   * The store features to ask an overview that keeps no list of them, one at a time; without
+   * them such an overview gives no `storeCategories`.
+   */
+  readonly storeCategories?: readonly number[];
+}
+
+/**
+ * Makes a reader of the apps the client knows: each app's overview, the names of the store's tags,
+ * the signed-in user's achievements in an app and the notice of an overview changing. Each ask
+ * reads the client anew and answers a frozen copy.
+ *
+ * @example
+ * ```ts
+ * const apps = createAppStore();
+ * apps.overview(620)?.name; // "Portal 2"
+ * const stop = apps.subscribe(() => console.log("an overview changed"));
+ * stop();
+ * ```
+ * @since 0.4.0
+ */
+export function createAppStore(options: AppStoreOptions = {}): AppStore {
+  return appStoreOver({
+    global: options.global ?? globalObject(),
+    storeCategories: options.storeCategories,
+  });
+}
+
+/**
+ * Makes a reader of the signed-in account, its SteamID64 and country, and of the accounts the
+ * client keeps on this device, read anew at each ask.
+ *
+ * @example
+ * ```ts
+ * const account = createAccountStore();
+ * account.user()?.steamId; // "76561198000000000"
+ * account.accounts(); // [{ steamId: "76561198000000000", personaName: "Ana" }]
+ * const stop = account.subscribe(() => account.accounts());
+ * ```
+ * @since 0.4.0
+ */
+export function createAccountStore(options: ClientStoreOptions = {}): AccountStore {
+  return accountStoreOver({ global: options.global ?? globalObject() });
+}
+
+/**
+ * Makes a reader of the battery, from the client's notice of each change. Nothing registers with
+ * the client until the first listener subscribes.
+ *
+ * @example
+ * ```ts
+ * const battery = createBattery();
+ * const stop = battery.subscribe((report) => console.log(report.level));
+ * battery.last(); // { hasBattery: true, state: 1, power: 1, level: 0.82 }
+ * ```
+ * @since 0.4.0
+ */
+export function createBattery(options: ClientStoreOptions = {}): Battery {
+  return batteryOver({ global: options.global ?? globalObject() });
+}
+
+/**
+ * Makes a reader of the user's collections: the ones the user keeps and the one of the apps
+ * installed here, with the apps each holds, and whether the user hid an app. Each ask reads the
+ * client anew; nothing listens to the client until the first listener subscribes.
+ *
+ * @example
+ * ```ts
+ * const collections = createCollectionStore();
+ * if (collections.ready()) collections.collections().map((one) => one.name);
+ * const stop = collections.subscribe(() => console.log("the collections changed"));
+ * stop();
+ * ```
+ * @since 0.4.0
+ */
+export function createCollectionStore(options: ClientStoreOptions = {}): CollectionStore {
+  return collectionStoreOver({ global: options.global ?? globalObject() });
+}
+
+/**
+ * Makes a reader of the details and descriptions the client has loaded for an app, and the asks
+ * that make it load them.
+ *
+ * @example
+ * ```ts
+ * const details = createAppDetailsStore();
+ * await details.requestDetails(620);
+ * details.details(620)?.developer; // "Valve"
+ * ```
+ * @since 0.4.0
+ */
+export function createAppDetailsStore(options: ClientStoreOptions = {}): AppDetailsStore {
+  return appDetailsOver({ global: options.global ?? globalObject() });
+}
+
+/**
+ * What `createAppArt` takes; every option may be left out.
+ * @since 0.4.0
+ */
+export interface AppArtOptions extends ClientStoreOptions {
+  /** Calls a task after the current one; a zero timeout by default. */
+  readonly later?: (task: () => void) => void;
+}
+
+/**
+ * Makes a reader of where an app's art loads from, in the order the client's library tries it,
+ * and of the notice that one app's art changed.
+ *
+ * @example
+ * ```ts
+ * const art = createAppArt();
+ * art.art(620).hero; // ["https://steamloopback.host/customimages/620_hero.png?v=…", …]
+ * const stop = art.subscribe(620, () => console.log("the art of 620 changed"));
+ * stop();
+ * ```
+ * @since 0.4.0
+ */
+export function createAppArt(options: AppArtOptions = {}): AppArtReader {
+  const global = options.global ?? globalObject();
+  const apps = appStoreOver({ global });
+  const details = appDetailsOver({ global });
+  return appArtOver({
+    overview: apps.overview,
+    assets: (appId) => details.details(appId)?.assets,
+    overviewChanges: apps.subscribe,
+    later: contextScope(options).later,
+  });
+}
+
+/**
+ * Makes a reader of this device's download queue.
+ *
+ * @example
+ * ```ts
+ * const queue = createDownloadQueue();
+ * queue.items(); // [{ appId: 620, completed: false }]
+ * ```
+ * @since 0.4.0
+ */
+export function createDownloadQueue(options: ClientStoreOptions = {}): DownloadQueue {
+  return downloadQueueOver({ global: options.global ?? globalObject() });
+}
+
+/**
+ * Makes a reader of the user's friends: who they are, how they show to others and what they play,
+ * the user's own presence and the groups the user made. It only reads.
+ *
+ * @example
+ * ```ts
+ * const friends = createFriendStore();
+ * friends.friends()?.filter((friend) => friend.state !== "offline").length;
+ * friends.self()?.state; // "online"
+ * const stop = friends.subscribe(() => console.log("a presence changed"));
+ * ```
+ * @since 0.4.0
+ */
+export function createFriendStore(options: ClientStoreOptions = {}): FriendStore {
+  return friendStoreOver({ global: options.global ?? globalObject() });
+}
+
+/**
+ * Makes a reader of the screenshots kept on this device, of every app.
+ *
+ * @example
+ * ```ts
+ * const screenshots = createScreenshots();
+ * const count = (await screenshots.count()) ?? 0;
+ * const latest = await screenshots.range(0, Math.min(count, 10) - 1);
+ * ```
+ * @since 0.4.0
+ */
+export function createScreenshots(options: ClientStoreOptions = {}): Screenshots {
+  return screenshotsOver({ global: options.global ?? globalObject() });
+}
+
+/**
+ * Makes a reader of the client's own texts by their tokens, in the user's language or in the
+ * client's fallback one.
+ *
+ * @example
+ * ```ts
+ * const texts = createClientTexts();
+ * texts.text("#Settings_Title") ?? "Settings";
+ * ```
+ * @since 0.4.0
+ */
+export function createClientTexts(options: ClientStoreOptions = {}): ClientTexts {
+  return clientTextsOver({ global: options.global ?? globalObject() });
+}
+
+/**
+ * Makes a reader of the addresses the client keeps by name for its own pages.
+ *
+ * @example
+ * ```ts
+ * const addresses = createClientAddresses();
+ * addresses.address("StoreFrontPage"); // "https://store.steampowered.com/"
+ * ```
+ * @since 0.4.0
+ */
+export function createClientAddresses(options: ClientStoreOptions = {}): ClientAddresses {
+  return clientAddressesOver({ global: options.global ?? globalObject() });
+}
+
+/**
+ * Makes a reader of the system and the client's versions, and of the display's changes. Nothing
+ * registers with the client until the first listener subscribes.
+ *
+ * @example
+ * ```ts
+ * const system = createSystemInfo();
+ * (await system.info())?.osVariantId; // "steamdeck"
+ * const stop = system.subscribeDisplay(() => console.log("the display changed"));
+ * stop();
+ * ```
+ * @since 0.4.0
+ */
+export function createSystemInfo(options: ClientStoreOptions = {}): SystemInfoReader {
+  return systemInfoOver({ global: options.global ?? globalObject() });
+}
+
+/**
+ * Makes a reader of the controllers the client knows. Nothing registers with the client until the
+ * first listener subscribes.
+ *
+ * @example
+ * ```ts
+ * const controllers = createControllers();
+ * controllers.counts(); // { bound: 1, unbound: 0 }
+ * const stop = controllers.subscribe(() => console.log(controllers.counts()));
+ * stop();
+ * ```
+ * @since 0.4.0
+ */
+export function createControllers(options: ClientStoreOptions = {}): Controllers {
+  return controllersOver({ global: options.global ?? globalObject() });
+}
+
+/**
+ * Makes a reader of the client's main window: the window, the page it shows and the side menu
+ * open, and the window's own moves to a page, back, and closing its side menus. Each ask reads the
+ * client anew, since the client may make the window again.
+ *
+ * @example
+ * ```ts
+ * const main = createMainWindow();
+ * main.path(); // "/library/home"
+ * const stop = main.subscribe(() => console.log(main.path()));
+ * main.closeSideMenus();
+ * main.open("/library"); // { ok: true }
+ * main.back();
+ * stop();
+ * ```
+ * @since 0.4.0
+ */
+export function createMainWindow(options: ClientStoreOptions = {}): MainWindow {
+  return mainWindowOver({ global: options.global ?? globalObject() });
+}
+
+/**
+ * What `createSideMenus` takes; every option may be left out.
+ * @since 0.4.0
+ */
+export interface SideMenusOptions extends ClientStoreOptions {
+  /** The document of the client's shared context, whose tree draws the menus' windows. */
+  readonly document?: Document;
+}
+
+/**
+ * Makes a reader of whether the client's main menu or its Quick Access shows. It reads the main
+ * window's menu store at each ask, and listens to the two menus' windows only while you do.
+ *
+ * @example
+ * ```ts
+ * const menus = createSideMenus();
+ * menus.open(); // null, "main-menu" or "quick-access"
+ * const stop = menus.subscribe(() => console.log(menus.shown("quick-access")));
+ * ```
+ * @since 0.4.0
+ */
+export function createSideMenus(options: SideMenusOptions = {}): SideMenus {
+  return sideMenusOver({ global: options.global ?? globalObject(), scope: contextScope(options) });
+}
+
+/**
+ * Makes the client's own on-screen keyboard for a field you draw. Opening it, after the user's
+ * press on the field, shows the keyboard and hands you each key; it closes when you ask, when the
+ * user closes it or when the focus moves from the field to another element. Nothing is held in the
+ * client while it is closed.
+ *
+ * @example
+ * ```ts
+ * const keyboard = createOnScreenKeyboard();
+ * const opened = keyboard.open(field, {
+ *   onKey: (key) => setText((text) => (key === "Backspace" ? text.slice(0, -1) : text + key)),
+ *   onClose: () => setTyping(false),
+ * });
+ * if (!opened.ok) console.log(opened.reason);
+ * ```
+ * @since 0.4.0
+ */
+export function createOnScreenKeyboard(options: ClientStoreOptions = {}): OnScreenKeyboard {
+  return onScreenKeyboardOver({ global: options.global ?? globalObject() });
+}
+
+/**
+ * What `createNativeToasts` takes; every option may be left out.
+ * @since 0.4.0
+ */
+export interface NativeToastsOptions extends ClientStoreOptions {
+  /** The document of the client's shared context, whose tree draws the toast window. */
+  readonly document?: Document;
+  /** The client's user agent, which names its build and device; the global one by default. */
+  readonly userAgent?: string;
+}
+
+/**
+ * Makes the toasts drawn in the client's own toast window. A toast hands the client one
+ * notification of a kind that opens its toast window with nothing drawn in it; once the client
+ * shows the window for that notification, when its own queue decides, you draw in a frame laid
+ * over the client's toast. Nothing is asked of the client until you show a toast.
+ *
+ * @example
+ * ```ts
+ * const toasts = createNativeToasts();
+ * const sent = toasts.show({ title: "Library synced" }, (frame) => {
+ *   frame.element.textContent = "Library synced";
+ *   return undefined;
+ * });
+ * if (sent.ok) console.log(await sent.outcome); // "shown", "unknown" or "failed"
+ * ```
+ * @since 0.4.0
+ */
+export function createNativeToasts(options: NativeToastsOptions = {}): NativeToasts {
+  const global = options.global ?? globalObject();
+  const scope = contextScope(options);
+  const roots = () =>
+    scope.document ? rootContainersOf(scope.document).map((root) => root.record) : [];
+  return nativeToastsOver({
+    scope,
+    window: () => toastWindowOf(global, roots(), scope.document),
+    after: timerAfter,
+    start: Math.floor(Math.random() * TOAST_OPENING.ids.size),
+  });
+}
+
+/**
+ * What `createClientReact` takes; every option may be left out.
+ * @since 0.4.0
+ */
+export interface ClientReactOptions extends ClientStoreOptions {
+  /**
+   * The document of the client's shared context, whose tree confirms the React; the global one by
+   * default.
+   */
+  readonly document?: Document;
+}
+
+/**
+ * Makes a reader of the client's own React and React DOM, for drawing with the copy the client
+ * draws with when you have none at hand. React is handed out once the client's mounted tree
+ * confirms it; React DOM once it goes with that React.
+ *
+ * @example
+ * ```ts
+ * const client = createClientReact();
+ * const React = client.react() as typeof import("react") | undefined;
+ * const portal = React && client.dom()?.createPortal(React.createElement(MyPanel), element);
+ * ```
+ * @since 0.4.0
+ */
+export function createClientReact(options: ClientReactOptions = {}): ClientReact {
+  return clientReactOver({
+    global: options.global ?? globalObject(),
+    document: contextScope(options).document,
+  });
+}
+
+/**
+ * What `createClientClasses` takes; every option may be left out.
+ * @since 0.4.0
+ */
+export interface ClientClassesOptions {
+  /**
+   * Values that may be the client's class maps, such as the exports of its style modules, asked
+   * again while a group is missing. Without it only the names recorded for the client's builds
+   * are given.
+   */
+  readonly maps?: () => Iterable<unknown>;
+  /**
+   * The document of the client's window whose stylesheets hold its classes; the global one by
+   * default.
+   */
+  readonly document?: Document;
+}
+
+/**
+ * Makes a reader of the client's class names by the client's own keys, in the groups the package
+ * names. A group comes from the maps you give, or from the names recorded for the client's
+ * builds once the page's stylesheets hold every one of them.
+ *
+ * @example
+ * ```ts
+ * const classes = createClientClasses({ document: mainWindow.view()?.document });
+ * const card = classes.className("libraryItem", "LibraryItemBox");
+ * ```
+ * @since 0.4.0
+ */
+export function createClientClasses(options: ClientClassesOptions = {}): ClientClasses {
+  return classesOver({ maps: options.maps, document: contextScope(options).document });
+}
+
+/**
+ * Makes a reader of the texts the client keeps for the account in its cloud, by key. It never
+ * writes.
+ *
+ * @example
+ * ```ts
+ * const storage = createRoamingStorage();
+ * const kept = await storage.read("my-plugin.settings");
+ * ```
+ * @since 0.4.0
+ */
+export function createRoamingStorage(options: ClientStoreOptions = {}): RoamingStorage {
+  return roamingStorageOver({ global: options.global ?? globalObject() });
+}
+
+/**
+ * What `createQuickAccessSections` takes.
+ * @since 0.4.0
+ */
+export interface QuickAccessSectionsOptions {
+  /** The places reader whose tabs place gives each anchor's point. */
+  readonly places: ClientPlaces;
+  /** The client's React: the nodes are drawn inside a provider of a tab's navigation. */
+  readonly react: unknown;
+  /** Makes a React root of the client's in an element: an object with `render` and `unmount`. */
+  readonly root: (element: Element) => unknown;
+}
+
+/**
+ * Places nodes of your own at the anchors of the client's Quick Access tabs: at the top of a tab's
+ * rows, after its last row, or after the performance overlay's level control. A node shows only
+ * while the open panel shows its tab, inside the tab's gamepad navigation, and nothing stays in the
+ * client's tabs while the panel is closed. Nothing is read until the first call. Nodes that
+ * plugins draw at the same anchor, each with its own copy of the package, keep one order: a lower
+ * `order` first, then the one drawn earlier.
+ *
+ * @example
+ * ```tsx
+ * const sections = createQuickAccessSections({
+ *   places: createClientPlaces(),
+ *   react: React,
+ *   root: (element) => ReactDOM.createRoot(element),
+ * });
+ * if (sections.offer("quick-settings", "top") === true)
+ *   sections.draw("quick-settings", "top", <MyRows />, { order: 10 });
+ * sections.draw("quick-settings", "top", null);
+ * ```
+ * @since 0.4.0
+ */
+export function createQuickAccessSections(
+  options: QuickAccessSectionsOptions,
+): QuickAccessSections {
+  return sectionsOver(options);
+}
+
+/**
+ * What `createQuickAccessTab` takes.
+ * @since 0.4.0
+ */
+export interface QuickAccessTabOptions {
+  /** The places reader whose tabs place holds the panel's root. */
+  readonly places: ClientPlaces;
+  /**
+   * Names the tab and gives its key, the same in every start. Copies of a plugin that give the
+   * same id share one tab: the one shown last.
+   */
+  readonly id: string;
+  /**
+   * The tab's key in the client's list, in place of the one its id gives. An entry that already
+   * has it keeps the tab out, as for the id's key. Left out, or not a whole number, the id's key.
+   */
+  readonly key?: number;
+  /**
+   * Where the tab goes in the block of the package's tabs, from any plugin: a lower order first,
+   * then the one made earlier. Left out, or not a finite number, it counts as 0.
+   */
+  readonly order?: number;
+}
+
+/**
+ * Makes a tab of your own in the Quick Access strip, after the performance tab. The client
+ * draws it as one of its own: the strip's button and its focus, the panel while it is selected,
+ * back to leave. The tabs made with the package, by any plugin, stay in one block there, behind
+ * the entries other parties keep right after the performance tab, a lower `order` first, then the
+ * one made earlier. It stays through the lists the client makes anew;
+ * once the panel's root mounts again it returns when the places reader finds the root, which the
+ * tab asks for itself. `subscribe` tells each change of where it stands. Take it off with `remove`,
+ * when the plugin stops too: nothing of it then stays in the client's list. Nothing is read until
+ * the first `show`.
+ *
+ * @example
+ * ```tsx
+ * const tab = createQuickAccessTab({ places: createClientPlaces(), id: "my-plugin" });
+ * const stop = tab.subscribe((state) => console.log(state));
+ * tab.show({ icon: <MyIcon />, label: "My plugin", panel: <MyPanel /> }); // "shown"
+ * tab.remove();
+ * stop();
+ * ```
+ * @since 0.4.0
+ */
+export function createQuickAccessTab(options: QuickAccessTabOptions): QuickAccessTab {
+  const order = options.order;
+  return quickAccessTabOver({
+    places: options.places,
+    id: options.id,
+    key: options.key,
+    order: typeof order === "number" && Number.isFinite(order) ? order : 0,
+    arrival: Date.now() + Math.random(),
+    follow: followDocument,
+  });
+}
+
+/**
+ * What `createQuickAccessSpace` takes.
+ * @since 0.4.0
+ */
+export interface QuickAccessSpaceOptions {
+  /** The places reader whose box holds the panel's root. */
+  readonly places: ClientPlaces;
+  /**
+   * The narrowest room the space opens in and stays open in, in CSS pixels of the panel's window;
+   * any room by default.
+   */
+  readonly minWidth?: number;
+}
+
+/**
+ * Makes the room beside the Quick Access panel, which the panel's window holds and the client
+ * shows while the panel is wide. {@link QuickAccessSpace.open} asks the client for the wide state
+ * and answers the call that gives it back; the area says where to draw, in the panel window's
+ * document, and `subscribe` tells when the space opens, changes or ends, whether you ended it or
+ * the client did. Nothing is asked and nothing is followed until the first `open`.
+ *
+ * @example
+ * ```ts
+ * const space = createQuickAccessSpace({ places });
+ * const opened = space.open(); // from your panel, after the user's press
+ * const stop = space.subscribe(() => draw(space.area())); // null once it ended
+ * if (opened.ok) opened.undo();
+ * stop();
+ * ```
+ * @since 0.4.0
+ */
+export function createQuickAccessSpace(options: QuickAccessSpaceOptions): QuickAccessSpace {
+  return spaceOver({
+    places: options.places,
+    minWidth: options.minWidth ?? 0,
+    follow: followSpace,
+    focusMain: () => focusAppRoot(globalObject()),
+  });
+}
+
+/**
+ * What `createCompatibilityMark` takes; every option may be left out.
+ * @since 0.4.0
+ */
+export interface CompatibilityMarkOptions {
+  /** The document of the client's shared context; the global one by default. */
+  readonly document?: Document;
+  /** A clock in milliseconds; `performance.now` by default. */
+  readonly now?: () => number;
+  /** Calls a task after the current one; a zero timeout by default. */
+  readonly later?: (task: () => void) => void;
+  /** Tells the element your drawing hangs from, so nothing you draw is taken for the client's. */
+  readonly pluginRoot?: PluginRoot;
+}
+
+/**
+ * Makes a reader of the client's own compatibility mark: the pill the client draws on a game's
+ * art with the device's logo beside the verdict of how well the game runs on it. The client mounts
+ * it only where it shows game art, so call {@link CompatibilityMark.read} while it does; once found
+ * the component stays, and you draw it for any game with its verdict, or your own mark until then.
+ *
+ * @example
+ * ```tsx
+ * const marks = createCompatibilityMark({
+ *   pluginRoot: (element) => element.hasAttribute("data-my-plugin"),
+ * });
+ * await marks.read();
+ * const Mark = marks.component;
+ * return Mark ? <Mark category={3} className="my-mark" /> : <MyMark verdict="verified" />;
+ * ```
+ * @since 0.4.0
+ */
+export function createCompatibilityMark(options: CompatibilityMarkOptions = {}): CompatibilityMark {
+  return compatibilityMarkOver({ scope: contextScope(options), pluginRoot: options.pluginRoot });
 }

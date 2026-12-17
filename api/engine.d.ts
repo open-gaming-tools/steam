@@ -1,11 +1,183 @@
 type AbsentReason = "not-read" | "not-found" | "several-candidates" | "confirmation-failed" | "unverified" | "unconfirmed-build" | "not-clients-react" | "no-tree" | "withheld" | "failed" | "not-reached";
+interface AccountStore {
+    user(): SignedInUser | undefined;
+    clientCountryCode(): string | undefined;
+    accounts(): readonly KnownAccount[] | undefined;
+    subscribe(listener: () => void): () => void;
+    report(): AccountStoreReport;
+}
+interface AccountStoreDeps {
+    readonly global: object;
+}
+declare function accountStoreOver(deps: AccountStoreDeps): AccountStore;
+interface AccountStoreReport {
+    readonly state: boolean;
+    readonly signedIn: boolean;
+    readonly accounts: boolean;
+    readonly notice: boolean;
+    readonly registered: boolean;
+}
+declare function achievementsOf(answer: unknown): readonly AppAchievement[] | undefined;
 declare function ancestorsOf(record: unknown, depth: number): unknown[];
 declare function anchorPlaceOf(rows: QuickAccessTabRows, anchor: QuickAccessAnchor): Omit<QuickAccessAnchorPoint, "navigation"> | null;
+interface AppAchievement {
+    readonly achieved: boolean;
+}
+type AppArt = Readonly<Record<ArtKind, readonly string[]>>;
+interface AppArtDeps {
+    readonly overview: (appId: number) => AppOverview | undefined;
+    readonly assets: (appId: number) => AppAssets | undefined;
+    readonly overviewChanges: (listener: () => void) => () => void;
+    readonly later: (task: () => void) => void;
+}
+declare function appArtOf(appId: number, overview?: AppOverview, assets?: AppAssets): AppArt;
+declare function appArtOver(deps: AppArtDeps): AppArtReader;
+interface AppArtReader {
+    art(appId: number): AppArt;
+    subscribe(appId: number, listener: () => void): () => void;
+}
+interface AppAssets {
+    readonly header?: string;
+    readonly header2x?: string;
+    readonly hero?: string;
+    readonly heroAddress?: string;
+    readonly heroBlurAddress?: string;
+    readonly logo?: string;
+}
+interface AppCopy {
+    readonly clientId?: string;
+    readonly installed?: boolean;
+    readonly displayStatus?: number;
+    readonly statusPercentage?: number;
+    readonly bytesToDownload?: number;
+    readonly bytesToStage?: number;
+    readonly availableHere?: boolean;
+    readonly invalidOsType?: boolean;
+}
+interface AppDescriptions {
+    readonly short?: string;
+    readonly full?: string;
+}
+declare function appDescriptionsOf(raw: unknown): AppDescriptions | undefined;
+interface AppDetails {
+    readonly developer?: string;
+    readonly publisher?: string;
+    readonly assets?: AppAssets;
+}
+interface AppDetailsDeps {
+    readonly global: object;
+}
+declare function appDetailsOf(raw: unknown): AppDetails | undefined;
+declare function appDetailsOver(deps: AppDetailsDeps): AppDetailsStore;
+interface AppDetailsReport {
+    readonly store: boolean;
+    readonly loaded: boolean;
+    readonly descriptions: boolean;
+    readonly detailsRequest: boolean;
+    readonly descriptionsRequest: boolean;
+}
+interface AppDetailsStore {
+    details(appId: number): AppDetails | undefined;
+    descriptions(appId: number): AppDescriptions | undefined;
+    requestDetails(appId: number): Promise<void>;
+    requestDescriptions(appId: number): Promise<void>;
+    report(): AppDetailsReport;
+}
 declare function appIdOf(value: unknown): number | undefined;
+type AppLaunch = {
+    readonly ok: true;
+} | {
+    readonly ok: false;
+    readonly reason: AppLaunchRefusal;
+};
+type AppLaunchRefusal = "unknown-app" | "not-offered" | "refused";
 declare function appOfOverview(overview: unknown, props?: GameMenuProps): number | null;
+interface AppOverview {
+    readonly appId: number;
+    readonly name?: string;
+    readonly sortAs?: string;
+    readonly type?: number;
+    readonly visible?: boolean;
+    readonly installed?: boolean;
+    readonly sizeOnDisk?: number;
+    readonly minutesPlayed?: number;
+    readonly minutesPlayedTwoWeeks?: number;
+    readonly lastPlayed?: number;
+    readonly lastPlayedHere?: number;
+    readonly purchased?: number;
+    readonly recentActivity?: number;
+    readonly originalRelease?: number;
+    readonly steamRelease?: number;
+    readonly metacriticScore?: number;
+    readonly reviewPercentage?: number;
+    readonly deckCompatibility?: number;
+    readonly steamOsCompatibility?: number;
+    readonly compatibilityPacked?: number;
+    readonly controllerSupport?: number;
+    readonly displayStatus?: number;
+    readonly statusPercentage?: number;
+    readonly cloudAvailable?: boolean;
+    readonly borrowed?: boolean;
+    readonly iconHash?: string;
+    readonly cacheVersion?: string;
+    readonly customImages?: number;
+    readonly customImagesTime?: number;
+    readonly storeArtTime?: number;
+    readonly capsuleFile?: string;
+    readonly storeCategories?: readonly number[];
+    readonly storeTags?: readonly number[];
+    readonly contentDescriptors?: readonly number[];
+    readonly copies?: readonly AppCopy[];
+    readonly remoteCopies?: readonly AppCopy[];
+}
+declare function appOverviewOf(raw: unknown, storeCategories?: readonly number[]): AppOverview | undefined;
+interface AppStore {
+    overview(appId: number): AppOverview | undefined;
+    overviews(): readonly AppOverview[];
+    tagName(tag: number): string | undefined;
+    achievements(appId: number): Promise<readonly AppAchievement[] | undefined>;
+    subscribe(listener: () => void): () => void;
+    report(): AppStoreReport;
+}
+interface AppStoreDeps {
+    readonly global: object;
+    readonly storeCategories?: readonly number[];
+}
+declare function appStoreOver(deps: AppStoreDeps): AppStore;
+interface AppStoreReport {
+    readonly store: boolean;
+    readonly listed: number;
+    readonly lookup: boolean;
+    readonly tagNames: boolean;
+    readonly notices: boolean;
+    readonly achievements: boolean;
+}
 declare function arrayInElements(props: unknown, test: (array: unknown[]) => boolean, limit: number): unknown[] | null;
 declare function arraysIn(props: unknown): unknown[][];
+type ArtKind = "portrait" | "header" | "header2x" | "hero" | "logo" | "icon";
 declare const asRecord: (value: unknown) => RecordLike | null;
+interface Battery {
+    last(): BatteryReport | undefined;
+    subscribe(listener: (report: BatteryReport) => void): () => void;
+    report(): BatteryStateReport;
+}
+interface BatteryDeps {
+    readonly global: object;
+}
+declare function batteryOver(deps: BatteryDeps): Battery;
+interface BatteryReport {
+    readonly hasBattery: boolean;
+    readonly state?: number;
+    readonly power?: number;
+    readonly level?: number;
+    readonly secondsLeft?: number;
+}
+declare function batteryReportOf(notice: unknown): BatteryReport | undefined;
+interface BatteryStateReport {
+    readonly notice: boolean;
+    readonly registered: boolean;
+}
+declare const boxRootOf: (box: QuickAccessBox) => unknown;
 type ButtonCodes = Readonly<Partial<Record<ButtonName, number>>>;
 declare function buttonCodesFrom(client: unknown, recorded?: ButtonCodes): ButtonCodes | undefined;
 type ButtonName = "OK" | "CANCEL" | "SECONDARY" | "OPTIONS" | "DIR_UP" | "DIR_DOWN" | "DIR_LEFT" | "DIR_RIGHT" | "BUMPER_LEFT" | "BUMPER_RIGHT" | "TRIGGER_LEFT" | "TRIGGER_RIGHT" | "SELECT" | "START";
@@ -15,10 +187,66 @@ interface Candidate {
     readonly record?: unknown;
     readonly records?: readonly unknown[];
 }
+declare const CLASS_GROUPS: Readonly<Record<ClassGroupName, readonly string[]>>;
 declare function classAritiesOf(value: unknown): number[] | null;
+interface ClassesDeps {
+    readonly maps?: () => Iterable<unknown>;
+    readonly document: Document | null;
+    readonly recorded?: readonly RecordedClasses[];
+}
+declare function classesOver(deps: ClassesDeps): ClientClasses;
+type ClassGroupMiss = "not-found" | "ambiguous" | "not-in-page";
+type ClassGroupName = "libraryItem" | "gameRow";
+type ClassGroupSource = "given" | "recorded";
+interface ClassMap {
+    readonly prefix: string;
+    readonly order: number;
+    readonly classes: Readonly<Record<string, string>>;
+}
+declare function classMapOf(value: unknown): Omit<ClassMap, "order"> | undefined;
+declare function classMapsOf(values: Iterable<unknown>): readonly ClassMap[];
 declare function classMembersOf(value: unknown): number | null;
 declare function classStaticsOf(value: unknown): number | null;
+declare const CLIENT_KEYBOARD: Readonly<{
+    manager: readonly string[];
+    makeTarget: "CreateVirtualKeyboardRef";
+    showing: "IsShowingVirtualKeyboard";
+    current: "m_currentVirtualKeyboardRef";
+    show: "ShowVirtualKeyboard";
+    hide: "HideVirtualKeyboard";
+    props: Readonly<{
+        field: "current";
+        key: "onTextEntered";
+        enter: "onEnterKeyPress";
+        valid: "BIsElementValidForInput";
+    }>;
+}>;
+interface ClientAddresses {
+    address(name: string): string | undefined;
+    report(): ClientAddressesReport;
+}
+interface ClientAddressesDeps {
+    readonly global: object;
+}
+declare function clientAddressesOver(deps: ClientAddressesDeps): ClientAddresses;
+interface ClientAddressesReport {
+    readonly store: boolean;
+    readonly addresses: boolean;
+}
 declare function clientBuildOf(userAgent: string): string | null;
+interface ClientClasses {
+    group(name: ClassGroupName): Readonly<Record<string, string>> | undefined;
+    className(group: ClassGroupName, key: string): string | undefined;
+    keyOf(className: string): {
+        readonly group: ClassGroupName;
+        readonly key: string;
+    } | undefined;
+    report(): ClientClassesReport;
+}
+interface ClientClassesReport {
+    readonly maps: number;
+    readonly groups: Readonly<Record<ClassGroupName, ClassGroupSource | ClassGroupMiss>>;
+}
 type ClientComponent<Props> = (props: Props) => null;
 interface ClientPlaces {
     readonly quickAccess: QuickAccessBox | null;
@@ -36,6 +264,31 @@ interface ClientPlacesReport {
     readonly durationMs: number;
     readonly places: readonly PlaceReport[];
 }
+interface ClientReact {
+    react(): object | undefined;
+    dom(): ClientReactDom | undefined;
+    report(): ClientReactReport;
+}
+interface ClientReactDeps {
+    readonly global: object;
+    readonly document: Document | null;
+}
+interface ClientReactDom {
+    createPortal(children: unknown, container: Element): unknown;
+    readonly createRoot?: (container: Element) => ClientRoot;
+}
+type ClientReactMiss = "not-held" | "no-tree" | "not-clients-react" | "other-version";
+declare function clientReactOver(deps: ClientReactDeps): ClientReact;
+interface ClientReactReport {
+    readonly react: "found" | ClientReactMiss;
+    readonly dom: "found" | ClientReactMiss;
+    readonly roots: boolean;
+    readonly version: string | null;
+}
+interface ClientRoot {
+    render(children: unknown): void;
+    unmount(): void;
+}
 interface ClientScope {
     readonly document: Document | null;
     readonly userAgent: string;
@@ -48,6 +301,7 @@ interface ClientSettings {
     suspendTimeouts(): IdleTimeouts | undefined;
     setSuspendTimeouts(timeouts: IdleTimeouts): SettingsWrite;
     screensaverShown(): boolean | undefined;
+    slideshowScreenshots(): string | undefined;
     report(): ClientSettingsReport;
 }
 interface ClientSettingsReport {
@@ -56,8 +310,24 @@ interface ClientSettingsReport {
     readonly suspendTimeouts: readonly PowerSource[];
     readonly writer: boolean;
     readonly navigation: boolean;
+    readonly screensaverSettings: boolean;
 }
 declare function clientsReact(React: unknown, roots: readonly unknown[], limit: number): ConfirmationResult;
+declare function clientTextOf(answer: unknown): string | undefined;
+interface ClientTexts {
+    text(token: string): string | undefined;
+    fallbackText(token: string): string | undefined;
+    report(): ClientTextsReport;
+}
+interface ClientTextsDeps {
+    readonly global: object;
+}
+declare function clientTextsOver(deps: ClientTextsDeps): ClientTexts;
+interface ClientTextsReport {
+    readonly manager: boolean;
+    readonly text: boolean;
+    readonly fallback: boolean;
+}
 interface ClientUi {
     readonly map: ClientUiMap;
     read(): Promise<ClientUiReport>;
@@ -97,6 +367,35 @@ interface ClientUiReport {
     readonly members: readonly MemberReport[];
 }
 declare const CODES_BUILDS: readonly VerifiedBuild[];
+interface Collection {
+    readonly id: string;
+    readonly name?: string;
+    readonly dynamic: boolean;
+    readonly appIds?: readonly number[];
+    readonly visibleAppIds?: readonly number[];
+}
+declare function collectionAppIdsOf(list: unknown): readonly number[] | undefined;
+declare function collectionOf(raw: unknown): Collection | undefined;
+interface CollectionStore {
+    ready(): boolean;
+    collections(): readonly Collection[];
+    collection(id: string): Collection | undefined;
+    hidden(appId: number): boolean | undefined;
+    subscribe(listener: () => void): () => void;
+    report(): CollectionStoreReport;
+}
+interface CollectionStoreDeps {
+    readonly global: object;
+}
+declare function collectionStoreOver(deps: CollectionStoreDeps): CollectionStore;
+interface CollectionStoreReport {
+    readonly store: boolean;
+    readonly stored: boolean;
+    readonly lookup: boolean;
+    readonly hidden: boolean;
+    readonly notices: boolean;
+    readonly registered: boolean;
+}
 declare const committedRoot: (panelRoot: unknown) => RecordLike | null;
 type Component<Path extends string> = ClientComponent<MemberProps<Path>>;
 declare function confirm(record: CriteriaRecord, candidate: Candidate, ctx: ConfirmationContext): ConfirmationResult;
@@ -138,6 +437,26 @@ interface ConfirmationResult {
 }
 declare function containerRecordOf(node: Node): unknown;
 declare function contextScope(given?: Partial<ClientScope>): ClientScope;
+interface ControllerCounts {
+    readonly bound: number;
+    readonly unbound?: number;
+}
+interface Controllers {
+    counts(): ControllerCounts | undefined;
+    subscribe(listener: () => void): () => void;
+    report(): ControllersReport;
+}
+interface ControllersDeps {
+    readonly global: object;
+}
+declare function controllersOver(deps: ControllersDeps): Controllers;
+interface ControllersReport {
+    readonly store: boolean;
+    readonly bound: boolean;
+    readonly unbound: boolean;
+    readonly notices: number;
+    readonly registered: number;
+}
 interface CriteriaGroup {
     readonly name: string;
     readonly criteria: readonly Criterion[];
@@ -298,6 +617,23 @@ interface DispatcherSlot {
 }
 declare function dispatcherSlotOf(React: object): SlotFound;
 declare function documentHasRecord(document: Document): boolean;
+interface DownloadItem {
+    readonly appId: number;
+    readonly completed?: boolean;
+}
+declare function downloadItemOf(raw: unknown): DownloadItem | undefined;
+interface DownloadQueue {
+    items(): readonly DownloadItem[];
+    report(): DownloadQueueReport;
+}
+interface DownloadQueueDeps {
+    readonly global: object;
+}
+declare function downloadQueueOver(deps: DownloadQueueDeps): DownloadQueue;
+interface DownloadQueueReport {
+    readonly store: boolean;
+    readonly queue: boolean;
+}
 interface ElementLike {
     readonly type?: unknown;
     readonly key?: unknown;
@@ -305,6 +641,7 @@ interface ElementLike {
     readonly children?: unknown;
 }
 declare function elementsIn(output: unknown): ElementLike[];
+type Entry = (...args: unknown[]) => unknown;
 declare function enumKeys(value: unknown): number[];
 declare function evaluateCheap(record: CriteriaRecord, candidate: Candidate, ctx: EvaluationContext): {
     passed: string[];
@@ -333,6 +670,47 @@ interface EvaluationContext {
 }
 declare function fingerprintOf(record: CriteriaRecord, relied?: readonly ReliedMember[]): string;
 declare function firstHostNode(record: unknown, limit: number): Node | null;
+declare function focusAppRoot(global: object): void;
+declare function followDocument(document: Document, changed: () => void): () => void;
+declare function followSpace(box: Element, panel: Document, changed: () => void): () => void;
+interface Friend {
+    readonly steamId?: string;
+    readonly name?: string;
+    readonly nickname?: string;
+    readonly state?: PersonaState;
+    readonly inGame?: boolean;
+    readonly avatarUrl?: string;
+    readonly avatarHash?: string;
+    readonly playingAppId?: number;
+    readonly lastSeenPlayingAppId?: number;
+    readonly lastSeenPlayingAt?: number;
+}
+interface FriendGroup {
+    readonly id: number;
+    readonly name?: string;
+    readonly memberIds: readonly string[];
+}
+declare function friendGroupOf(raw: unknown): FriendGroup | undefined;
+declare function friendOf(raw: unknown): Friend;
+interface FriendStore {
+    friends(): readonly Friend[] | undefined;
+    self(): Friend | undefined;
+    groups(): readonly FriendGroup[] | undefined;
+    subscribe(listener: () => void): () => void;
+    report(): FriendStoreReport;
+}
+interface FriendStoreDeps {
+    readonly global: object;
+}
+declare function friendStoreOver(deps: FriendStoreDeps): FriendStore;
+interface FriendStoreReport {
+    readonly store: boolean;
+    readonly list: boolean;
+    readonly self: boolean;
+    readonly groups: boolean;
+    readonly notice: boolean;
+    readonly registered: boolean;
+}
 declare function functionMarkers(fn: unknown): string[];
 declare const GAME_MENU_PROPS: Readonly<{
     overview: "overview";
@@ -356,6 +734,7 @@ interface GroupResult {
     readonly failed: readonly string[];
 }
 declare function hasAlternate(record: unknown): boolean;
+declare const holdsKeys: (map: ClassMap, keys: readonly string[]) => boolean;
 declare function hookStates(record: unknown): unknown[];
 interface IdleTimeouts {
     readonly onPower?: number;
@@ -386,6 +765,19 @@ declare function isWindowLike(value: unknown): value is {
         href?: unknown;
     };
 };
+interface KeyboardInput {
+    onKey(key: string): void;
+    onEnter?(): void;
+    onClose?(): void;
+}
+type KeyboardOpening = {
+    readonly ok: true;
+    close(): void;
+} | {
+    readonly ok: false;
+    readonly reason: KeyboardRefusal;
+};
+type KeyboardRefusal = "not-connected" | "no-keyboard" | "refused";
 declare function keyedListOf(record: unknown, type: unknown, min: number, ofType: number): unknown[] | null;
 declare function kindOf(value: unknown): ValueKind;
 interface KindValues {
@@ -396,11 +788,48 @@ interface KindValues {
     readonly node: unknown;
     readonly list: readonly unknown[];
 }
+interface KnownAccount {
+    readonly steamId: string;
+    readonly personaName?: string;
+}
+declare function knownAccountOf(raw: unknown): KnownAccount | undefined;
+declare function launchApp(global: object, appId: number): AppLaunch;
 interface Lifetime {
     readonly appId: number;
     readonly running: boolean;
 }
 declare function lifetimeOf(notice: unknown): Lifetime | undefined;
+interface MainWindow {
+    view(): Window | undefined;
+    path(): string | undefined;
+    sideMenu(): number | undefined;
+    subscribe(listener: () => void): () => void;
+    open(path: string): WindowMove;
+    openApp(appId: number): WindowMove;
+    back(): WindowMove;
+    closeSideMenus(): WindowMove;
+    focusOn(element: Element): WindowMove;
+    report(): MainWindowReport;
+}
+interface MainWindowDeps {
+    readonly global: object;
+}
+declare function mainWindowOver(deps: MainWindowDeps): MainWindow;
+interface MainWindowReport {
+    readonly instance: boolean;
+    readonly view: boolean;
+    readonly history: boolean;
+    readonly menus: boolean;
+    readonly open: boolean;
+    readonly back: boolean;
+    readonly closeSideMenus: boolean;
+    readonly focus: boolean;
+}
+interface Mark {
+    readonly id: string;
+    readonly order: number;
+    readonly arrival: number;
+}
 declare const MEMBER_RECORDS: readonly CriteriaRecord[];
 type MemberProps<Path extends string> = {
     readonly [Name in keyof ReliedOf<Path>]?: KindValues[Extract<ReliedOf<Path>[Name], ReliedKind>];
@@ -441,6 +870,58 @@ interface MountedIndex {
 }
 declare function mountedRecords(index: MountedIndex): Candidate[];
 declare function mountedTypes(index: MountedIndex): Candidate[];
+interface NativeToast {
+    readonly title: string;
+    readonly durationMs?: number;
+    readonly key?: string;
+}
+type NativeToastOutcome = "shown" | "unknown" | "failed";
+type NativeToastRefusal = "unsupported" | "busy" | "duplicate" | "empty" | "failed";
+interface NativeToasts {
+    show(toast: NativeToast, draw: ToastDraw): NativeToastSend;
+    ready(): boolean;
+    subscribe(listener: () => void): () => void;
+    report(): NativeToastsReport;
+}
+interface NativeToastsDeps {
+    readonly scope: ClientScope;
+    readonly window: () => ToastWindow | null;
+    readonly after: (ms: number, task: () => void) => () => void;
+    readonly start: number;
+}
+type NativeToastSend = {
+    readonly ok: true;
+    readonly outcome: Promise<NativeToastOutcome>;
+    end(): void;
+} | {
+    readonly ok: false;
+    readonly reason: NativeToastRefusal;
+};
+declare function nativeToastsOver(deps: NativeToastsDeps): NativeToasts;
+interface NativeToastsReport {
+    readonly window: boolean;
+    readonly opening: boolean;
+    readonly busy: boolean;
+    readonly off: boolean;
+}
+declare function navigationNodeOf(element: Element): object | null;
+declare function notificationStoreOf(global: object): object | null;
+declare const offersLaunch: (global: object) => boolean;
+interface OnScreenKeyboard {
+    open(field: Element, input: KeyboardInput): KeyboardOpening;
+    shown(): boolean | undefined;
+    report(): OnScreenKeyboardReport;
+}
+interface OnScreenKeyboardDeps {
+    readonly global: object;
+}
+declare function onScreenKeyboardOver(deps: OnScreenKeyboardDeps): OnScreenKeyboard;
+interface OnScreenKeyboardReport {
+    readonly keyboard: boolean;
+    readonly showing: boolean;
+    readonly open: boolean;
+}
+declare function openingMessage(description: string): Uint8Array;
 type Outcome<R extends string = SearchReason> = {
     readonly state: "found" | "degraded";
     readonly candidate: Candidate;
@@ -461,7 +942,22 @@ declare function ownNames(value: object, limit: number): {
     beyond: number;
 };
 declare function ownValuesOf(holder: object, dataOnly?: boolean): unknown[];
+declare const PANEL_CONTAINER: Readonly<{
+    links: 5;
+    props: Readonly<{
+        active: "active";
+        modals: "ModalManager";
+    }>;
+    flags: 3;
+    header: 1;
+    wide: 2;
+}>;
 declare const PANEL_LIST_INPUTS = 12;
+declare const PANEL_MENUS: Readonly<{
+    active: "ActiveMenu";
+    changed: "OnMenusChanged";
+    register: "Register";
+}>;
 declare const PANEL_ROOT: Readonly<{
     shown: "active";
     wide: "expanded";
@@ -475,6 +971,7 @@ interface PanelChain {
     readonly host: Element | null;
 }
 declare function panelDocumentOf(panelRoot: unknown): Document | null;
+declare function panelMenusOf(panelRoot: unknown): object | null;
 interface PanelRead {
     readonly wide: boolean;
     readonly narrow: number | null;
@@ -483,7 +980,9 @@ interface PanelRead {
         readonly height: number;
     };
 }
+declare const panelRootOf: (tabs: QuickAccessTabs) => unknown;
 declare function parameterCountOf(value: unknown): number | null;
+type PersonaState = "offline" | "online" | "busy" | "away" | "snooze" | "looking-to-trade" | "looking-to-play" | "invisible";
 declare function placeAbove(record: unknown): unknown;
 type PlaceName = "quickAccess" | "gameMenu" | "quickAccessTabs";
 type PlaceReason = "not-read" | "not-found" | "several-candidates" | "confirmation-failed" | "unverified" | "no-tree" | "not-reached";
@@ -509,6 +1008,7 @@ interface PlacesDeps {
 }
 declare function placesOver(deps: PlacesDeps): ClientPlaces;
 type PluginRoot = (element: Element) => boolean;
+declare function portalContainerOf(record: unknown): Element | null;
 type PowerSource = keyof IdleTimeouts;
 type PropKind = "text" | "element" | "function" | "number" | "boolean" | "object" | "list";
 declare function propsOf(record: unknown): Record<string, unknown> | null;
@@ -519,12 +1019,19 @@ type Provided = (context: unknown) => {
     readonly value: unknown;
 } | null;
 declare const QUICK_ACCESS_TAB_KEYS: Readonly<Record<QuickAccessTabName, number>>;
+declare const QUICK_ACCESS_TAB_MARK = "quickAccessTab";
 declare const QUICK_ACCESS_TABS_RECORD: Readonly<CriteriaRecord>;
-type QuickAccessAnchor = "top" | "end" | "after-overlay-level";
+type QuickAccessAnchor = "top" | "end" | "before-overlay-level" | "after-overlay-level";
 interface QuickAccessAnchorPoint {
     readonly holder: Element;
     readonly before: Element | null;
     readonly navigation: QuickAccessNavigation;
+}
+interface QuickAccessArea {
+    readonly document: Document;
+    readonly left: number;
+    readonly width: number;
+    readonly height: number;
 }
 interface QuickAccessBox {
     element(): Element | null;
@@ -544,8 +1051,43 @@ interface QuickAccessNavigation {
     readonly context: object;
     readonly value: object;
 }
+interface QuickAccessSpace {
+    open(): SpaceOpening;
+    area(): QuickAccessArea | null;
+    state(): QuickAccessSpaceState;
+    subscribe(listener: () => void): () => void;
+}
+interface QuickAccessSpaceDeps {
+    readonly places: ClientPlaces;
+    readonly minWidth: number;
+    readonly follow: (box: Element, panel: Document, changed: () => void) => () => void;
+    readonly focusMain: () => void;
+}
+type QuickAccessSpaceState = "closed" | "opening" | "open";
+interface QuickAccessTab {
+    readonly key: number;
+    show(content: QuickAccessTabContent): QuickAccessTabState;
+    remove(): void;
+    state(): QuickAccessTabState;
+    subscribe(onState: (state: QuickAccessTabState) => void): () => void;
+}
+interface QuickAccessTabContent {
+    readonly icon: unknown;
+    readonly label: string;
+    readonly panel: unknown;
+    readonly title?: unknown;
+}
+interface QuickAccessTabDeps {
+    readonly places: ClientPlaces;
+    readonly id: string;
+    readonly key?: number;
+    readonly order: number;
+    readonly arrival: number;
+    readonly follow: (document: Document, changed: () => void) => () => void;
+}
 type QuickAccessTabMiss = "gone" | "not-in-strip" | "not-mounted" | "no-rows" | "no-level-control" | "no-navigation";
 type QuickAccessTabName = "notifications" | "friends" | "quick-settings" | "performance" | "soundtrack" | "help";
+declare function quickAccessTabOver(deps: QuickAccessTabDeps): QuickAccessTab;
 interface QuickAccessTabRows {
     readonly holder: Element;
     readonly rows: readonly Element[];
@@ -556,6 +1098,7 @@ interface QuickAccessTabs {
     overlayLevel(): Element | QuickAccessTabMiss;
     anchor(tab: QuickAccessTabName, anchor: QuickAccessAnchor): QuickAccessAnchorPoint | QuickAccessTabMiss;
 }
+type QuickAccessTabState = "off" | "not-found" | "shown" | "key-taken" | "newer-copy";
 declare function reactMarker(value: unknown): string | null;
 declare const READ_ALONE: Readonly<Record<string, readonly VerifiedBuild[]>>;
 interface ReaderDeps {
@@ -575,7 +1118,12 @@ declare function readProperty(holder: object, name: string): {
     ok: false;
 };
 declare function receivedProps(records: readonly unknown[]): string;
+declare const RECORDED_CLASSES: readonly RecordedClasses[];
 declare const RECORDED_CODES: ButtonCodes;
+interface RecordedClasses {
+    readonly builds: readonly VerifiedBuild[];
+    readonly groups: Readonly<Partial<Record<ClassGroupName, Readonly<Record<string, string>>>>>;
+}
 type RecordKind = ValueKind | "host";
 interface RecordLike {
     readonly return?: unknown;
@@ -692,6 +1240,17 @@ declare function resolveRecord(record: CriteriaRecord, results: readonly {
     groups: GroupResult;
 }[]): Outcome;
 declare const RETRIES = 8;
+interface RoamingStorage {
+    read(key: string): Promise<string | undefined>;
+    report(): RoamingStorageReport;
+}
+interface RoamingStorageDeps {
+    readonly global: object;
+}
+declare function roamingStorageOver(deps: RoamingStorageDeps): RoamingStorage;
+interface RoamingStorageReport {
+    readonly read: boolean;
+}
 declare const rootCommitted: (panelRoot: unknown) => boolean;
 interface RootContainer {
     readonly node: Node;
@@ -702,6 +1261,24 @@ type Row = (typeof RELIED_PROPS)[number];
 type RowOf<Path extends string> = Extract<Row, {
     readonly path: Path;
 }>;
+interface Screenshot {
+    readonly appId: number;
+    readonly path: string;
+}
+declare function screenshotOf(raw: unknown): Screenshot | undefined;
+interface Screenshots {
+    count(): Promise<number | undefined>;
+    range(start: number, end: number): Promise<readonly Screenshot[] | undefined>;
+    report(): ScreenshotsReport;
+}
+interface ScreenshotsDeps {
+    readonly global: object;
+}
+declare function screenshotsOver(deps: ScreenshotsDeps): Screenshots;
+interface ScreenshotsReport {
+    readonly count: boolean;
+    readonly range: boolean;
+}
 type SearchReason = "not-found" | "several-candidates" | "confirmation-failed" | "unverified";
 interface SettingsDeps {
     readonly global: object;
@@ -716,6 +1293,29 @@ type SettingsWrite = {
 };
 declare function settleRecord(record: CriteriaRecord, pool: readonly Candidate[], ctx: ConfirmationContext, options: ResolveOptions): Promise<Resolution>;
 declare function shapeOf(candidate: Candidate): string;
+type SideMenu = "main-menu" | "quick-access";
+declare function sideMenuDocuments(roots: readonly unknown[]): Map<SideMenu, Document>;
+interface SideMenus {
+    open(): SideMenu | null | undefined;
+    shown(menu: SideMenu): boolean | undefined;
+    subscribe(listener: () => void): () => void;
+    report(): SideMenusReport;
+}
+interface SideMenusDeps {
+    readonly global: object;
+    readonly scope: ClientScope;
+}
+declare function sideMenusOver(deps: SideMenusDeps): SideMenus;
+interface SideMenusReport {
+    readonly store: boolean;
+    readonly windows: readonly SideMenu[];
+    readonly listening: boolean;
+}
+interface SignedInUser {
+    readonly steamId: string;
+    readonly countryCode?: string;
+}
+declare function signedInUserOf(user: unknown): SignedInUser | undefined;
 interface SimulateDeps {
     readonly now: () => number;
     readonly renderLimit: number;
@@ -733,16 +1333,112 @@ type SimulationResult = {
     readonly restored: boolean;
     readonly overran: boolean;
 };
+declare function slideshowScreenshotsOf(settings: unknown): string | undefined;
 interface SlotFound {
     readonly slot: DispatcherSlot | null;
     readonly tried: number;
     readonly restored: boolean;
 }
+type SpaceOpening = {
+    readonly ok: true;
+    undo(): void;
+} | {
+    readonly ok: false;
+    readonly reason: SpaceRefusal;
+};
+declare function spaceOver(deps: QuickAccessSpaceDeps): QuickAccessSpace;
+type SpaceRefusal = "not-found" | "closed" | "taken" | "too-narrow" | "no-writer" | "refused";
+declare function submitEntryOf(store: object): {
+    slot: string;
+    entry: Entry;
+} | null;
+interface SystemInfo {
+    readonly osVariantId?: string;
+    readonly steamUiVersion?: string;
+    readonly steamVersion?: number;
+    readonly clientVersion?: string;
+}
+interface SystemInfoDeps {
+    readonly global: object;
+}
+declare function systemInfoOf(raw: unknown): SystemInfo | undefined;
+declare function systemInfoOver(deps: SystemInfoDeps): SystemInfoReader;
+interface SystemInfoReader {
+    info(): Promise<SystemInfo | undefined>;
+    subscribeDisplay(listener: () => void): () => void;
+    report(): SystemInfoReport;
+}
+interface SystemInfoReport {
+    readonly info: boolean;
+    readonly displayNotice: boolean;
+    readonly displayRegistered: boolean;
+}
 declare function tabContentOf(panelRoot: unknown, key: number): Element | null;
+declare const tabKeyFor: (id: string, key?: number) => number;
+declare function tabKeyOf(id: string): number;
+declare function tabMarkOf(entry: unknown): Mark | undefined;
 declare function tabNavigationOf(holder: Element, content: Element): QuickAccessNavigation | null;
+declare function tabPlaceIn(list: readonly unknown[], mark: Mark): number;
 declare function tabRowsOf(content: Element): QuickAccessTabRows | null;
 declare function tabsInList(list: readonly unknown[]): QuickAccessTabName[];
 declare function tabsOver(panelRoot: unknown): QuickAccessTabs;
+declare const TOAST_FRAME: Readonly<{
+    mark: "data-native-toast";
+    drawWithinMs: 1000;
+    recheckMs: 50;
+    missedMax: 3;
+    keysKept: 64;
+}>;
+declare const TOAST_OPENING: Readonly<{
+    verified: readonly {
+        build: string;
+    }[];
+    device: "[Steam Deck";
+    kind: 14;
+    fields: Readonly<{
+        handle: 1;
+        description: 2;
+    }>;
+    handle: "0";
+    ids: Readonly<{
+        first: 2000000000;
+        size: 100000000;
+    }>;
+}>;
+declare const TOAST_VIEW: Readonly<{
+    dismiss: "onDismiss";
+    reference: "refToast";
+}>;
+interface ToastBox {
+    readonly width: number;
+    readonly height: number;
+    readonly insets: Readonly<Record<"top" | "right" | "bottom" | "left", string>>;
+}
+declare function toastBoxOf(view: ToastView): ToastBox | null;
+declare function toastContainerOf(roots: readonly unknown[], shared: Document | null): Element | null;
+type ToastDraw = (frame: ToastFrame) => (() => void) | undefined;
+interface ToastFrame {
+    readonly document: Document;
+    readonly element: HTMLElement;
+    readonly width: number;
+    readonly height: number;
+}
+interface ToastRecord {
+    readonly names: boolean;
+    readonly matches: boolean;
+    readonly durationMs: number | null;
+}
+declare function toastRecordOf(view: ToastView, id: number | null): ToastRecord | null;
+interface ToastView {
+    readonly document: Document;
+    readonly element: Element;
+}
+declare function toastViewIn(container: Element | null): ToastView | null;
+interface ToastWindow {
+    submit(id: number, message: Uint8Array): void;
+    view(): ToastView | null;
+}
+declare function toastWindowOf(global: object, roots: readonly unknown[], shared: Document | null): ToastWindow | null;
 declare function topLevelListOf(value: unknown, parts: MenuParts, props?: GameMenuProps, own?: OwnElement): MenuList | null;
 declare function typesOf(record: unknown): {
     declared: unknown;
@@ -754,16 +1450,42 @@ interface VerifiedBuild {
     readonly build: string;
 }
 declare function walk(from: unknown, visit: (record: unknown) => boolean | undefined, limit: number, enter?: (record: unknown) => boolean): number;
+interface WideState {
+    readonly wide: boolean;
+    set(wide: boolean): void;
+}
+declare function wideStateOf(panelRoot: unknown): WideState | string;
+type WindowMove = {
+    readonly ok: true;
+} | {
+    readonly ok: false;
+    readonly reason: WindowMoveRefusal;
+};
+type WindowMoveRefusal = "no-window" | "bad-path" | "not-focusable" | "not-offered" | "refused";
 declare function wrappersAmong(types: readonly unknown[], index: MountedIndex): Set<unknown>;
 export {
+  AccountStoreDeps,
+  AppArtDeps,
+  AppDetailsDeps,
+  AppStoreDeps,
+  BatteryDeps,
   ButtonCodes,
   ButtonName,
+  CLASS_GROUPS,
+  CLIENT_KEYBOARD,
   CODES_BUILDS,
   Candidate,
+  ClassMap,
+  ClassesDeps,
+  ClientAddressesDeps,
+  ClientReactDeps,
   ClientScope,
+  ClientTextsDeps,
+  CollectionStoreDeps,
   Confirmation,
   ConfirmationContext,
   ConfirmationResult,
+  ControllersDeps,
   CriteriaGroup,
   CriteriaRecord,
   Criterion,
@@ -772,19 +1494,26 @@ export {
   CustomCriterionKeys,
   DescriptorShape,
   DispatcherSlot,
+  DownloadQueueDeps,
   EvaluationContext,
+  FriendStoreDeps,
   GAME_MENU_PROPS,
   GAME_MENU_RECORD,
   GameMenuProps,
   GroupResult,
   IdleTimer,
   MEMBER_RECORDS,
+  MainWindowDeps,
   MenuList,
   MenuParts,
   MountedIndex,
+  NativeToastsDeps,
+  OnScreenKeyboardDeps,
   Outcome,
   OwnElement,
+  PANEL_CONTAINER,
   PANEL_LIST_INPUTS,
+  PANEL_MENUS,
   PANEL_ROOT,
   PANEL_ROOT_RECORD,
   PLACES_READ_ALONE,
@@ -795,53 +1524,102 @@ export {
   PropKind,
   QUICK_ACCESS_TABS_RECORD,
   QUICK_ACCESS_TAB_KEYS,
+  QUICK_ACCESS_TAB_MARK,
+  QuickAccessSpaceDeps,
+  QuickAccessTabDeps,
   READ_ALONE,
+  RECORDED_CLASSES,
   RECORDED_CODES,
   RELIED_PROPS,
   RETRIES,
   ReaderDeps,
   RecordKind,
   RecordLike,
+  RecordedClasses,
   ReliedKind,
   ReliedMember,
   Resolution,
   ResolveOptions,
+  RoamingStorageDeps,
   RootContainer,
+  ScreenshotsDeps,
   SearchReason,
   SettingsDeps,
+  SideMenusDeps,
+  SystemInfoDeps,
+  TOAST_FRAME,
+  TOAST_OPENING,
+  TOAST_VIEW,
+  ToastBox,
+  ToastRecord,
+  ToastView,
+  ToastWindow,
   ValueKind,
   VerifiedBuild,
+  WideState,
+  accountStoreOver,
+  achievementsOf,
   ancestorsOf,
   anchorPlaceOf,
+  appArtOf,
+  appArtOver,
+  appDescriptionsOf,
+  appDetailsOf,
+  appDetailsOver,
   appIdOf,
   appOfOverview,
+  appOverviewOf,
+  appStoreOver,
   arrayInElements,
   arraysIn,
   asRecord,
+  batteryOver,
+  batteryReportOf,
+  boxRootOf,
   buttonCodesFrom,
   classAritiesOf,
+  classMapOf,
+  classMapsOf,
   classMembersOf,
   classStaticsOf,
+  classesOver,
+  clientAddressesOver,
   clientBuildOf,
+  clientReactOver,
+  clientTextOf,
+  clientTextsOver,
   clientsReact,
+  collectionAppIdsOf,
+  collectionOf,
+  collectionStoreOver,
   committedRoot,
   confirm,
   containerRecordOf,
   contextScope,
+  controllersOver,
   criterionPasses,
   dataProvidedAbove,
   descriptorCode,
   descriptorShape,
   dispatcherSlotOf,
   documentHasRecord,
+  downloadItemOf,
+  downloadQueueOver,
   elementsIn,
   enumKeys,
   evaluateCheap,
   evaluateDeferred,
   fingerprintOf,
   firstHostNode,
+  focusAppRoot,
+  followDocument,
+  followSpace,
+  friendGroupOf,
+  friendOf,
+  friendStoreOver,
   functionMarkers,
   hasAlternate,
+  holdsKeys,
   hookStates,
   idleTimeoutsMessage,
   idleTimeoutsOf,
@@ -860,13 +1638,22 @@ export {
   isWindowLike,
   keyedListOf,
   kindOf,
+  knownAccountOf,
+  launchApp,
   lifetimeOf,
+  mainWindowOver,
   memoizedListOf,
   menuListOf,
   menuPartsOf,
   mountedCount,
   mountedRecords,
   mountedTypes,
+  nativeToastsOver,
+  navigationNodeOf,
+  notificationStoreOf,
+  offersLaunch,
+  onScreenKeyboardOver,
+  openingMessage,
   outputCarries,
   outputShape,
   outsideRoots,
@@ -875,11 +1662,15 @@ export {
   ownValuesOf,
   panelChain,
   panelDocumentOf,
+  panelMenusOf,
+  panelRootOf,
   parameterCountOf,
   placeAbove,
   placesOver,
+  portalContainerOf,
   propsOf,
   prototypesOf,
+  quickAccessTabOver,
   reactMarker,
   readPanel,
   readProperty,
@@ -889,20 +1680,41 @@ export {
   renderPasses,
   renderSlot,
   resolveRecord,
+  roamingStorageOver,
   rootCommitted,
   rootContainersOf,
+  screenshotOf,
+  screenshotsOver,
   settingsOver,
   settleRecord,
   shapeOf,
+  sideMenuDocuments,
+  sideMenusOver,
+  signedInUserOf,
   simulateRender,
+  slideshowScreenshotsOf,
+  spaceOver,
+  submitEntryOf,
+  systemInfoOf,
+  systemInfoOver,
   tabContentOf,
+  tabKeyFor,
+  tabKeyOf,
+  tabMarkOf,
   tabNavigationOf,
+  tabPlaceIn,
   tabRowsOf,
   tabsInList,
   tabsOver,
+  toastBoxOf,
+  toastContainerOf,
+  toastRecordOf,
+  toastViewIn,
+  toastWindowOf,
   topLevelListOf,
   typesOf,
   validateCriteriaRecord,
   walk,
+  wideStateOf,
   wrappersAmong,
 };

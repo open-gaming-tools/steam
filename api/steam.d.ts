@@ -1,7 +1,81 @@
 type AbsentReason = "not-read" | "not-found" | "several-candidates" | "confirmation-failed" | "unverified" | "unconfirmed-build" | "not-clients-react" | "no-tree" | "withheld" | "failed" | "not-reached";
+interface AccountStore {
+    user(): SignedInUser | undefined;
+    clientCountryCode(): string | undefined;
+    accounts(): readonly KnownAccount[] | undefined;
+    subscribe(listener: () => void): () => void;
+    report(): AccountStoreReport;
+}
+interface AccountStoreReport {
+    readonly state: boolean;
+    readonly signedIn: boolean;
+    readonly accounts: boolean;
+    readonly notice: boolean;
+    readonly registered: boolean;
+}
+interface AppAchievement {
+    readonly achieved: boolean;
+}
+type AppArt = Readonly<Record<ArtKind, readonly string[]>>;
+interface AppArtOptions extends ClientStoreOptions {
+    readonly later?: (task: () => void) => void;
+}
+interface AppArtReader {
+    art(appId: number): AppArt;
+    subscribe(appId: number, listener: () => void): () => void;
+}
+interface AppAssets {
+    readonly header?: string;
+    readonly header2x?: string;
+    readonly hero?: string;
+    readonly heroAddress?: string;
+    readonly heroBlurAddress?: string;
+    readonly logo?: string;
+}
+interface AppCopy {
+    readonly clientId?: string;
+    readonly installed?: boolean;
+    readonly displayStatus?: number;
+    readonly statusPercentage?: number;
+    readonly bytesToDownload?: number;
+    readonly bytesToStage?: number;
+    readonly availableHere?: boolean;
+    readonly invalidOsType?: boolean;
+}
+interface AppDescriptions {
+    readonly short?: string;
+    readonly full?: string;
+}
+interface AppDetails {
+    readonly developer?: string;
+    readonly publisher?: string;
+    readonly assets?: AppAssets;
+}
+interface AppDetailsReport {
+    readonly store: boolean;
+    readonly loaded: boolean;
+    readonly descriptions: boolean;
+    readonly detailsRequest: boolean;
+    readonly descriptionsRequest: boolean;
+}
+interface AppDetailsStore {
+    details(appId: number): AppDetails | undefined;
+    descriptions(appId: number): AppDescriptions | undefined;
+    requestDetails(appId: number): Promise<void>;
+    requestDescriptions(appId: number): Promise<void>;
+    report(): AppDetailsReport;
+}
+type AppLaunch = {
+    readonly ok: true;
+} | {
+    readonly ok: false;
+    readonly reason: AppLaunchRefusal;
+};
+type AppLaunchRefusal = "unknown-app" | "not-offered" | "refused";
 interface AppLifecycle {
     subscribe(listener: (event: AppLifecycleEvent) => void): () => void;
     running(): readonly RunningApp[];
+    launch(appId: number): AppLaunch;
     report(): AppLifecycleReport;
 }
 interface AppLifecycleEvent {
@@ -23,9 +97,112 @@ interface AppLifecycleReport {
     readonly notices: readonly LifecycleNotice[];
     readonly registered?: readonly LifecycleNotice[];
     readonly runningList: boolean;
+    readonly launch: boolean;
+}
+interface AppOverview {
+    readonly appId: number;
+    readonly name?: string;
+    readonly sortAs?: string;
+    readonly type?: number;
+    readonly visible?: boolean;
+    readonly installed?: boolean;
+    readonly sizeOnDisk?: number;
+    readonly minutesPlayed?: number;
+    readonly minutesPlayedTwoWeeks?: number;
+    readonly lastPlayed?: number;
+    readonly lastPlayedHere?: number;
+    readonly purchased?: number;
+    readonly recentActivity?: number;
+    readonly originalRelease?: number;
+    readonly steamRelease?: number;
+    readonly metacriticScore?: number;
+    readonly reviewPercentage?: number;
+    readonly deckCompatibility?: number;
+    readonly steamOsCompatibility?: number;
+    readonly compatibilityPacked?: number;
+    readonly controllerSupport?: number;
+    readonly displayStatus?: number;
+    readonly statusPercentage?: number;
+    readonly cloudAvailable?: boolean;
+    readonly borrowed?: boolean;
+    readonly iconHash?: string;
+    readonly cacheVersion?: string;
+    readonly customImages?: number;
+    readonly customImagesTime?: number;
+    readonly storeArtTime?: number;
+    readonly capsuleFile?: string;
+    readonly storeCategories?: readonly number[];
+    readonly storeTags?: readonly number[];
+    readonly contentDescriptors?: readonly number[];
+    readonly copies?: readonly AppCopy[];
+    readonly remoteCopies?: readonly AppCopy[];
+}
+interface AppStore {
+    overview(appId: number): AppOverview | undefined;
+    overviews(): readonly AppOverview[];
+    tagName(tag: number): string | undefined;
+    achievements(appId: number): Promise<readonly AppAchievement[] | undefined>;
+    subscribe(listener: () => void): () => void;
+    report(): AppStoreReport;
+}
+interface AppStoreOptions extends ClientStoreOptions {
+    readonly storeCategories?: readonly number[];
+}
+interface AppStoreReport {
+    readonly store: boolean;
+    readonly listed: number;
+    readonly lookup: boolean;
+    readonly tagNames: boolean;
+    readonly notices: boolean;
+    readonly achievements: boolean;
+}
+type ArtKind = "portrait" | "header" | "header2x" | "hero" | "logo" | "icon";
+interface Battery {
+    last(): BatteryReport | undefined;
+    subscribe(listener: (report: BatteryReport) => void): () => void;
+    report(): BatteryStateReport;
+}
+interface BatteryReport {
+    readonly hasBattery: boolean;
+    readonly state?: number;
+    readonly power?: number;
+    readonly level?: number;
+    readonly secondsLeft?: number;
+}
+interface BatteryStateReport {
+    readonly notice: boolean;
+    readonly registered: boolean;
 }
 type ButtonCodes = Readonly<Partial<Record<ButtonName, number>>>;
 type ButtonName = "OK" | "CANCEL" | "SECONDARY" | "OPTIONS" | "DIR_UP" | "DIR_DOWN" | "DIR_LEFT" | "DIR_RIGHT" | "BUMPER_LEFT" | "BUMPER_RIGHT" | "TRIGGER_LEFT" | "TRIGGER_RIGHT" | "SELECT" | "START";
+type ClassGroupMiss = "not-found" | "ambiguous" | "not-in-page";
+type ClassGroupName = "libraryItem" | "gameRow";
+type ClassGroupSource = "given" | "recorded";
+interface ClientAddresses {
+    address(name: string): string | undefined;
+    report(): ClientAddressesReport;
+}
+interface ClientAddressesReport {
+    readonly store: boolean;
+    readonly addresses: boolean;
+}
+interface ClientClasses {
+    group(name: ClassGroupName): Readonly<Record<string, string>> | undefined;
+    className(group: ClassGroupName, key: string): string | undefined;
+    keyOf(className: string): {
+        readonly group: ClassGroupName;
+        readonly key: string;
+    } | undefined;
+    report(): ClientClassesReport;
+}
+interface ClientClassesOptions {
+    readonly maps?: () => Iterable<unknown>;
+    readonly document?: Document;
+}
+interface ClientClassesReport {
+    readonly maps: number;
+    readonly groups: Readonly<Record<ClassGroupName, ClassGroupSource | ClassGroupMiss>>;
+}
 type ClientComponent<Props> = (props: Props) => null;
 interface ClientPlaces {
     readonly quickAccess: QuickAccessBox | null;
@@ -50,12 +227,36 @@ interface ClientPlacesReport {
     readonly durationMs: number;
     readonly places: readonly PlaceReport[];
 }
+interface ClientReact {
+    react(): object | undefined;
+    dom(): ClientReactDom | undefined;
+    report(): ClientReactReport;
+}
+interface ClientReactDom {
+    createPortal(children: unknown, container: Element): unknown;
+    readonly createRoot?: (container: Element) => ClientRoot;
+}
+type ClientReactMiss = "not-held" | "no-tree" | "not-clients-react" | "other-version";
+interface ClientReactOptions extends ClientStoreOptions {
+    readonly document?: Document;
+}
+interface ClientReactReport {
+    readonly react: "found" | ClientReactMiss;
+    readonly dom: "found" | ClientReactMiss;
+    readonly roots: boolean;
+    readonly version: string | null;
+}
+interface ClientRoot {
+    render(children: unknown): void;
+    unmount(): void;
+}
 interface ClientSettings {
     screensaverTimeouts(): IdleTimeouts | undefined;
     setScreensaverTimeouts(timeouts: IdleTimeouts): SettingsWrite;
     suspendTimeouts(): IdleTimeouts | undefined;
     setSuspendTimeouts(timeouts: IdleTimeouts): SettingsWrite;
     screensaverShown(): boolean | undefined;
+    slideshowScreenshots(): string | undefined;
     report(): ClientSettingsReport;
 }
 interface ClientSettingsOptions {
@@ -67,6 +268,20 @@ interface ClientSettingsReport {
     readonly suspendTimeouts: readonly PowerSource[];
     readonly writer: boolean;
     readonly navigation: boolean;
+    readonly screensaverSettings: boolean;
+}
+interface ClientStoreOptions {
+    readonly global?: object;
+}
+interface ClientTexts {
+    text(token: string): string | undefined;
+    fallbackText(token: string): string | undefined;
+    report(): ClientTextsReport;
+}
+interface ClientTextsReport {
+    readonly manager: boolean;
+    readonly text: boolean;
+    readonly fallback: boolean;
 }
 interface ClientUi {
     readonly map: ClientUiMap;
@@ -113,11 +328,142 @@ interface ClientUiReport {
     readonly durationMs: number;
     readonly members: readonly MemberReport[];
 }
+interface Collection {
+    readonly id: string;
+    readonly name?: string;
+    readonly dynamic: boolean;
+    readonly appIds?: readonly number[];
+    readonly visibleAppIds?: readonly number[];
+}
+interface CollectionStore {
+    ready(): boolean;
+    collections(): readonly Collection[];
+    collection(id: string): Collection | undefined;
+    hidden(appId: number): boolean | undefined;
+    subscribe(listener: () => void): () => void;
+    report(): CollectionStoreReport;
+}
+interface CollectionStoreReport {
+    readonly store: boolean;
+    readonly stored: boolean;
+    readonly lookup: boolean;
+    readonly hidden: boolean;
+    readonly notices: boolean;
+    readonly registered: boolean;
+}
+interface CompatibilityMark {
+    readonly component: ClientComponent<CompatibilityMarkProps> | undefined;
+    read(): Promise<CompatibilityMarkReport>;
+    report(): CompatibilityMarkReport;
+    subscribe(listener: () => void): () => void;
+}
+interface CompatibilityMarkOptions {
+    readonly document?: Document;
+    readonly now?: () => number;
+    readonly later?: (task: () => void) => void;
+    readonly pluginRoot?: PluginRoot;
+}
+interface CompatibilityMarkProps {
+    readonly category?: number;
+    readonly className?: string;
+}
+type CompatibilityMarkReason = "not-read" | "no-tree" | "not-found" | "several-candidates" | "confirmation-failed";
+interface CompatibilityMarkReport {
+    readonly found: boolean;
+    readonly reason?: CompatibilityMarkReason;
+    readonly reads: number;
+    readonly records: number;
+    readonly durationMs: number;
+}
 type Component<Path extends string> = ClientComponent<MemberProps<Path>>;
+interface ControllerCounts {
+    readonly bound: number;
+    readonly unbound?: number;
+}
+interface Controllers {
+    counts(): ControllerCounts | undefined;
+    subscribe(listener: () => void): () => void;
+    report(): ControllersReport;
+}
+interface ControllersReport {
+    readonly store: boolean;
+    readonly bound: boolean;
+    readonly unbound: boolean;
+    readonly notices: number;
+    readonly registered: number;
+}
+declare function createAccountStore(options?: ClientStoreOptions): AccountStore;
+declare function createAppArt(options?: AppArtOptions): AppArtReader;
+declare function createAppDetailsStore(options?: ClientStoreOptions): AppDetailsStore;
 declare function createAppLifecycle(options?: AppLifecycleOptions): AppLifecycle;
+declare function createAppStore(options?: AppStoreOptions): AppStore;
+declare function createBattery(options?: ClientStoreOptions): Battery;
+declare function createClientAddresses(options?: ClientStoreOptions): ClientAddresses;
+declare function createClientClasses(options?: ClientClassesOptions): ClientClasses;
 declare function createClientPlaces(options?: ClientPlacesOptions): ClientPlaces;
+declare function createClientReact(options?: ClientReactOptions): ClientReact;
 declare function createClientSettings(options?: ClientSettingsOptions): ClientSettings;
+declare function createClientTexts(options?: ClientStoreOptions): ClientTexts;
 declare function createClientUi(options: ClientUiOptions): ClientUi;
+declare function createCollectionStore(options?: ClientStoreOptions): CollectionStore;
+declare function createCompatibilityMark(options?: CompatibilityMarkOptions): CompatibilityMark;
+declare function createControllers(options?: ClientStoreOptions): Controllers;
+declare function createDownloadQueue(options?: ClientStoreOptions): DownloadQueue;
+declare function createFriendStore(options?: ClientStoreOptions): FriendStore;
+declare function createMainWindow(options?: ClientStoreOptions): MainWindow;
+declare function createNativeToasts(options?: NativeToastsOptions): NativeToasts;
+declare function createOnScreenKeyboard(options?: ClientStoreOptions): OnScreenKeyboard;
+declare function createQuickAccessSections(options: QuickAccessSectionsOptions): QuickAccessSections;
+declare function createQuickAccessSpace(options: QuickAccessSpaceOptions): QuickAccessSpace;
+declare function createQuickAccessTab(options: QuickAccessTabOptions): QuickAccessTab;
+declare function createRoamingStorage(options?: ClientStoreOptions): RoamingStorage;
+declare function createScreenshots(options?: ClientStoreOptions): Screenshots;
+declare function createSideMenus(options?: SideMenusOptions): SideMenus;
+declare function createSystemInfo(options?: ClientStoreOptions): SystemInfoReader;
+interface DownloadItem {
+    readonly appId: number;
+    readonly completed?: boolean;
+}
+interface DownloadQueue {
+    items(): readonly DownloadItem[];
+    report(): DownloadQueueReport;
+}
+interface DownloadQueueReport {
+    readonly store: boolean;
+    readonly queue: boolean;
+}
+interface Friend {
+    readonly steamId?: string;
+    readonly name?: string;
+    readonly nickname?: string;
+    readonly state?: PersonaState;
+    readonly inGame?: boolean;
+    readonly avatarUrl?: string;
+    readonly avatarHash?: string;
+    readonly playingAppId?: number;
+    readonly lastSeenPlayingAppId?: number;
+    readonly lastSeenPlayingAt?: number;
+}
+interface FriendGroup {
+    readonly id: number;
+    readonly name?: string;
+    readonly memberIds: readonly string[];
+}
+interface FriendStore {
+    friends(): readonly Friend[] | undefined;
+    self(): Friend | undefined;
+    groups(): readonly FriendGroup[] | undefined;
+    subscribe(listener: () => void): () => void;
+    report(): FriendStoreReport;
+}
+interface FriendStoreReport {
+    readonly store: boolean;
+    readonly list: boolean;
+    readonly self: boolean;
+    readonly groups: boolean;
+    readonly notice: boolean;
+    readonly registered: boolean;
+}
 interface GameMenu {
     readonly menu: unknown;
     readonly entry: unknown;
@@ -128,6 +474,19 @@ interface IdleTimeouts {
     readonly onPower?: number;
     readonly onBattery?: number;
 }
+interface KeyboardInput {
+    onKey(key: string): void;
+    onEnter?(): void;
+    onClose?(): void;
+}
+type KeyboardOpening = {
+    readonly ok: true;
+    close(): void;
+} | {
+    readonly ok: false;
+    readonly reason: KeyboardRefusal;
+};
+type KeyboardRefusal = "not-connected" | "no-keyboard" | "refused";
 interface KindValues {
     readonly text: string;
     readonly number: number;
@@ -136,7 +495,33 @@ interface KindValues {
     readonly node: unknown;
     readonly list: readonly unknown[];
 }
+interface KnownAccount {
+    readonly steamId: string;
+    readonly personaName?: string;
+}
 type LifecycleNotice = "lifetime" | "suspend" | "resume" | "activity";
+interface MainWindow {
+    view(): Window | undefined;
+    path(): string | undefined;
+    sideMenu(): number | undefined;
+    subscribe(listener: () => void): () => void;
+    open(path: string): WindowMove;
+    openApp(appId: number): WindowMove;
+    back(): WindowMove;
+    closeSideMenus(): WindowMove;
+    focusOn(element: Element): WindowMove;
+    report(): MainWindowReport;
+}
+interface MainWindowReport {
+    readonly instance: boolean;
+    readonly view: boolean;
+    readonly history: boolean;
+    readonly menus: boolean;
+    readonly open: boolean;
+    readonly back: boolean;
+    readonly closeSideMenus: boolean;
+    readonly focus: boolean;
+}
 type MemberProps<Path extends string> = {
     readonly [Name in keyof ReliedOf<Path>]?: KindValues[Extract<ReliedOf<Path>[Name], ReliedKind>];
 } & {
@@ -155,7 +540,49 @@ interface MenuList {
     readonly list: readonly unknown[];
     readonly appId: number;
 }
+interface NativeToast {
+    readonly title: string;
+    readonly durationMs?: number;
+    readonly key?: string;
+}
+type NativeToastOutcome = "shown" | "unknown" | "failed";
+type NativeToastRefusal = "unsupported" | "busy" | "duplicate" | "empty" | "failed";
+interface NativeToasts {
+    show(toast: NativeToast, draw: ToastDraw): NativeToastSend;
+    ready(): boolean;
+    subscribe(listener: () => void): () => void;
+    report(): NativeToastsReport;
+}
+type NativeToastSend = {
+    readonly ok: true;
+    readonly outcome: Promise<NativeToastOutcome>;
+    end(): void;
+} | {
+    readonly ok: false;
+    readonly reason: NativeToastRefusal;
+};
+interface NativeToastsOptions extends ClientStoreOptions {
+    readonly document?: Document;
+    readonly userAgent?: string;
+}
+interface NativeToastsReport {
+    readonly window: boolean;
+    readonly opening: boolean;
+    readonly busy: boolean;
+    readonly off: boolean;
+}
+interface OnScreenKeyboard {
+    open(field: Element, input: KeyboardInput): KeyboardOpening;
+    shown(): boolean | undefined;
+    report(): OnScreenKeyboardReport;
+}
+interface OnScreenKeyboardReport {
+    readonly keyboard: boolean;
+    readonly showing: boolean;
+    readonly open: boolean;
+}
 type OwnElement = (element: unknown) => boolean;
+type PersonaState = "offline" | "online" | "busy" | "away" | "snooze" | "looking-to-trade" | "looking-to-play" | "invisible";
 type PlaceName = "quickAccess" | "gameMenu" | "quickAccessTabs";
 type PlaceReason = "not-read" | "not-found" | "several-candidates" | "confirmation-failed" | "unverified" | "no-tree" | "not-reached";
 interface PlaceReport {
@@ -169,11 +596,17 @@ interface PlaceReport {
 }
 type PluginRoot = (element: Element) => boolean;
 type PowerSource = keyof IdleTimeouts;
-type QuickAccessAnchor = "top" | "end" | "after-overlay-level";
+type QuickAccessAnchor = "top" | "end" | "before-overlay-level" | "after-overlay-level";
 interface QuickAccessAnchorPoint {
     readonly holder: Element;
     readonly before: Element | null;
     readonly navigation: QuickAccessNavigation;
+}
+interface QuickAccessArea {
+    readonly document: Document;
+    readonly left: number;
+    readonly width: number;
+    readonly height: number;
 }
 interface QuickAccessBox {
     element(): Element | null;
@@ -193,8 +626,53 @@ interface QuickAccessNavigation {
     readonly context: object;
     readonly value: object;
 }
+type QuickAccessSectionMiss = "not-read" | "unverified" | "not-found" | "gone" | "not-in-strip" | "not-mounted" | "no-level-control" | "lost";
+interface QuickAccessSectionOptions {
+    readonly order?: number;
+}
+interface QuickAccessSections {
+    offer(tab: QuickAccessTabName, anchor: QuickAccessAnchor): true | QuickAccessSectionMiss;
+    subscribe(listener: () => void): () => void;
+    draw(tab: QuickAccessTabName, anchor: QuickAccessAnchor, node: unknown, options?: QuickAccessSectionOptions): void;
+    stop(): void;
+}
+interface QuickAccessSectionsOptions {
+    readonly places: ClientPlaces;
+    readonly react: unknown;
+    readonly root: (element: Element) => unknown;
+}
+interface QuickAccessSpace {
+    open(): SpaceOpening;
+    area(): QuickAccessArea | null;
+    state(): QuickAccessSpaceState;
+    subscribe(listener: () => void): () => void;
+}
+interface QuickAccessSpaceOptions {
+    readonly places: ClientPlaces;
+    readonly minWidth?: number;
+}
+type QuickAccessSpaceState = "closed" | "opening" | "open";
+interface QuickAccessTab {
+    readonly key: number;
+    show(content: QuickAccessTabContent): QuickAccessTabState;
+    remove(): void;
+    state(): QuickAccessTabState;
+    subscribe(onState: (state: QuickAccessTabState) => void): () => void;
+}
+interface QuickAccessTabContent {
+    readonly icon: unknown;
+    readonly label: string;
+    readonly panel: unknown;
+    readonly title?: unknown;
+}
 type QuickAccessTabMiss = "gone" | "not-in-strip" | "not-mounted" | "no-rows" | "no-level-control" | "no-navigation";
 type QuickAccessTabName = "notifications" | "friends" | "quick-settings" | "performance" | "soundtrack" | "help";
+interface QuickAccessTabOptions {
+    readonly places: ClientPlaces;
+    readonly id: string;
+    readonly key?: number;
+    readonly order?: number;
+}
 interface QuickAccessTabRows {
     readonly holder: Element;
     readonly rows: readonly Element[];
@@ -205,6 +683,7 @@ interface QuickAccessTabs {
     overlayLevel(): Element | QuickAccessTabMiss;
     anchor(tab: QuickAccessTabName, anchor: QuickAccessAnchor): QuickAccessAnchorPoint | QuickAccessTabMiss;
 }
+type QuickAccessTabState = "off" | "not-found" | "shown" | "key-taken" | "newer-copy";
 declare const RELIED_PROPS: readonly [
     {
         readonly path: "choice.PickerRow";
@@ -277,6 +756,13 @@ type ReliedOf<Path extends string> = [
 ] extends [
     never
 ] ? Record<never, never> : RowOf<Path>["props"];
+interface RoamingStorage {
+    read(key: string): Promise<string | undefined>;
+    report(): RoamingStorageReport;
+}
+interface RoamingStorageReport {
+    readonly read: boolean;
+}
 type Row = (typeof RELIED_PROPS)[number];
 type RowOf<Path extends string> = Extract<Row, {
     readonly path: Path;
@@ -286,6 +772,19 @@ interface RunningApp {
     readonly name?: string;
     readonly since?: number;
 }
+interface Screenshot {
+    readonly appId: number;
+    readonly path: string;
+}
+interface Screenshots {
+    count(): Promise<number | undefined>;
+    range(start: number, end: number): Promise<readonly Screenshot[] | undefined>;
+    report(): ScreenshotsReport;
+}
+interface ScreenshotsReport {
+    readonly count: boolean;
+    readonly range: boolean;
+}
 type SettingsRefusal = "nothing-given" | "out-of-range" | "unknown-setting" | "no-writer" | "refused";
 type SettingsWrite = {
     readonly ok: true;
@@ -293,33 +792,163 @@ type SettingsWrite = {
     readonly ok: false;
     readonly reason: SettingsRefusal;
 };
+type SideMenu = "main-menu" | "quick-access";
+interface SideMenus {
+    open(): SideMenu | null | undefined;
+    shown(menu: SideMenu): boolean | undefined;
+    subscribe(listener: () => void): () => void;
+    report(): SideMenusReport;
+}
+interface SideMenusOptions extends ClientStoreOptions {
+    readonly document?: Document;
+}
+interface SideMenusReport {
+    readonly store: boolean;
+    readonly windows: readonly SideMenu[];
+    readonly listening: boolean;
+}
+interface SignedInUser {
+    readonly steamId: string;
+    readonly countryCode?: string;
+}
+type SpaceOpening = {
+    readonly ok: true;
+    undo(): void;
+} | {
+    readonly ok: false;
+    readonly reason: SpaceRefusal;
+};
+type SpaceRefusal = "not-found" | "closed" | "taken" | "too-narrow" | "no-writer" | "refused";
+interface SystemInfo {
+    readonly osVariantId?: string;
+    readonly steamUiVersion?: string;
+    readonly steamVersion?: number;
+    readonly clientVersion?: string;
+}
+interface SystemInfoReader {
+    info(): Promise<SystemInfo | undefined>;
+    subscribeDisplay(listener: () => void): () => void;
+    report(): SystemInfoReport;
+}
+interface SystemInfoReport {
+    readonly info: boolean;
+    readonly displayNotice: boolean;
+    readonly displayRegistered: boolean;
+}
+type ToastDraw = (frame: ToastFrame) => (() => void) | undefined;
+interface ToastFrame {
+    readonly document: Document;
+    readonly element: HTMLElement;
+    readonly width: number;
+    readonly height: number;
+}
+type WindowMove = {
+    readonly ok: true;
+} | {
+    readonly ok: false;
+    readonly reason: WindowMoveRefusal;
+};
+type WindowMoveRefusal = "no-window" | "bad-path" | "not-focusable" | "not-offered" | "refused";
 export {
   AbsentReason,
+  AccountStore,
+  AccountStoreReport,
+  AppAchievement,
+  AppArt,
+  AppArtOptions,
+  AppArtReader,
+  AppAssets,
+  AppCopy,
+  AppDescriptions,
+  AppDetails,
+  AppDetailsReport,
+  AppDetailsStore,
+  AppLaunch,
+  AppLaunchRefusal,
   AppLifecycle,
   AppLifecycleEvent,
   AppLifecycleKind,
   AppLifecycleOptions,
   AppLifecycleReport,
+  AppOverview,
+  AppStore,
+  AppStoreOptions,
+  AppStoreReport,
+  ArtKind,
+  Battery,
+  BatteryReport,
+  BatteryStateReport,
   ButtonCodes,
   ButtonName,
+  ClassGroupMiss,
+  ClassGroupName,
+  ClassGroupSource,
+  ClientAddresses,
+  ClientAddressesReport,
+  ClientClasses,
+  ClientClassesOptions,
+  ClientClassesReport,
   ClientComponent,
   ClientPlaces,
   ClientPlacesOptions,
   ClientPlacesReport,
+  ClientReact,
+  ClientReactDom,
+  ClientReactMiss,
+  ClientReactOptions,
+  ClientReactReport,
+  ClientRoot,
   ClientSettings,
   ClientSettingsOptions,
   ClientSettingsReport,
+  ClientStoreOptions,
+  ClientTexts,
+  ClientTextsReport,
   ClientUi,
   ClientUiMap,
   ClientUiOptions,
   ClientUiReport,
+  Collection,
+  CollectionStore,
+  CollectionStoreReport,
+  CompatibilityMark,
+  CompatibilityMarkOptions,
+  CompatibilityMarkProps,
+  CompatibilityMarkReason,
+  CompatibilityMarkReport,
+  ControllerCounts,
+  Controllers,
+  ControllersReport,
+  DownloadItem,
+  DownloadQueue,
+  DownloadQueueReport,
+  Friend,
+  FriendGroup,
+  FriendStore,
+  FriendStoreReport,
   GameMenu,
   IdleTimeouts,
+  KeyboardInput,
+  KeyboardOpening,
+  KeyboardRefusal,
+  KnownAccount,
   LifecycleNotice,
+  MainWindow,
+  MainWindowReport,
   MemberProps,
   MemberReport,
   MenuList,
+  NativeToast,
+  NativeToastOutcome,
+  NativeToastRefusal,
+  NativeToastSend,
+  NativeToasts,
+  NativeToastsOptions,
+  NativeToastsReport,
+  OnScreenKeyboard,
+  OnScreenKeyboardReport,
   OwnElement,
+  PersonaState,
   PlaceName,
   PlaceReason,
   PlaceReport,
@@ -327,18 +956,73 @@ export {
   PowerSource,
   QuickAccessAnchor,
   QuickAccessAnchorPoint,
+  QuickAccessArea,
   QuickAccessBox,
   QuickAccessMeasure,
   QuickAccessNavigation,
+  QuickAccessSectionMiss,
+  QuickAccessSectionOptions,
+  QuickAccessSections,
+  QuickAccessSectionsOptions,
+  QuickAccessSpace,
+  QuickAccessSpaceOptions,
+  QuickAccessSpaceState,
+  QuickAccessTab,
+  QuickAccessTabContent,
   QuickAccessTabMiss,
   QuickAccessTabName,
+  QuickAccessTabOptions,
   QuickAccessTabRows,
+  QuickAccessTabState,
   QuickAccessTabs,
+  RoamingStorage,
+  RoamingStorageReport,
   RunningApp,
+  Screenshot,
+  Screenshots,
+  ScreenshotsReport,
   SettingsRefusal,
   SettingsWrite,
+  SideMenu,
+  SideMenus,
+  SideMenusOptions,
+  SideMenusReport,
+  SignedInUser,
+  SpaceOpening,
+  SpaceRefusal,
+  SystemInfo,
+  SystemInfoReader,
+  SystemInfoReport,
+  ToastDraw,
+  ToastFrame,
+  WindowMove,
+  WindowMoveRefusal,
+  createAccountStore,
+  createAppArt,
+  createAppDetailsStore,
   createAppLifecycle,
+  createAppStore,
+  createBattery,
+  createClientAddresses,
+  createClientClasses,
   createClientPlaces,
+  createClientReact,
   createClientSettings,
+  createClientTexts,
   createClientUi,
+  createCollectionStore,
+  createCompatibilityMark,
+  createControllers,
+  createDownloadQueue,
+  createFriendStore,
+  createMainWindow,
+  createNativeToasts,
+  createOnScreenKeyboard,
+  createQuickAccessSections,
+  createQuickAccessSpace,
+  createQuickAccessTab,
+  createRoamingStorage,
+  createScreenshots,
+  createSideMenus,
+  createSystemInfo,
 };

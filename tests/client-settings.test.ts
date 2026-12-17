@@ -4,8 +4,10 @@ import {
   idleTimeoutsMessage,
   idleTimeoutsOf,
   settingsOver,
+  slideshowScreenshotsOf,
 } from "../src/client-settings";
 import { createClientSettings } from "../src/index";
+import { throwingOn } from "./throwing";
 
 const AC = "system_idle_screensaver_ac_sec";
 const BATTERY = "system_idle_screensaver_battery_sec";
@@ -312,6 +314,41 @@ describe("whether the client's screensaver shows", () => {
   });
 });
 
+describe("the slideshow's screenshots", () => {
+  const SETTINGS = "screensaver_settings";
+  const text = (slideshow: unknown) => JSON.stringify({ gameslideshow: slideshow });
+
+  it("are read from the screensaver's settings text", () => {
+    const settings = { [SETTINGS]: text({ userscreenshots: "all", other: 1 }) };
+    const { global } = standIn({ settings });
+    const reader = settingsOver({ global });
+    expect(reader.slideshowScreenshots()).toBe("all");
+    expect(reader.report().screensaverSettings).toBe(true);
+    settings[SETTINGS] = text({ userscreenshots: "none" });
+    expect(reader.slideshowScreenshots()).toBe("none");
+  });
+
+  it("are none for a missing text, a text that is no JSON or a field of another kind", () => {
+    const odd = [
+      undefined,
+      3,
+      "",
+      "{",
+      "null",
+      "[]",
+      text(undefined),
+      text({ userscreenshots: 1 }),
+    ];
+    for (const settings of odd) expect(slideshowScreenshotsOf(settings)).toBeUndefined();
+    const { global } = standIn({ settings: { [SETTINGS]: 4 } });
+    expect(settingsOver({ global }).slideshowScreenshots()).toBeUndefined();
+    expect(settingsOver({ global }).report().screensaverSettings).toBe(false);
+    expect(settingsOver({ global: {} }).slideshowScreenshots()).toBeUndefined();
+    const throwing = standIn({ settings: throwingOn({}, SETTINGS) });
+    expect(settingsOver(throwing).slideshowScreenshots()).toBeUndefined();
+  });
+});
+
 describe("the settings report", () => {
   it("tells the store, the sides it holds and the writer", () => {
     const { global } = standIn({ settings: { [BATTERY]: 0 } });
@@ -321,6 +358,7 @@ describe("the settings report", () => {
       suspendTimeouts: [],
       writer: true,
       navigation: true,
+      screensaverSettings: false,
     });
     expect(settingsOver({ global: {} }).report()).toEqual({
       store: false,
@@ -328,6 +366,7 @@ describe("the settings report", () => {
       suspendTimeouts: [],
       writer: false,
       navigation: false,
+      screensaverSettings: false,
     });
   });
 });
@@ -354,6 +393,7 @@ describe("createClientSettings", () => {
       suspendTimeouts: [],
       writer: false,
       navigation: false,
+      screensaverSettings: false,
     });
   });
 });

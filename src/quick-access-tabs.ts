@@ -41,9 +41,9 @@ export type QuickAccessTabMiss =
   | "no-level-control"
   | "no-navigation";
 
-/** A place among a tab's rows: before the first, after the last, or right after the performance
- *  overlay's level control. */
-export type QuickAccessAnchor = "top" | "end" | "after-overlay-level";
+/** A place among a tab's rows: before the first, after the last, or right before or right after
+ *  the performance overlay's level control. */
+export type QuickAccessAnchor = "top" | "end" | "before-overlay-level" | "after-overlay-level";
 
 /** What the client's focusable elements in a tab read their place in the gamepad navigation
  *  from: one of the client's React contexts, and the value the tab's rows receive from it. */
@@ -172,15 +172,21 @@ export function tabRowsOf(content: Element): QuickAccessTabRows | null {
   return { holder: at, rows: Array.from(at.children) };
 }
 
+// Marks the element each section is drawn in, for sections from any copy of the package.
+export const SECTION_MARK = "data-quick-access-section";
+
 const holds = (row: Element | null, selector: string): boolean =>
   row?.querySelector(selector) != null;
 
 // A separator between rows holds nothing.
 const isEmpty = (element: Element): boolean => element.childNodes.length === 0;
 
+// A section a host drew among the rows is not one of the client's.
+const isClients = (element: Element): boolean => !element.hasAttribute(SECTION_MARK);
+
 function nextFilled(row: Element): Element | null {
   let next = row.nextElementSibling;
-  while (next && isEmpty(next)) next = next.nextElementSibling;
+  while (next && (isEmpty(next) || !isClients(next))) next = next.nextElementSibling;
   return next;
 }
 
@@ -192,16 +198,31 @@ const isLevelControl = (row: Element): boolean => {
 /**
  * In the performance tab, the level control's row: among the rows each of its blocks holds, the
  * first with a slider whose next row holds a button and no slider, the one that switches the
- * tab's view.
+ * tab's view. Sections drawn among the rows are neither blocks, rows nor the next row.
  * @category Quick Access tabs
  */
 export const overlayLevelOf = (rows: QuickAccessTabRows): Element | null =>
-  rows.rows.flatMap((block) => Array.from(block.children)).find(isLevelControl) ?? null;
+  rows.rows
+    .filter(isClients)
+    .flatMap((block) => Array.from(block.children).filter(isClients))
+    .find(isLevelControl) ?? null;
+
+type AnchorPlace = Omit<QuickAccessAnchorPoint, "navigation">;
+
+function levelPlaceOf(rows: QuickAccessTabRows, anchor: QuickAccessAnchor): AnchorPlace | null {
+  const level = overlayLevelOf(rows);
+  const block = level?.parentElement;
+  if (!level || !block) return null;
+  return {
+    holder: block,
+    before: anchor === "before-overlay-level" ? level : level.nextElementSibling,
+  };
+}
 
 /**
  * Where a section goes at an anchor among a tab's rows: `top` before the first row that holds
- * anything, `end` after the last, `after-overlay-level` right after the level control's row, in
- * its block. Null when the tab has no level control.
+ * anything, `end` after the last, `before-overlay-level` and `after-overlay-level` right before
+ * and right after the level control's row, in its block. Null when the tab has no level control.
  * @category Quick Access tabs
  */
 export function anchorPlaceOf(
@@ -211,9 +232,7 @@ export function anchorPlaceOf(
   if (anchor === "top")
     return { holder: rows.holder, before: rows.rows.find((row) => !isEmpty(row)) ?? null };
   if (anchor === "end") return { holder: rows.holder, before: null };
-  const level = overlayLevelOf(rows);
-  const block = level?.parentElement;
-  return level && block ? { holder: block, before: level.nextElementSibling } : null;
+  return levelPlaceOf(rows, anchor);
 }
 
 const memberOf = (holder: unknown, name: string): unknown => {
@@ -303,11 +322,23 @@ const guarded =
     }
   };
 
-/** @category Quick Access tabs */
+// The panel's root each tabs reader was made over, for the readers that place a tab of their own.
+const ROOTS = new WeakMap<QuickAccessTabs, unknown>();
+
+/**
+ * The panel's root record a tabs reader reads from, or null for one the package did not make.
+ * @category Quick Access tabs
+ */
+export const panelRootOf = (tabs: QuickAccessTabs): unknown => ROOTS.get(tabs) ?? null;
+
+/**
+ * The client's own Quick Access tabs, read from the panel's root record given.
+ * @category Quick Access tabs
+ */
 export function tabsOver(panelRoot: unknown): QuickAccessTabs {
   const rows = (tab: QuickAccessTabName): QuickAccessTabRows | QuickAccessTabMiss =>
     rowsIn(panelRoot, tab);
-  return Object.freeze({
+  const tabs: QuickAccessTabs = Object.freeze({
     inStrip: guarded(() => tabsInList(listOf(panelRoot) ?? []), []),
     rows: guarded(rows, "gone"),
     overlayLevel: guarded(() => {
@@ -320,4 +351,6 @@ export function tabsOver(panelRoot: unknown): QuickAccessTabs {
       "gone",
     ),
   });
+  ROOTS.set(tabs, panelRoot);
+  return tabs;
 }

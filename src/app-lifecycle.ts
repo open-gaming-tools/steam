@@ -3,6 +3,7 @@
 // with the client only while someone listens, and reads the client's running list when the first
 // listener comes, after each wake and when asked for the running apps.
 import { appIdOf } from "./app-id";
+import { type AppLaunch, launchApp, offersLaunch } from "./app-launch";
 import { readProperty } from "./inspect";
 import type { ClientScope } from "./scope";
 
@@ -48,6 +49,11 @@ export interface AppLifecycleReport {
   readonly registered?: readonly LifecycleNotice[];
   /** Whether the client holds a running list. */
   readonly runningList: boolean;
+  /**
+   * Whether the client offers the launch call.
+   * @since 0.4.0
+   */
+  readonly launch: boolean;
 }
 
 /** Tells when apps start and stop, the system sleeps and wakes, and the user goes idle. */
@@ -60,6 +66,13 @@ export interface AppLifecycle {
   subscribe(listener: (event: AppLifecycleEvent) => void): () => void;
   /** The apps the client lists as running, less the ones whose stop was heard. */
   running(): readonly RunningApp[];
+  /**
+   * Asks the client to start the app with this id, as its play button does, a shortcut included.
+   * The client then starts it, or tells the user why not, on its own; the start comes as an
+   * `app.start` event.
+   * @since 0.4.0
+   */
+  launch(appId: number): AppLaunch;
   /** What the client offers the lifecycle now, and what is registered. */
   report(): AppLifecycleReport;
 }
@@ -195,9 +208,9 @@ function registrationOf(global: object, notice: LifecycleNotice) {
   return undefined;
 }
 
-function quietly(run: () => unknown): void {
+function quietly(call: () => unknown): void {
   try {
-    run();
+    call();
   } catch {
     // A listener's error, or the client's as a registration is taken off, stays its own.
   }
@@ -434,10 +447,12 @@ export function lifecycleOver(deps: LifecycleDeps): AppLifecycle {
       (readList(state) ?? [])
         .filter((entry) => !state.stopped.has(entry.appId))
         .map((entry) => runningOf(state, entry)),
+    launch: (appId) => launchApp(deps.global, appId),
     report: () => ({
       notices: NOTICES.filter((notice) => registrationOf(deps.global, notice) !== undefined),
       registered: [...state.registered.keys()],
       runningList: runningListOf(deps.global) !== undefined,
+      launch: offersLaunch(deps.global),
     }),
   };
 }
