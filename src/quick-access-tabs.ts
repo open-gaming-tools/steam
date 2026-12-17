@@ -41,9 +41,9 @@ export type QuickAccessTabMiss =
   | "no-level-control"
   | "no-navigation";
 
-/** A place among a tab's rows: before the first, after the last, or right after the performance
- *  overlay's level control. */
-export type QuickAccessAnchor = "top" | "end" | "after-overlay-level";
+/** A place among a tab's rows: before the first, after the last, or right before or right after
+ *  the performance overlay's level control. */
+export type QuickAccessAnchor = "top" | "end" | "before-overlay-level" | "after-overlay-level";
 
 /** What the client's focusable elements in a tab read their place in the gamepad navigation
  *  from: one of the client's React contexts, and the value the tab's rows receive from it. */
@@ -207,10 +207,22 @@ export const overlayLevelOf = (rows: QuickAccessTabRows): Element | null =>
     .flatMap((block) => Array.from(block.children).filter(isClients))
     .find(isLevelControl) ?? null;
 
+type AnchorPlace = Omit<QuickAccessAnchorPoint, "navigation">;
+
+function levelPlaceOf(rows: QuickAccessTabRows, anchor: QuickAccessAnchor): AnchorPlace | null {
+  const level = overlayLevelOf(rows);
+  const block = level?.parentElement;
+  if (!level || !block) return null;
+  return {
+    holder: block,
+    before: anchor === "before-overlay-level" ? level : level.nextElementSibling,
+  };
+}
+
 /**
  * Where a section goes at an anchor among a tab's rows: `top` before the first row that holds
- * anything, `end` after the last, `after-overlay-level` right after the level control's row, in
- * its block. Null when the tab has no level control.
+ * anything, `end` after the last, `before-overlay-level` and `after-overlay-level` right before
+ * and right after the level control's row, in its block. Null when the tab has no level control.
  * @category Quick Access tabs
  */
 export function anchorPlaceOf(
@@ -220,9 +232,7 @@ export function anchorPlaceOf(
   if (anchor === "top")
     return { holder: rows.holder, before: rows.rows.find((row) => !isEmpty(row)) ?? null };
   if (anchor === "end") return { holder: rows.holder, before: null };
-  const level = overlayLevelOf(rows);
-  const block = level?.parentElement;
-  return level && block ? { holder: block, before: level.nextElementSibling } : null;
+  return levelPlaceOf(rows, anchor);
 }
 
 const memberOf = (holder: unknown, name: string): unknown => {

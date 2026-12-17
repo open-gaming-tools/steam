@@ -353,6 +353,38 @@ describe("the Quick Access sections", () => {
     sections.stop();
   });
 
+  it("keep the node right before the level control, placed once", async () => {
+    const c = client();
+    const performance = tabPanel(1);
+    levelBlock(performance);
+    const block = performance.lastElementChild as HTMLElement;
+    block.prepend(Object.assign(document.createElement("div"), { textContent: "battery" }));
+    showTab(performance, true);
+    showTab(block, true);
+    c.holders.performance = performance;
+    const sections = sectionsOf(c);
+    expect(sections.offer("notifications", "before-overlay-level")).toBe("no-level-control");
+    expect(sections.offer("performance", "before-overlay-level")).toBe(true);
+    sections.draw("performance", "before-overlay-level", <Rows label="before" />);
+    sections.draw("performance", "after-overlay-level", <Rows label="after" />);
+    await panel(true);
+    const level = block.querySelector('[role="slider"]')?.parentElement;
+    expect(labels(block)).toEqual(["battery", "before", "", "after", "", ""]);
+    expect(placed()[0]?.nextElementSibling).toBe(level);
+
+    let moves = 0;
+    const counted = new MutationObserver((records) => {
+      for (const record of records) moves += record.addedNodes.length + record.removedNodes.length;
+    });
+    counted.observe(block, { childList: true });
+    for (let i = 0; i < 30; i++) await act(async () => sized.forEach((heard) => heard()));
+    await settle();
+    counted.disconnect();
+    expect(moves).toBe(0);
+    expect(sections.offer("performance", "before-overlay-level")).toBe(true);
+    sections.stop();
+  });
+
   it("read the places again when the panel's root left the tree", async () => {
     const c = client();
     const holder = tabPanel(1);

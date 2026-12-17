@@ -171,14 +171,14 @@ it; `read()` again finds the new one. A tab's rows are drawn only once the tab w
 `rows(tab)` answers why it has none: `not-in-strip`, `not-mounted`, `no-rows` or `gone`.
 
 `anchor(tab, anchor)` takes `top`, before the tab's first row that holds anything, `end`, after its
-last, or `after-overlay-level`, right after the level control's row. It gives the element your
-section's own element goes into, the child it goes before (null for last), and the tab's gamepad
-navigation: the client's React context and the value the tab's rows receive from it. Render your
-section's content inside that context with that value and its focusable elements join the tab's
-navigation. The point holds for the tab's current render: ask again after the tab draws anew. It
-also answers `no-level-control`, or `no-navigation` when no context above the rows gives the tab's
-navigation node. Sections placed by `createQuickAccessSections`, from any copy of the package, are
-not taken for the tab's rows.
+last, `before-overlay-level`, right before the level control's row, or `after-overlay-level`, right
+after it. It gives the element your section's own element goes into, the child it goes before (null
+for last), and the tab's gamepad navigation: the client's React context and the value the tab's rows
+receive from it. Render your section's content inside that context with that value and its focusable
+elements join the tab's navigation. The point holds for the tab's current render: ask again after
+the tab draws anew. It also answers `no-level-control`, or `no-navigation` when no context above the
+rows gives the tab's navigation node. Sections placed by `createQuickAccessSections`, from any copy
+of the package, are not taken for the tab's rows.
 
 `quickAccessTabs` is verified on one client build so far, the one its report line names. `gameMenu`
 is found only by a read made while a game menu shows, and stays found. `ownElement` tells the

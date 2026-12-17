@@ -1021,7 +1021,7 @@ type Provided = (context: unknown) => {
 declare const QUICK_ACCESS_TAB_KEYS: Readonly<Record<QuickAccessTabName, number>>;
 declare const QUICK_ACCESS_TAB_MARK = "quickAccessTab";
 declare const QUICK_ACCESS_TABS_RECORD: Readonly<CriteriaRecord>;
-type QuickAccessAnchor = "top" | "end" | "after-overlay-level";
+type QuickAccessAnchor = "top" | "end" | "before-overlay-level" | "after-overlay-level";
 interface QuickAccessAnchorPoint {
     readonly holder: Element;
     readonly before: Element | null;

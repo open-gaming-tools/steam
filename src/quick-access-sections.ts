@@ -80,6 +80,12 @@ export interface SectionsDeps {
 const ORDER = "data-quick-access-section-order";
 const ARRIVAL = "data-quick-access-section-arrival";
 
+// The anchors placed by the performance overlay's level control.
+const LEVEL_ANCHORS: ReadonlySet<QuickAccessAnchor> = new Set([
+  "before-overlay-level",
+  "after-overlay-level",
+]);
+
 // Misses that mean the shown tab lacks what the anchor names, rather than a tab not drawn yet.
 const LACKS: ReadonlySet<QuickAccessTabMiss> = new Set(["no-level-control", "no-navigation"]);
 
@@ -183,7 +189,7 @@ function offerOf(
   if (!tabs) return placeMiss(s.deps.places);
   const missing = stripMiss(tabs, tab);
   if (missing) return missing;
-  if (anchor !== "after-overlay-level") return true;
+  if (!LEVEL_ANCHORS.has(anchor)) return true;
   return tab === "performance" ? levelOffer(s, tabs) : "no-level-control";
 }
 

@@ -596,7 +596,7 @@ interface PlaceReport {
 }
 type PluginRoot = (element: Element) => boolean;
 type PowerSource = keyof IdleTimeouts;
-type QuickAccessAnchor = "top" | "end" | "after-overlay-level";
+type QuickAccessAnchor = "top" | "end" | "before-overlay-level" | "after-overlay-level";
 interface QuickAccessAnchorPoint {
     readonly holder: Element;
     readonly before: Element | null;
