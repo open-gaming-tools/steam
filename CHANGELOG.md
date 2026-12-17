@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.0 - 2026-12-17
+
+- Read the client's stores and presence, add a plugin tab and toasts
+
 ## 0.3.0 - 2026-12-12
 
 - Add sleep timeouts, the screensaver state and tab anchors
