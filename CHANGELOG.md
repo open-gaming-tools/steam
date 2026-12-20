@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.0 - 2026-12-20
+
+- Read the client's look and tell when its stylesheets change
+
 ## 0.4.0 - 2026-12-17
 
 - Read the client's stores and presence, add a plugin tab and toasts
