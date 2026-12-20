@@ -47,6 +47,7 @@ const STARTS = [
   "createAppStore",
   "createBattery",
   "createClientAddresses",
+  "createClientLook",
   "createClientSettings",
   "createClientTexts",
   "createClientUi",

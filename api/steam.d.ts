@@ -176,7 +176,7 @@ interface BatteryStateReport {
 type ButtonCodes = Readonly<Partial<Record<ButtonName, number>>>;
 type ButtonName = "OK" | "CANCEL" | "SECONDARY" | "OPTIONS" | "DIR_UP" | "DIR_DOWN" | "DIR_LEFT" | "DIR_RIGHT" | "BUMPER_LEFT" | "BUMPER_RIGHT" | "TRIGGER_LEFT" | "TRIGGER_RIGHT" | "SELECT" | "START";
 type ClassGroupMiss = "not-found" | "ambiguous" | "not-in-page";
-type ClassGroupName = "libraryItem" | "gameRow";
+type ClassGroupName = "libraryItem" | "gameRow" | "settingRow" | "toggle" | "dialogButton";
 type ClassGroupSource = "given" | "recorded";
 interface ClientAddresses {
     address(name: string): string | undefined;
@@ -185,6 +185,12 @@ interface ClientAddresses {
 interface ClientAddressesReport {
     readonly store: boolean;
     readonly addresses: boolean;
+}
+interface ClientButtonLook {
+    readonly background?: string;
+    readonly text?: string;
+    readonly focusBackground?: string;
+    readonly focusText?: string;
 }
 interface ClientClasses {
     group(name: ClassGroupName): Readonly<Record<string, string>> | undefined;
@@ -204,6 +210,37 @@ interface ClientClassesReport {
     readonly groups: Readonly<Record<ClassGroupName, ClassGroupSource | ClassGroupMiss>>;
 }
 type ClientComponent<Props> = (props: Props) => null;
+interface ClientFocusLook {
+    readonly rowBackground?: string;
+    readonly duration?: string;
+    readonly text?: string;
+    readonly mutedText?: string;
+    readonly track?: string;
+    readonly ring?: string;
+    readonly thumbBorder?: string;
+}
+interface ClientLook {
+    readonly accent?: string;
+    readonly accentImage?: string;
+    readonly text?: string;
+    readonly mutedText?: string;
+    readonly fontFamily?: string;
+    readonly fontSize?: string;
+    readonly surface?: string;
+    readonly radius?: string;
+    readonly button?: ClientButtonLook;
+    readonly toggle?: ClientToggleLook;
+    readonly focus?: ClientFocusLook;
+}
+interface ClientLookOptions extends ClientStoreOptions {
+    readonly document?: Document;
+    readonly maps?: () => Iterable<unknown>;
+    readonly later?: (task: () => void) => void;
+}
+interface ClientLookReader {
+    read(): ClientLook;
+    subscribe(listener: (look: ClientLook) => void): () => void;
+}
 interface ClientPlaces {
     readonly quickAccess: QuickAccessBox | null;
     readonly gameMenu: GameMenu | null;
@@ -282,6 +319,14 @@ interface ClientTextsReport {
     readonly manager: boolean;
     readonly text: boolean;
     readonly fallback: boolean;
+}
+interface ClientToggleLook {
+    readonly track?: string;
+    readonly trackOn?: string;
+    readonly thumb?: string;
+    readonly thumbOn?: string;
+    readonly fill?: string;
+    readonly fillImage?: string;
 }
 interface ClientUi {
     readonly map: ClientUiMap;
@@ -400,6 +445,7 @@ declare function createAppStore(options?: AppStoreOptions): AppStore;
 declare function createBattery(options?: ClientStoreOptions): Battery;
 declare function createClientAddresses(options?: ClientStoreOptions): ClientAddresses;
 declare function createClientClasses(options?: ClientClassesOptions): ClientClasses;
+declare function createClientLook(options?: ClientLookOptions): ClientLookReader;
 declare function createClientPlaces(options?: ClientPlacesOptions): ClientPlaces;
 declare function createClientReact(options?: ClientReactOptions): ClientReact;
 declare function createClientSettings(options?: ClientSettingsOptions): ClientSettings;
@@ -885,10 +931,15 @@ export {
   ClassGroupSource,
   ClientAddresses,
   ClientAddressesReport,
+  ClientButtonLook,
   ClientClasses,
   ClientClassesOptions,
   ClientClassesReport,
   ClientComponent,
+  ClientFocusLook,
+  ClientLook,
+  ClientLookOptions,
+  ClientLookReader,
   ClientPlaces,
   ClientPlacesOptions,
   ClientPlacesReport,
@@ -904,6 +955,7 @@ export {
   ClientStoreOptions,
   ClientTexts,
   ClientTextsReport,
+  ClientToggleLook,
   ClientUi,
   ClientUiMap,
   ClientUiOptions,
@@ -1005,6 +1057,7 @@ export {
   createBattery,
   createClientAddresses,
   createClientClasses,
+  createClientLook,
   createClientPlaces,
   createClientReact,
   createClientSettings,

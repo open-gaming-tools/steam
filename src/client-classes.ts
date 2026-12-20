@@ -4,12 +4,13 @@
 // once the page's own stylesheets hold them.
 import { type ClassMap, classMapsOf, holdsKeys } from "./class-maps";
 import type { VerifiedBuild } from "./criteria";
+import { namedInSheets } from "./stylesheets";
 
 /**
  * The groups of the client's classes the package names.
  * @since 0.4.0
  */
-export type ClassGroupName = "libraryItem" | "gameRow";
+export type ClassGroupName = "libraryItem" | "gameRow" | "settingRow" | "toggle" | "dialogButton";
 
 /**
  * Why a group is not handed out: no map holds its keys, more than one does with other names, or
@@ -82,6 +83,9 @@ export interface RecordedClasses {
 export const CLASS_GROUPS: Readonly<Record<ClassGroupName, readonly string[]>> = Object.freeze({
   libraryItem: Object.freeze(["LibraryItemBox", "Draggable"]),
   gameRow: Object.freeze(["BasicGameCarousel", "CarouselGameLabel"]),
+  settingRow: Object.freeze(["Field", "FieldLabel", "FieldDescription"]),
+  toggle: Object.freeze(["Toggle", "ToggleRail", "ToggleSwitch"]),
+  dialogButton: Object.freeze(["Button"]),
 });
 
 /**
@@ -122,6 +126,26 @@ export const RECORDED_CLASSES: readonly RecordedClasses[] = Object.freeze([
       }),
     }),
   }),
+  // The client gives these under no key of its own: they keep the keys of its earlier builds.
+  Object.freeze({
+    builds: Object.freeze([{ build: "1797451042" }]),
+    groups: Object.freeze({
+      settingRow: Object.freeze({
+        Field: "kwxrGJQL5-4-",
+        FieldLabel: "ApdBYSq-TZo-",
+        FieldDescription: "_7IQ7dO6JJsQ-",
+        HighlightOnFocus: "ypXE1Kh2LZY-",
+        Background: "-ELZx7BKnW4-",
+      }),
+      toggle: Object.freeze({
+        Toggle: "afIqIzaVohw-",
+        ToggleRail: "mF7P-GaWW84-",
+        ToggleSwitch: "MGJwtg4H5Gw-",
+        On: "kYWJ-fTvdPQ-",
+      }),
+      dialogButton: Object.freeze({ Button: "VCubv9Yx4Q0-" }),
+    }),
+  }),
 ]);
 
 const GROUP_NAMES = Object.keys(CLASS_GROUPS) as ClassGroupName[];
@@ -140,38 +164,13 @@ function fromMaps(maps: readonly ClassMap[], name: ClassGroupName): GroupRead {
   return { names: first.classes, source: "given" };
 }
 
-function rulesOf(sheet: CSSStyleSheet): readonly CSSRule[] {
+// Maps the caller's function cannot give count as none.
+function givenMaps(deps: ClassesDeps): Iterable<unknown> {
   try {
-    return Array.from(sheet.cssRules);
+    return deps.maps?.() ?? [];
   } catch {
     return [];
   }
-}
-
-const selectorOf = (rule: CSSRule) => (rule as CSSStyleRule).selectorText ?? "";
-
-// The wanted classes a sheet's selectors name, moved from `left` to `seen`.
-function seenIn(sheet: CSSStyleSheet, left: Set<string>, seen: Set<string>): void {
-  for (const rule of rulesOf(sheet)) {
-    const selector = selectorOf(rule);
-    const named = [...left].filter((name) => selector.includes(`.${name}`));
-    for (const name of named) {
-      seen.add(name);
-      left.delete(name);
-    }
-  }
-}
-
-// Which of the classes some stylesheet of the document names; a sheet that cannot be read is left
-// out.
-function namedInSheets(document: Document | null, wanted: readonly string[]): ReadonlySet<string> {
-  const left = new Set(wanted);
-  const seen = new Set<string>();
-  for (const sheet of Array.from(document?.styleSheets ?? [])) {
-    if (left.size === 0) break;
-    seenIn(sheet, left, seen);
-  }
-  return seen;
 }
 
 const recordedFor = (deps: ClassesDeps, name: ClassGroupName) =>
@@ -182,7 +181,7 @@ function fromRecord(deps: ClassesDeps, name: ClassGroupName) {
   const names = recordedFor(deps, name);
   if (names === undefined) return { miss: "not-found" } as const;
   const wanted = CLASS_GROUPS[name].map((key) => names[key] ?? "");
-  const named = namedInSheets(deps.document, wanted);
+  const named = namedInSheets(deps.document, wanted.filter(Boolean));
   const shown = wanted.every((one) => one !== "" && named.has(one));
   return shown ? { names, source: "recorded" as const } : ({ miss: "not-in-page" } as const);
 }
@@ -209,7 +208,7 @@ export function classesOver(deps: ClassesDeps): ClientClasses {
 
   function read(): Map<ClassGroupName, GroupRead> {
     if (last && found.size === GROUP_NAMES.length) return last.groups;
-    const maps = classMapsOf(deps.maps?.() ?? []);
+    const maps = classMapsOf(givenMaps(deps));
     const groups = new Map(GROUP_NAMES.map((name) => [name, groupNow(name, maps)] as const));
     last = { maps: maps.length, groups };
     return groups;

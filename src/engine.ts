@@ -33,6 +33,7 @@ export {
   type RecordedClasses,
   classesOver,
 } from "./client-classes";
+export { type ClientLookDeps, followStylesheets, lookOver } from "./client-look";
 export { PLACES_READ_ALONE, type PlacesDeps, boxRootOf, placesOver } from "./client-places";
 export { type ClientReactDeps, clientReactOver } from "./client-react";
 export {

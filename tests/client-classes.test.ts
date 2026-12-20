@@ -86,7 +86,13 @@ describe("the client's classes", () => {
     expect(classes.keyOf("z9-")).toBeUndefined();
     expect(classes.report()).toEqual({
       maps: 3,
-      groups: { libraryItem: "given", gameRow: "given" },
+      groups: {
+        libraryItem: "given",
+        gameRow: "given",
+        settingRow: "not-in-page",
+        toggle: "not-in-page",
+        dialogButton: "not-in-page",
+      },
     });
   });
 
@@ -131,7 +137,13 @@ describe("the client's classes", () => {
     const [own] = RECORDED_CLASSES;
     const names = [own?.groups.gameRow?.BasicGameCarousel, own?.groups.gameRow?.CarouselGameLabel];
     const classes = classesOver({ document: sheetWith(...names.map(String)) });
-    expect(classes.report().groups).toEqual({ libraryItem: "not-in-page", gameRow: "recorded" });
+    expect(classes.report().groups).toEqual({
+      libraryItem: "not-in-page",
+      gameRow: "recorded",
+      settingRow: "not-in-page",
+      toggle: "not-in-page",
+      dialogButton: "not-in-page",
+    });
     expect(classes.keyOf(String(names[1]))).toEqual({ group: "gameRow", key: "CarouselGameLabel" });
   });
 
@@ -153,6 +165,25 @@ describe("the client's classes", () => {
     expect(classesOver({ document: null, recorded }).report().groups.libraryItem).toBe(
       "not-in-page",
     );
+  });
+
+  it("gives the row and switch names recorded for a build once the page uses them", () => {
+    const record = RECORDED_CLASSES.find((one) => one.groups.toggle);
+    const keys = ["Toggle", "ToggleRail", "ToggleSwitch"] as const;
+    const names = keys.map((key) => String(record?.groups.toggle?.[key]));
+    const classes = classesOver({ document: sheetWith(...names) });
+    expect(classes.report().groups.toggle).toBe("recorded");
+    expect(classes.className("toggle", "On")).toBe(record?.groups.toggle?.On);
+  });
+
+  it("counts maps it cannot be given as none", () => {
+    const classes = classesOver({
+      maps: () => {
+        throw new Error("no modules");
+      },
+      document: null,
+    });
+    expect(classes.report()).toMatchObject({ maps: 0, groups: { libraryItem: "not-in-page" } });
   });
 
   it("prefers the maps given to the recorded names", () => {
