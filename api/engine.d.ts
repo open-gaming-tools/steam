@@ -196,7 +196,7 @@ interface ClassesDeps {
 }
 declare function classesOver(deps: ClassesDeps): ClientClasses;
 type ClassGroupMiss = "not-found" | "ambiguous" | "not-in-page";
-type ClassGroupName = "libraryItem" | "gameRow";
+type ClassGroupName = "libraryItem" | "gameRow" | "settingRow" | "toggle" | "dialogButton";
 type ClassGroupSource = "given" | "recorded";
 interface ClassMap {
     readonly prefix: string;
@@ -234,6 +234,12 @@ interface ClientAddressesReport {
     readonly addresses: boolean;
 }
 declare function clientBuildOf(userAgent: string): string | null;
+interface ClientButtonLook {
+    readonly background?: string;
+    readonly text?: string;
+    readonly focusBackground?: string;
+    readonly focusText?: string;
+}
 interface ClientClasses {
     group(name: ClassGroupName): Readonly<Record<string, string>> | undefined;
     className(group: ClassGroupName, key: string): string | undefined;
@@ -248,6 +254,37 @@ interface ClientClassesReport {
     readonly groups: Readonly<Record<ClassGroupName, ClassGroupSource | ClassGroupMiss>>;
 }
 type ClientComponent<Props> = (props: Props) => null;
+interface ClientFocusLook {
+    readonly rowBackground?: string;
+    readonly duration?: string;
+    readonly text?: string;
+    readonly mutedText?: string;
+    readonly track?: string;
+    readonly ring?: string;
+    readonly thumbBorder?: string;
+}
+interface ClientLook {
+    readonly accent?: string;
+    readonly accentImage?: string;
+    readonly text?: string;
+    readonly mutedText?: string;
+    readonly fontFamily?: string;
+    readonly fontSize?: string;
+    readonly surface?: string;
+    readonly radius?: string;
+    readonly button?: ClientButtonLook;
+    readonly toggle?: ClientToggleLook;
+    readonly focus?: ClientFocusLook;
+}
+interface ClientLookDeps {
+    readonly document: () => Document | null;
+    readonly maps?: () => Iterable<unknown>;
+    readonly later: (task: () => void) => void;
+}
+interface ClientLookReader {
+    read(): ClientLook;
+    subscribe(listener: (look: ClientLook) => void): () => void;
+}
 interface ClientPlaces {
     readonly quickAccess: QuickAccessBox | null;
     readonly gameMenu: GameMenu | null;
@@ -327,6 +364,14 @@ interface ClientTextsReport {
     readonly manager: boolean;
     readonly text: boolean;
     readonly fallback: boolean;
+}
+interface ClientToggleLook {
+    readonly track?: string;
+    readonly trackOn?: string;
+    readonly thumb?: string;
+    readonly thumbOn?: string;
+    readonly fill?: string;
+    readonly fillImage?: string;
 }
 interface ClientUi {
     readonly map: ClientUiMap;
@@ -673,6 +718,7 @@ declare function firstHostNode(record: unknown, limit: number): Node | null;
 declare function focusAppRoot(global: object): void;
 declare function followDocument(document: Document, changed: () => void): () => void;
 declare function followSpace(box: Element, panel: Document, changed: () => void): () => void;
+declare function followStylesheets(document: Document, changed: () => void): () => void;
 interface Friend {
     readonly steamId?: string;
     readonly name?: string;
@@ -799,6 +845,7 @@ interface Lifetime {
     readonly running: boolean;
 }
 declare function lifetimeOf(notice: unknown): Lifetime | undefined;
+declare function lookOver(deps: ClientLookDeps): ClientLookReader;
 interface MainWindow {
     view(): Window | undefined;
     path(): string | undefined;
@@ -1478,6 +1525,7 @@ export {
   ClassMap,
   ClassesDeps,
   ClientAddressesDeps,
+  ClientLookDeps,
   ClientReactDeps,
   ClientScope,
   ClientTextsDeps,
@@ -1614,6 +1662,7 @@ export {
   focusAppRoot,
   followDocument,
   followSpace,
+  followStylesheets,
   friendGroupOf,
   friendOf,
   friendStoreOver,
@@ -1641,6 +1690,7 @@ export {
   knownAccountOf,
   launchApp,
   lifetimeOf,
+  lookOver,
   mainWindowOver,
   memoizedListOf,
   menuListOf,

@@ -28,8 +28,9 @@ addresses, system information, controllers, main window, roaming storage, accoun
 friends' presence and groups, the reader of the side menus, the space kept wide through a menu of
 the panel's own and the focus it gives back after one, the on-screen keyboard for a caller's field,
 the main window's moves between pages and its closing of the side menus, the reader of the client's
-React and React DOM, the reader of the client's classes by group, and the addresses of an app's art
-with the notice that they changed were written for the package.
+React and React DOM, the reader of the client's classes by group, the reader of the client's look
+with the notice that it changed, and the addresses of an app's art with the notice that they changed
+were written for the package.
 
 To read the Steam client it uses React's public element and component markers, the field names of
 React's own mounted records and hooks, the standard accessibility roles of the elements the client
@@ -42,5 +43,6 @@ members it keeps its state under, the names the page keeps React and React DOM u
 states as Valve's public Steamworks API names them, the notification kinds and message fields of its
 notification store, the titles of its menu windows, the members of its keyboard manager and the
 props its keyboard's targets take, the members of the panel's menu manager, the calls of its main
-window and its menus, the keys and class names of its class maps, and the order and form of the
-addresses its library gives an app's art.
+window and its menus, the keys and class names of its class maps, the names its stylesheets give its
+dialog button and the controller's focus, the custom properties of its root, and the order and form
+of the addresses its library gives an app's art.

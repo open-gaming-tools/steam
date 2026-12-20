@@ -62,6 +62,7 @@ describe("importing the package", () => {
       "createBattery",
       "createClientAddresses",
       "createClientClasses",
+      "createClientLook",
       "createClientPlaces",
       "createClientReact",
       "createClientSettings",

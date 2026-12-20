@@ -6,6 +6,7 @@ import { type AppStore, appStoreOver } from "./app-store";
 import { type Battery, batteryOver } from "./battery";
 import { type ClientAddresses, clientAddressesOver } from "./client-addresses";
 import { type ClientClasses, classesOver } from "./client-classes";
+import { type ClientLookReader, lookOver } from "./client-look";
 import { type ClientPlaces, placesOver } from "./client-places";
 import { type ClientReact, clientReactOver } from "./client-react";
 import { type ClientSettings, settingsOver } from "./client-settings";
@@ -165,6 +166,13 @@ export type {
   ClientClasses,
   ClientClassesReport,
 } from "./client-classes";
+export type {
+  ClientButtonLook,
+  ClientFocusLook,
+  ClientLook,
+  ClientLookReader,
+  ClientToggleLook,
+} from "./client-look";
 export type { RoamingStorage, RoamingStorageReport } from "./roaming-storage";
 export type {
   ClientSettings,
@@ -739,6 +747,53 @@ export interface ClientClassesOptions {
  */
 export function createClientClasses(options: ClientClassesOptions = {}): ClientClasses {
   return classesOver({ maps: options.maps, document: contextScope(options).document });
+}
+
+/**
+ * What `createClientLook` takes; every option may be left out.
+ * @since 0.5.0
+ */
+export interface ClientLookOptions extends ClientStoreOptions {
+  /** The document of the window you draw in, whose look is read; the main window's by default. */
+  readonly document?: Document;
+  /**
+   * Values that may be the client's class maps, as {@link ClientClassesOptions.maps} takes them.
+   * Without them the names the package records for the client's builds are used.
+   */
+  readonly maps?: () => Iterable<unknown>;
+  /** Calls a task after the current one; a zero timeout by default. */
+  readonly later?: (task: () => void) => void;
+}
+
+/**
+ * Makes a reader of the client's look: its highlight, its text and dimmer text, its font, a row's
+ * background, its corner radius, its button and its switch off and on, and how it shows the
+ * controller's focus, as CSS values to dress your own pieces like the client's. Each read draws
+ * samples with the client's own classes in the document, out of sight, reads their computed
+ * styles and takes them out, so any stylesheet the document holds counts, with or without such
+ * an element of the client's on screen. {@link ClientLookReader.subscribe} tells the new look
+ * after the document's stylesheets change.
+ *
+ * @example
+ * ```ts
+ * const look = createClientLook({ document: panel.ownerDocument });
+ * const dress = (value: ClientLook) => {
+ *   if (value.accent) panel.style.setProperty("--my-accent", value.accent);
+ * };
+ * dress(look.read());
+ * const stop = look.subscribe(dress);
+ * stop();
+ * ```
+ * @since 0.5.0
+ */
+export function createClientLook(options: ClientLookOptions = {}): ClientLookReader {
+  const given = options.document;
+  const main = mainWindowOver({ global: options.global ?? globalObject() });
+  return lookOver({
+    document: () => given ?? main.view()?.document ?? null,
+    maps: options.maps,
+    later: contextScope(options).later,
+  });
 }
 
 /**

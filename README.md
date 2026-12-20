@@ -23,7 +23,8 @@ finds the mark the client draws on game art for how well a game runs on the devi
 of yours in the client's own toast window and opens the client's on-screen keyboard for a field of
 yours. It also reads the client's stores and state: the apps it knows, the user's collections, the
 account, friends and their presence, downloads, screenshots, controllers, the battery, the main
-window and the client's own texts.
+window and the client's own texts, and reads the client's look so your own pieces can dress like
+it.
 
 It replaces no function and adds no global. To confirm a component it runs it once outside the
 client's tree; while that lasts it puts its own dispatcher in React's hooks slot, and gives the slot
@@ -34,7 +35,8 @@ to draw the panel wide only while the space beside it is open (as you open it, a
 a menu of the panel's own hides), asks the client to focus its main window only when the panel
 closes over such a menu with the space open, hands the client a notification only when you show a
 toast, shows the client's on-screen keyboard only when you open it for a field, and asks the client
-to load an app's details only when you ask. Apart from that it only reads.
+to load an app's details only when you ask, and draws samples of the client's look out of sight,
+taking them out in the same task, only when you read it. Apart from that it only reads.
 
 A component it cannot tie to the client is left out, with the reason, and you draw your own piece in
 its place.
@@ -741,6 +743,9 @@ classes.keyOf(card ?? ""); // { group: "libraryItem", key: "LibraryItemBox" }
 |---|---|
 | `libraryItem` | a game's card in the library and on the Home |
 | `gameRow` | the Home's rows of games and their labels |
+| `settingRow` | a settings row, its label and description |
+| `toggle` | the switch of a settings row, off and on |
+| `dialogButton` | a dialog's button |
 
 A group comes from the class maps you pass as `maps`, such as the exports of the client's style
 modules your environment reaches, and is taken only when every map that holds its keys gives the
@@ -749,6 +754,52 @@ page's stylesheets name the classes of the group's own keys, so a build that ren
 `not-in-page`. Pass the main window's document: the shared context's has none of its stylesheets.
 A group found stays for the reader's life; a missing one is read again at the next ask. The package
 inserts no style and keeps no class of its own.
+
+## The client's look
+
+A reader gives the client's look as CSS values, for pieces of your own that should look like the
+client's and follow any stylesheet the page holds over the client's:
+
+```ts
+import { type ClientLook, createClientLook } from "@open-gaming-tools/steam";
+
+const look = createClientLook({ document: panel.ownerDocument });
+const dress = (value: ClientLook) => {
+  if (value.accent) panel.style.setProperty("--my-accent", value.accent);
+};
+dress(look.read());
+const stop = look.subscribe(dress);
+```
+
+| Field | What it is |
+|---|---|
+| `accent`, `accentImage` | the switch's fill when on, as a color and as an image |
+| `text`, `mutedText` | the color of a settings row's label and of its dimmer description |
+| `fontFamily`, `fontSize` | a settings row's label's font |
+| `surface` | the background of a settings row on a page |
+| `radius` | the corner radius of the client's controls, as its button draws it |
+| `button` | a dialog's button: `background`, `text`, `focusBackground`, `focusText` |
+| `toggle` | the switch: `track`, `trackOn`, `thumb`, `thumbOn`, `fill`, `fillImage` |
+| `focus` | `rowBackground`, `duration`, `text`, `mutedText`, `track`, `ring`, `thumbBorder` |
+
+Each `read()` draws samples with the client's classes (a settings row with its switch off and on,
+the same row holding the focus, a dialog's button with and without it) in a hidden, inert box in
+the document's body, reads their computed styles, their pseudo-elements and the end of the focused
+row's animation, and takes the box out in the same task, so nothing is painted or focused and
+nothing of the client's has to be on screen. A sample is drawn only when a selector of the page's
+stylesheets uses each of its classes, and the ones of the samples it sits in; the names come from
+the `maps` you pass, as `createClientClasses` takes them, or from the ones the package records for
+the client's builds. What could not be read is left out, and so is a color the client leaves
+transparent; the root's `--font-family`, `--control-radius` and `--radius-sm` give `fontFamily`
+and `radius` when no sample does. Rules that hold only inside another of the client's elements do
+not reach the samples. Pass the document of the window you draw in; by default it is the main
+window's.
+
+`subscribe` tells the new look after the document's stylesheets change, when it differs from the
+one read before: a `style` or `link` put in or taken out of the head, or as a child of the document
+or its body, its text or its `media` changing, or a linked sheet loading. Nothing else in the page
+is followed, nothing is read on a timer, and the changes of one task bring one read, in the next.
+The first listener starts following the document and the last one to leave stops.
 
 ## Compatibility mark
 

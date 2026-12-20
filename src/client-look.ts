@@ -1,0 +1,487 @@
+// The client's look, read from samples drawn with the client's own classes in a document: they
+// take every stylesheet the document holds, so they follow a sheet added over the client's, and
+// they need none of the client's elements on screen.
+import { type ClassGroupName, type ClientClasses, classesOver } from "./client-classes";
+import { held, noticesOver, type Registration } from "./client-reads";
+import { endKeyframe, namedInSheets } from "./stylesheets";
+
+/**
+ * The client's switch, as its toggle draws it.
+ * @since 0.5.0
+ */
+export interface ClientToggleLook {
+  /** The track's color while the switch is off. */
+  readonly track?: string;
+  /** The track's color while the switch is on. */
+  readonly trackOn?: string;
+  /** The color of the switch's knob while it is off. */
+  readonly thumb?: string;
+  /** The color of the switch's knob while it is on. */
+  readonly thumbOn?: string;
+  /** The color that fills the track while the switch is on. */
+  readonly fill?: string;
+  /** The image that fills the track while the switch is on, such as a gradient. */
+  readonly fillImage?: string;
+}
+
+/**
+ * The client's button, as its dialogs draw it.
+ * @since 0.5.0
+ */
+export interface ClientButtonLook {
+  /** The button's background color. */
+  readonly background?: string;
+  /** The color of the button's text. */
+  readonly text?: string;
+  /** The button's background color while it has the focus or is pressed. */
+  readonly focusBackground?: string;
+  /** The color of the button's text while it has the focus or is pressed. */
+  readonly focusText?: string;
+}
+
+/**
+ * How the client shows the controller's focus on a settings row and its switch.
+ * @since 0.5.0
+ */
+export interface ClientFocusLook {
+  /** The background color of the row that holds the focus. */
+  readonly rowBackground?: string;
+  /** How long the row takes to show the focus, as a CSS time. */
+  readonly duration?: string;
+  /** The color of the label of the row that holds the focus. */
+  readonly text?: string;
+  /** The color of the description of the row that holds the focus. */
+  readonly mutedText?: string;
+  /** The color of the switch's track in the row that holds the focus. */
+  readonly track?: string;
+  /** The color of the ring drawn around the switch that has the focus. */
+  readonly ring?: string;
+  /** The border of the switch's knob while the switch has the focus, as a CSS border. */
+  readonly thumbBorder?: string;
+}
+
+/**
+ * The client's look, as CSS values its computed styles give, frozen. What could not be read is
+ * left out, and so is a color the client leaves transparent.
+ * @since 0.5.0
+ */
+export interface ClientLook {
+  /** The client's highlight color, as its switch fills when on. */
+  readonly accent?: string;
+  /** The highlight as an image, when the switch fills with one, such as a gradient. */
+  readonly accentImage?: string;
+  /** The color of a settings row's label. */
+  readonly text?: string;
+  /** The color of a settings row's description, dimmer than the label. */
+  readonly mutedText?: string;
+  /** The font family of a settings row's label. */
+  readonly fontFamily?: string;
+  /** The font size of a settings row's label. */
+  readonly fontSize?: string;
+  /** The background color of a settings row on a page. */
+  readonly surface?: string;
+  /** The corner radius of the client's controls, as its button draws it. */
+  readonly radius?: string;
+  /** The client's button; left out when nothing of it was read. */
+  readonly button?: ClientButtonLook;
+  /** The client's switch; left out when nothing of it was read. */
+  readonly toggle?: ClientToggleLook;
+  /** The client's focus; left out when nothing of it was read. */
+  readonly focus?: ClientFocusLook;
+}
+
+/**
+ * Reads the client's look in a document and tells when it changes.
+ * @since 0.5.0
+ */
+export interface ClientLookReader {
+  /** Reads the look now; empty without a document or with nothing read. It never throws. */
+  read(): ClientLook;
+  /**
+   * Tells `listener` the look read after the document's stylesheets change, when it differs from
+   * the one read before: a sheet put in or taken out, its text, its media or a linked sheet
+   * loading. Changes made in one task bring one read, in the next. The first listener starts
+   * following the document, the last one to leave stops; a document the client makes again is
+   * followed from the next first listener. Subscribing reads nothing.
+   */
+  subscribe(listener: (look: ClientLook) => void): () => void;
+}
+
+/**
+ * What the reader of the client's look is made over.
+ * @category Look
+ */
+export interface ClientLookDeps {
+  /** The document whose look is read; null when there is none. */
+  readonly document: () => Document | null;
+  /** Values that may be the client's class maps, such as the exports of its style modules. */
+  readonly maps?: () => Iterable<unknown>;
+  /** Calls a task after the current one. */
+  readonly later: (task: () => void) => void;
+}
+
+// A class of the client's: a key of one of its class groups, or a name its sheets use as it is.
+type SampleClass = readonly [group: ClassGroupName, key: string] | string;
+
+type SampleName =
+  | "row"
+  | "label"
+  | "description"
+  | "track"
+  | "trackOn"
+  | "thumb"
+  | "thumbOn"
+  | "focusRow"
+  | "focusLabel"
+  | "focusDescription"
+  | "focusSwitch"
+  | "focusTrack"
+  | "focusThumb"
+  | "button"
+  | "focusButton";
+
+interface Sample {
+  readonly name?: SampleName;
+  readonly tag?: "button";
+  readonly classes: readonly SampleClass[];
+  readonly within?: readonly Sample[];
+}
+
+const row = (key: string): SampleClass => ["settingRow", key];
+const button = (key: string): SampleClass => ["dialogButton", key];
+const toggle = (key: string): SampleClass => ["toggle", key];
+
+interface SwitchNames {
+  readonly self?: SampleName;
+  readonly track: SampleName;
+  readonly thumb: SampleName;
+}
+
+const switchSample = (classes: readonly SampleClass[], names: SwitchNames): Sample => ({
+  name: names.self,
+  classes,
+  within: [
+    { name: names.track, classes: [toggle("ToggleRail")] },
+    { name: names.thumb, classes: [toggle("ToggleSwitch")] },
+  ],
+});
+
+const ROW = [row("Field"), row("HighlightOnFocus"), row("Background")];
+
+// A settings row on a page with its label, its description and a switch off and on; the same row
+// holding the focus, on its switch; a dialog's button, and the same with the focus.
+const SAMPLES: readonly Sample[] = [
+  {
+    name: "row",
+    classes: ROW,
+    within: [
+      { name: "label", classes: [row("FieldLabel")] },
+      { name: "description", classes: [row("FieldDescription")] },
+      switchSample([toggle("Toggle")], { track: "track", thumb: "thumb" }),
+      switchSample([toggle("Toggle"), toggle("On")], { track: "trackOn", thumb: "thumbOn" }),
+    ],
+  },
+  {
+    name: "focusRow",
+    classes: [...ROW, "gpfocuswithin"],
+    within: [
+      { name: "focusLabel", classes: [row("FieldLabel")] },
+      { name: "focusDescription", classes: [row("FieldDescription")] },
+      switchSample([toggle("Toggle"), "gpfocus", "gpfocuswithin"], {
+        self: "focusSwitch",
+        track: "focusTrack",
+        thumb: "focusThumb",
+      }),
+    ],
+  },
+  { name: "button", tag: "button", classes: ["DialogButton", button("Button")] },
+  { name: "focusButton", tag: "button", classes: ["DialogButton", button("Button"), "gpfocus"] },
+];
+
+const classesIn = (samples: readonly Sample[]): SampleClass[] =>
+  samples.flatMap((sample) => [...sample.classes, ...classesIn(sample.within ?? [])]);
+
+// The name a sample's class has in the page now; none unless a sheet of the document uses it.
+function namesIn(document: Document, classes: ClientClasses) {
+  const nameOf = (one: SampleClass) =>
+    typeof one === "string" ? one : classes.className(one[0], one[1]);
+  const wanted = classesIn(SAMPLES).map(nameOf);
+  const seen = namedInSheets(
+    document,
+    wanted.filter((name) => name !== undefined),
+  );
+  return (one: SampleClass) => {
+    const name = nameOf(one);
+    return name !== undefined && seen.has(name) ? name : undefined;
+  };
+}
+
+// Draws a sample and the ones within it; one with a class not in the page is left out with them.
+function drawSample(
+  sample: Sample,
+  nameOf: (one: SampleClass) => string | undefined,
+  parent: Element,
+  drawn: Map<SampleName, Element>,
+): void {
+  const names = sample.classes.map(nameOf);
+  if (names.includes(undefined)) return;
+  const element = parent.ownerDocument.createElement(sample.tag ?? "div");
+  element.className = names.join(" ");
+  parent.append(element);
+  if (sample.name) drawn.set(sample.name, element);
+  for (const one of sample.within ?? []) drawSample(one, nameOf, element, drawn);
+}
+
+// An alpha of zero, in the forms computed colors take.
+const ZERO_ALPHA = /^rgba\((?:[^,]+,){3}\s*0(?:\.0+)?\s*\)$|\/\s*0(?:\.0+)?%?\s*\)$/;
+const COLOR = /rgba?\([^)]*\)/g;
+
+const isTransparent = (value: string) => value === "transparent" || ZERO_ALPHA.test(value);
+const filled = (value: string | undefined) => (value?.trim() ? value.trim() : undefined);
+const colorOf = (value: string | undefined) =>
+  value === undefined || isTransparent(value) ? undefined : value;
+const imageOf = (value: string | undefined) => (value === "none" ? undefined : value);
+const firstColor = (image: string | undefined) =>
+  image?.match(COLOR)?.find((color) => !isTransparent(color));
+
+// The fields read, frozen; undefined when none was.
+function partOf<T extends object>(fields: T): T | undefined {
+  const kept = held(fields);
+  return Object.keys(kept).length > 0 ? kept : undefined;
+}
+
+interface Reads {
+  // A computed value of a sample, or of one of its pseudo-elements.
+  value(name: SampleName, property: string, pseudo?: string): string | undefined;
+  // A custom property of the document's root.
+  root(property: string): string | undefined;
+  // The background color the sample's animation ends on, when it stays there.
+  animationEnd(name: SampleName): string | undefined;
+}
+
+type ColorRead = (name: SampleName, property?: string, pseudo?: string) => string | undefined;
+
+const KEEPS_END = /forwards|both/;
+
+// The sample's first animation, when it stays on its last frame once it ends.
+function animationOf(reads: Reads, name: SampleName): string | undefined {
+  const animation = reads.value(name, "animation-name")?.split(",")[0]?.trim();
+  const fill = reads.value(name, "animation-fill-mode") ?? "";
+  return animation && animation !== "none" && KEEPS_END.test(fill) ? animation : undefined;
+}
+
+function durationOf(reads: Reads, name: SampleName): string | undefined {
+  const animated = reads.value(name, "animation-name") !== "none";
+  const times = [animated ? reads.value(name, "animation-duration") : undefined];
+  times.push(reads.value(name, "transition-duration"));
+  return times.find((time) => time !== undefined && time !== "0s");
+}
+
+function borderOf(reads: Reads, name: SampleName): string | undefined {
+  const style = reads.value(name, "border-top-style");
+  return style && style !== "none" ? reads.value(name, "border-top") : undefined;
+}
+
+const focusLook = (reads: Reads, color: ColorRead) =>
+  partOf<ClientFocusLook>({
+    rowBackground: colorOf(reads.animationEnd("focusRow")) ?? color("focusRow"),
+    duration: durationOf(reads, "focusRow"),
+    text: color("focusLabel", "color"),
+    mutedText: color("focusDescription", "color"),
+    track: color("focusTrack"),
+    ring: color("focusSwitch", "background-color", "::after"),
+    thumbBorder: borderOf(reads, "focusThumb"),
+  });
+
+const buttonLook = (color: ColorRead) =>
+  partOf<ClientButtonLook>({
+    background: color("button"),
+    text: color("button", "color"),
+    focusBackground: color("focusButton"),
+    focusText: color("focusButton", "color"),
+  });
+
+function lookFrom(reads: Reads): ClientLook {
+  const color: ColorRead = (name, property = "background-color", pseudo) =>
+    colorOf(reads.value(name, property, pseudo));
+  const fill = color("trackOn", "background-color", "::before");
+  const fillImage = imageOf(reads.value("trackOn", "background-image", "::before"));
+  const radius = reads.value("button", "border-radius") ?? reads.root("--control-radius");
+  return held<ClientLook>({
+    accent: fill ?? firstColor(fillImage),
+    accentImage: fillImage,
+    text: color("label", "color"),
+    mutedText: color("description", "color"),
+    fontFamily: reads.value("label", "font-family") ?? reads.root("--font-family"),
+    fontSize: reads.value("label", "font-size"),
+    surface: color("row"),
+    radius: radius ?? reads.root("--radius-sm"),
+    button: buttonLook(color),
+    toggle: partOf<ClientToggleLook>({
+      track: color("track"),
+      trackOn: color("trackOn"),
+      thumb: color("thumb"),
+      thumbOn: color("thumbOn"),
+      fill,
+      fillImage,
+    }),
+    focus: focusLook(reads, color),
+  });
+}
+
+// A box the samples are drawn in: never shown, never focused, out of the accessibility tree.
+function sampleBox(document: Document): Element {
+  const box = document.createElement("div");
+  box.setAttribute("style", "display: none");
+  box.setAttribute("inert", "");
+  box.setAttribute("aria-hidden", "true");
+  return box;
+}
+
+// A color the sheets declare, as the box computes it.
+function resolvedIn(box: Element, view: Window, declared: string): string | undefined {
+  const swatch = box.ownerDocument.createElement("div");
+  swatch.style.backgroundColor = declared;
+  box.append(swatch);
+  return filled(view.getComputedStyle(swatch).backgroundColor);
+}
+
+function readsIn(view: Window, box: Element, drawn: ReadonlyMap<SampleName, Element>): Reads {
+  const document = box.ownerDocument;
+  const reads: Reads = {
+    value: (name, property, pseudo) => {
+      const element = drawn.get(name);
+      return element
+        ? filled(view.getComputedStyle(element, pseudo).getPropertyValue(property))
+        : undefined;
+    },
+    root: (property) =>
+      filled(view.getComputedStyle(document.documentElement).getPropertyValue(property)),
+    animationEnd: (name) => {
+      const animation = animationOf(reads, name);
+      const frame = animation ? endKeyframe(document, animation) : undefined;
+      const declared = filled(frame?.style.getPropertyValue("background-color"));
+      return declared ? resolvedIn(box, view, declared) : undefined;
+    },
+  };
+  return reads;
+}
+
+// The samples are drawn, read and taken out in the same task, so the client never paints them.
+function lookIn(document: Document, classes: ClientClasses): ClientLook {
+  const view = document.defaultView;
+  const body = document.body;
+  if (!view || !body) return held({});
+  const nameOf = namesIn(document, classes);
+  const box = sampleBox(document);
+  const drawn = new Map<SampleName, Element>();
+  for (const sample of SAMPLES) drawSample(sample, nameOf, box, drawn);
+  body.append(box);
+  try {
+    return lookFrom(readsIn(view, box, drawn));
+  } finally {
+    box.remove();
+  }
+}
+
+const SHEET_ATTRIBUTES = ["media", "disabled", "href", "rel", "type"];
+
+const isSheetNode = (node: Node | null): boolean =>
+  node?.nodeName === "STYLE" || node?.nodeName === "LINK";
+
+const holdsSheet = (node: Node): boolean =>
+  isSheetNode(node) || (node as Element).querySelector?.("style, link") != null;
+
+const touchesSheets = (record: MutationRecord): boolean =>
+  isSheetNode(record.target) ||
+  isSheetNode(record.target.parentNode) ||
+  [...record.addedNodes, ...record.removedNodes].some(holdsSheet);
+
+const addedLinks = (records: readonly MutationRecord[]): Element[] =>
+  records
+    .flatMap((record) => [...record.addedNodes])
+    .filter((node): node is Element => node.nodeName === "LINK");
+
+/**
+ * Calls `changed` after the document's stylesheets change: a `style` or `link` put in or taken out
+ * of the head, or as a child of the document or of its body, its text or its sheet's attributes
+ * changing, and a linked sheet loading. Answers the remover; a document without a window is not
+ * followed.
+ * @category Look
+ */
+export function followStylesheets(document: Document, changed: () => void): () => void {
+  const Observer = document.defaultView?.MutationObserver;
+  if (typeof Observer !== "function") return () => {};
+  const links = new Set<Element>();
+  const loaded = () => changed();
+  const observer = new Observer((records) => {
+    for (const link of addedLinks(records)) {
+      links.add(link);
+      link.addEventListener("load", loaded);
+    }
+    if (records.some(touchesSheets)) changed();
+  });
+  const head = { childList: true, subtree: true, characterData: true };
+  if (document.head)
+    observer.observe(document.head, { ...head, attributeFilter: SHEET_ATTRIBUTES });
+  observer.observe(document.documentElement, { childList: true });
+  if (document.body) observer.observe(document.body, { childList: true });
+  return () => {
+    observer.disconnect();
+    for (const link of links) link.removeEventListener("load", loaded);
+  };
+}
+
+// Reads once in the next task for every change told before it; nothing after `off`.
+function readAfterChanges(
+  document: Document,
+  readAgain: () => void,
+  later: (task: () => void) => void,
+): Registration[] {
+  let live = true;
+  let asked = false;
+  const readAsked = () => {
+    asked = false;
+    if (live) readAgain();
+  };
+  const stop = followStylesheets(document, () => {
+    if (asked || !live) return;
+    asked = true;
+    later(readAsked);
+  });
+  const off = () => {
+    live = false;
+    stop();
+  };
+  return [{ removable: true, off }];
+}
+
+/**
+ * The reader of the client's look, over what it is given.
+ * @category Look
+ */
+export function lookOver(deps: ClientLookDeps): ClientLookReader {
+  let classes: { document: Document; reader: ClientClasses } | undefined;
+  let last = "";
+  const classesOf = (document: Document) => {
+    if (classes?.document !== document)
+      classes = { document, reader: classesOver({ maps: deps.maps, document }) };
+    return classes.reader;
+  };
+  const read = (): ClientLook => {
+    const document = deps.document();
+    const look = document ? lookIn(document, classesOf(document)) : held<ClientLook>({});
+    last = JSON.stringify(look);
+    return look;
+  };
+  const notices = noticesOver<ClientLook>((tell) => {
+    const document = deps.document();
+    const readAgain = () => {
+      const before = last;
+      const look = read();
+      if (last !== before) tell(look);
+    };
+    return document ? readAfterChanges(document, readAgain, deps.later) : [];
+  });
+  return { read, subscribe: notices.subscribe };
+}
