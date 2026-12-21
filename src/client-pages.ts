@@ -1,0 +1,566 @@
+// Pages of the caller's own on the client's router, and wraps of the client's own routes. A page
+// is a route element put first in the router's list, drawn with the caller's React inside a
+// boundary; a wrap replaces the client's route element with one made from the props the caller's
+// call answers, and keeps the client's element in its mark to give it back. The keeper puts both
+// back when the client makes the list anew. Copies of the package read each other's marks: a newer
+// page at the same path takes it from an older one, and the wraps of every copy at one path are
+// applied together, in the order they were made.
+import { type Drawing, drawingOf } from "./client-drawing";
+import { memberOf, quietly } from "./client-reads";
+import {
+  type HeldList,
+  type Keeper,
+  type KeeperDeps,
+  type Rank,
+  type Slot,
+  asRank,
+  keeperOver,
+  pathsOf,
+  ranksAfter,
+  routerAgain,
+  routerIn,
+  slotsOf,
+  takeOutWhere,
+} from "./client-router";
+import { isElement } from "./inspect";
+
+/**
+ * Where a page or a wrap stands: waiting for the router or for the route it wraps; in the router;
+ * kept out by a route of the client's, or by a page at the same path made later; refused for a path
+ * that does not start with one `/`; or failed, because its page threw, its wrap threw, or the React
+ * given cannot draw.
+ * @since 0.6.0
+ */
+export type ClientPageState = "waiting" | "added" | "taken" | "bad-path" | "failed";
+
+/**
+ * A page of yours on the client's router, or a wrap of one of the client's routes.
+ * @since 0.6.0
+ */
+export interface ClientPage {
+  /** The path it was made for. */
+  readonly path: string;
+  /** Where it stands: waiting for the router, in the router, refused, or failed. */
+  state(): ClientPageState;
+  /**
+   * Takes it off the router; nothing of it stays. Safe to call twice. It then answers `waiting`,
+   * and never enters again.
+   */
+  remove(): void;
+}
+
+/**
+ * Gets the props the client's router gives a route, `children` being what it draws, and answers
+ * the props to draw it with.
+ * @since 0.6.0
+ */
+export type ClientRouteWrap = (route: Readonly<Record<string, unknown>>) => unknown;
+
+/**
+ * What a reader of the client's pages finds now.
+ * @since 0.6.0
+ */
+export interface ClientPagesReport {
+  /** Whether the router's record was found in the main window's tree. */
+  readonly router: boolean;
+  /** Each page and wrap not taken off, with where it stands. */
+  readonly pages: readonly { readonly path: string; readonly state: ClientPageState }[];
+}
+
+/**
+ * Pages of your own on the client's router, and wraps of the client's own routes.
+ * @since 0.6.0
+ */
+export interface ClientPages {
+  /**
+   * A page of yours at `path` (starts with one `/`, not a path the client has), drawn by `page`
+   * with the client's React. Never throws.
+   */
+  add(path: string, page: () => unknown): ClientPage;
+  /**
+   * Wraps a route the client has at `path`: `wrap` gets the route's props and answers the props to
+   * draw it with. Never throws.
+   */
+  wrap(path: string, wrap: ClientRouteWrap): ClientPage;
+  /** Tells when any page's state may have changed; answers the remover. */
+  subscribe(listener: () => void): () => void;
+  /** What the reader finds now. */
+  report(): ClientPagesReport;
+  /** Takes every page and wrap of this reader off. */
+  stop(): void;
+}
+
+/**
+ * What the reader of the client's pages is made over.
+ * @category Client pages
+ */
+export interface ClientPagesDeps
+  extends Pick<KeeperDeps, "follow" | "moves" | "after" | "later" | "now"> {
+  /** The React the pages are drawn with: the client's own. */
+  readonly react: unknown;
+  /** The document whose React roots hold the router. */
+  readonly document: Document | null;
+  /** The main window's document, whose router ranks first; undefined while there is none. */
+  readonly main: () => Document | undefined;
+  /** The wall clock in milliseconds, which ranks the entries of every copy. */
+  readonly clock: () => number;
+  /** A number this copy draws once, for entries of two copies made at the same moment. */
+  readonly tie: number;
+}
+
+/**
+ * The prop of a page's route element that carries the package's mark.
+ * @category Client pages
+ */
+export const CLIENT_PAGE_MARK = "clientPage";
+
+/**
+ * The prop of a wrapped route element that carries the client's element and the wraps applied.
+ * @category Client pages
+ */
+export const CLIENT_ROUTE_WRAP_MARK = "clientRouteWrap";
+
+const PAGE_KEY = "client-page:";
+
+interface PageMark {
+  readonly path: string;
+  readonly rank: Rank;
+}
+
+interface Layer {
+  readonly rank: Rank;
+  readonly wrap: ClientRouteWrap;
+  readonly failed: () => void;
+}
+
+interface WrapMark {
+  readonly original: unknown;
+  readonly layers: readonly Layer[];
+}
+
+interface EntryBase {
+  readonly path: string;
+  readonly bad: boolean;
+  readonly inert: boolean;
+  placed: boolean;
+  taken: boolean;
+  failed: boolean;
+  removed: boolean;
+}
+
+interface PageEntry extends EntryBase {
+  readonly kind: "page";
+  readonly page: () => unknown;
+  readonly mark: PageMark;
+  built: { readonly type: unknown; readonly element: unknown } | null;
+}
+
+interface WrapEntry extends EntryBase {
+  readonly kind: "wrap";
+  readonly layer: Layer;
+}
+
+type Entry = PageEntry | WrapEntry;
+
+interface State {
+  readonly deps: ClientPagesDeps;
+  readonly drawing: Drawing | null;
+  readonly entries: Entry[];
+  readonly listeners: Set<() => void>;
+  readonly ours: WeakSet<Layer>;
+  keeper: Keeper;
+  seq: number;
+  told: string;
+}
+
+const PATH = /^\/$|^(\/[^/\s?#]+)+\/?$/;
+
+/**
+ * Whether a path is one the router may hold: it starts with one `/`, and holds no space, `?` or
+ * `#`.
+ * @category Client pages
+ */
+export const isClientPath = (path: unknown): path is string =>
+  typeof path === "string" && PATH.test(path);
+
+const segmentsOf = (path: string): string[] =>
+  path
+    .toLowerCase()
+    .split("/")
+    .filter((segment) => segment !== "");
+
+const isPattern = (segment: string): boolean => segment.startsWith(":") || /[*(]/.test(segment);
+
+/**
+ * Whether a page at `ours`, put before the client's routes, would answer a path the route at
+ * `theirs` answers: their path holds ours, as a whole or at its start, a pattern's segment holding
+ * any text.
+ * @category Client pages
+ */
+export function clashes(ours: string, theirs: string): boolean {
+  const mine = segmentsOf(ours);
+  const other = segmentsOf(theirs);
+  return (
+    mine.length <= other.length &&
+    mine.every((segment, at) => isPattern(other[at]) || segment === other[at])
+  );
+}
+
+function pageMarkOf(element: unknown): PageMark | undefined {
+  const mark = memberOf(memberOf(element, "props"), CLIENT_PAGE_MARK);
+  return typeof memberOf(mark, "path") === "string" && asRank(memberOf(mark, "rank"))
+    ? (mark as PageMark)
+    : undefined;
+}
+
+const isLayer = (value: unknown): boolean =>
+  asRank(memberOf(value, "rank")) !== undefined &&
+  typeof memberOf(value, "wrap") === "function" &&
+  typeof memberOf(value, "failed") === "function";
+
+function wrapMarkOf(element: unknown): WrapMark | undefined {
+  const mark = memberOf(memberOf(element, "props"), CLIENT_ROUTE_WRAP_MARK);
+  const layers = memberOf(mark, "layers");
+  return isElement(memberOf(mark, "original")) && Array.isArray(layers) && layers.every(isLayer)
+    ? (mark as WrapMark)
+    : undefined;
+}
+
+// The paths of a route of the client's, read from its own element when a wrap replaced it.
+const clientPathsOf = (element: unknown): string[] =>
+  pathsOf(wrapMarkOf(element)?.original ?? element);
+
+function stateOf(e: Entry): ClientPageState {
+  if (e.bad) return "bad-path";
+  if (e.failed) return "failed";
+  if (e.taken) return "taken";
+  return e.placed ? "added" : "waiting";
+}
+
+function countTypes(slots: readonly Slot[]): Map<unknown, number> {
+  const counts = new Map<unknown, number>();
+  for (const slot of slots.filter((one) => pathsOf(one.element).length > 0)) {
+    const type = memberOf(slot.element, "type");
+    counts.set(type, (counts.get(type) ?? 0) + 1);
+  }
+  return counts;
+}
+
+// The type most of the client's routes have: the route component the router reads.
+function routeTypeOf(slots: readonly Slot[]): unknown {
+  let best: unknown;
+  let most = 0;
+  for (const [type, count] of countTypes(slots)) {
+    if (count <= most) continue;
+    best = type;
+    most = count;
+  }
+  return best;
+}
+
+// Whether an element of the list keeps the page out: a page of another copy at the same path
+// made later, or a route of the client's whose path the page would answer.
+function blocks(e: PageEntry, element: unknown): boolean {
+  const mark = pageMarkOf(element);
+  if (mark) return mark !== e.mark && mark.path === e.path && ranksAfter(mark.rank, e.mark.rank);
+  return clientPathsOf(element).some((theirs) => clashes(e.path, theirs));
+}
+
+// A page goes first in the list, after the pages whose paths lie below its own, so that each page
+// answers its own path.
+function pageIndexIn(list: readonly unknown[], e: PageEntry): number {
+  let index = 0;
+  list.forEach((item, at) => {
+    const path = pageMarkOf(item)?.path;
+    if (path !== undefined && path !== e.path && clashes(e.path, path)) index = at + 1;
+  });
+  return index;
+}
+
+function pageElement(s: State, e: PageEntry, type: unknown): unknown {
+  const built = e.built;
+  if (built && built.type === type) return built.element;
+  const d = s.drawing as Drawing;
+  const children = d.createElement(d.Boundary, {
+    draw: () => d.createElement(e.page, {}),
+    onMounted: () => {
+      e.failed = false;
+      s.keeper.soon();
+    },
+    onFailed: () => {
+      e.failed = true;
+      s.keeper.soon();
+    },
+    // A page that leaves the tree may have left with the list the client made anew.
+    onUnmounted: () => s.keeper.soon(),
+  });
+  const element = d.createElement(type, {
+    key: `${PAGE_KEY}${e.path}`,
+    path: e.path,
+    children,
+    [CLIENT_PAGE_MARK]: e.mark,
+  });
+  e.built = { type, element };
+  return element;
+}
+
+function applyPage(s: State, held: HeldList, e: PageEntry): boolean {
+  const slots = slotsOf(held.list) ?? [];
+  const mine = (element: unknown) => pageMarkOf(element) === e.mark;
+  e.taken = !e.removed && slots.some((slot) => blocks(e, slot.element));
+  e.placed = !e.taken && !e.removed;
+  if (!e.placed) return takeOutWhere(held.list, mine);
+  if (slots.some((slot) => mine(slot.element))) return false;
+  takeOutWhere(held.list, (element) => pageMarkOf(element)?.path === e.path);
+  held.list.splice(pageIndexIn(held.list, e), 0, pageElement(s, e, routeTypeOf(slots)));
+  return true;
+}
+
+function byRank(one: Layer, other: Layer): number {
+  if (ranksAfter(one.rank, other.rank)) return 1;
+  return ranksAfter(other.rank, one.rank) ? -1 : 0;
+}
+
+const sameLayers = (one: readonly Layer[], other: readonly Layer[]): boolean =>
+  one.length === other.length && one.every((layer, at) => layer === other[at]);
+
+const isProps = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+// New children are drawn inside a boundary that draws the children before them once they throw.
+function guarded(
+  d: Drawing,
+  layer: Layer,
+  before: Record<string, unknown>,
+  after: Record<string, unknown>,
+): Record<string, unknown> {
+  const next = { ...after };
+  if (!("children" in next) || next.children === before.children) return next;
+  const drawn = next.children;
+  next.children = d.createElement(d.Boundary, {
+    draw: () => drawn,
+    fallback: before.children,
+    onFailed: layer.failed,
+  });
+  return next;
+}
+
+function wrapOnce(
+  d: Drawing,
+  layer: Layer,
+  props: Record<string, unknown>,
+): Record<string, unknown> | null {
+  try {
+    const next = layer.wrap(Object.freeze({ ...props }));
+    if (isProps(next)) return guarded(d, layer, props, next);
+  } catch {
+    // A wrap that throws is taken off; the route is drawn as the wraps before it left it.
+  }
+  quietly(layer.failed);
+  return null;
+}
+
+const keyOf = (element: unknown): unknown => memberOf(element, "key") ?? undefined;
+
+// The client's element drawn through each wrap in turn, with the wraps that answered in its mark;
+// the client's element itself when none answered.
+function wrapped(d: Drawing, original: unknown, layers: readonly Layer[]): unknown {
+  const kept: Layer[] = [];
+  let props: Record<string, unknown> = { ...(memberOf(original, "props") as object) };
+  for (const layer of layers) {
+    const next = wrapOnce(d, layer, props);
+    if (!next) continue;
+    props = next;
+    kept.push(layer);
+  }
+  if (kept.length === 0) return original;
+  return d.createElement(memberOf(original, "type"), {
+    ...props,
+    key: keyOf(original),
+    [CLIENT_ROUTE_WRAP_MARK]: Object.freeze({ original, layers: Object.freeze(kept) }),
+  });
+}
+
+function wrapSlot(held: HeldList, path: string): Slot | undefined {
+  return (slotsOf(held.list) ?? []).find(
+    (slot) =>
+      !pageMarkOf(slot.element) &&
+      clientPathsOf(slot.element).includes(path) &&
+      !Object.isFrozen(slot.items),
+  );
+}
+
+function rewrap(s: State, slot: Slot, wraps: readonly WrapEntry[]): boolean {
+  const mark = wrapMarkOf(slot.element);
+  const original = mark ? mark.original : slot.element;
+  const before = mark ? mark.layers : [];
+  const others = before.filter((layer) => !s.ours.has(layer));
+  const own = wraps.filter((e) => e.placed).map((e) => e.layer);
+  const layers = [...others, ...own].sort(byRank);
+  if (sameLayers(before, layers)) return false;
+  slot.items[slot.at] = wrapped(s.drawing as Drawing, original, layers);
+  return true;
+}
+
+function applyWraps(s: State, held: HeldList, path: string): boolean {
+  const wraps = s.entries.filter(
+    (e): e is WrapEntry => e.kind === "wrap" && e.path === path && isLive(e),
+  );
+  const slot = wrapSlot(held, path);
+  for (const e of wraps) e.placed = slot !== undefined && !e.removed && !e.failed;
+  return slot ? rewrap(s, slot, wraps) : false;
+}
+
+const isLive = (e: Entry): boolean => !e.bad && !e.inert;
+
+function purge(s: State): void {
+  const kept = s.entries.filter((e) => !e.removed);
+  s.entries.splice(0, s.entries.length, ...kept);
+}
+
+const snapshotOf = (s: State): string => s.entries.map((e) => `${e.path} ${stateOf(e)}`).join("\n");
+
+// Listeners are told after the current task, so one that adds or removes a page runs outside the
+// settling that told it.
+function tellChanges(s: State): void {
+  const now = snapshotOf(s);
+  if (now === s.told) return;
+  s.told = now;
+  s.deps.later(() => {
+    for (const listener of Array.from(s.listeners)) quietly(listener);
+  });
+}
+
+function placeAll(s: State, held: HeldList): boolean {
+  const live = s.entries.filter(isLive);
+  const pages = live
+    .filter((e): e is PageEntry => e.kind === "page")
+    .map((e) => applyPage(s, held, e));
+  const paths = new Set(live.filter((e) => e.kind === "wrap").map((e) => e.path));
+  const wraps = Array.from(paths, (path) => applyWraps(s, held, path));
+  return [...pages, ...wraps].includes(true);
+}
+
+function apply(s: State, held: HeldList | null): boolean {
+  if (!held) for (const e of s.entries) [e.placed, e.taken] = [false, false];
+  const changed = held ? placeAll(s, held) : false;
+  purge(s);
+  tellChanges(s);
+  return changed;
+}
+
+const attempt = (s: State): void => quietly(() => s.keeper.settle());
+
+function remove(s: State, e: Entry): void {
+  if (e.removed || !s.entries.includes(e)) return;
+  [e.removed, e.placed, e.taken, e.failed] = [true, false, false, false];
+  attempt(s);
+}
+
+function handleOf(s: State, e: Entry): ClientPage {
+  return Object.freeze({
+    path: e.path,
+    state: () => stateOf(e),
+    remove: () => remove(s, e),
+  });
+}
+
+function enter(s: State, e: Entry): ClientPage {
+  s.entries.push(e);
+  if (isLive(e)) attempt(s);
+  else tellChanges(s);
+  return handleOf(s, e);
+}
+
+const nextRank = (s: State): Rank =>
+  Object.freeze({ at: s.deps.clock(), tie: s.deps.tie, seq: s.seq++ });
+
+function baseOf(s: State, path: unknown, call: unknown): EntryBase {
+  const inert = !s.drawing || typeof call !== "function";
+  return {
+    path: String(path),
+    bad: !isClientPath(path),
+    inert,
+    placed: false,
+    taken: false,
+    failed: inert,
+    removed: false,
+  };
+}
+
+function add(s: State, path: string, page: () => unknown): ClientPage {
+  const base = baseOf(s, path, page);
+  const mark = Object.freeze({ path: base.path, rank: nextRank(s) });
+  return enter(s, { ...base, kind: "page", page, mark, built: null });
+}
+
+function wrap(s: State, path: string, call: ClientRouteWrap): ClientPage {
+  const base = baseOf(s, path, call);
+  const e = { ...base, kind: "wrap" } as WrapEntry;
+  const layer: Layer = Object.freeze({
+    rank: nextRank(s),
+    wrap: call,
+    failed: () => {
+      e.failed = true;
+      s.keeper.soon();
+    },
+  });
+  s.ours.add(layer);
+  return enter(s, Object.assign(e, { layer }));
+}
+
+function stop(s: State): void {
+  for (const e of s.entries) [e.removed, e.placed, e.taken, e.failed] = [true, false, false, false];
+  attempt(s);
+}
+
+function report(s: State): ClientPagesReport {
+  let router = false;
+  quietly(() => {
+    router = s.keeper.held() !== null;
+  });
+  return Object.freeze({
+    router,
+    pages: Object.freeze(s.entries.map((e) => Object.freeze({ path: e.path, state: stateOf(e) }))),
+  });
+}
+
+/**
+ * The reader of the client's pages, over the calls given rather than the global ones.
+ * @category Client pages
+ */
+export function clientPagesOver(deps: ClientPagesDeps): ClientPages {
+  const s = {
+    deps,
+    drawing: drawingOf(deps.react),
+    entries: [],
+    listeners: new Set(),
+    ours: new WeakSet(),
+    seq: 0,
+    told: "",
+  } as unknown as State;
+  s.keeper = keeperOver({
+    document: deps.document,
+    find: () => routerIn({ document: deps.document, main: deps.main() }),
+    refresh: routerAgain,
+    apply: (held) => apply(s, held),
+    active: () => s.entries.some(isLive),
+    follow: deps.follow,
+    moves: deps.moves,
+    after: deps.after,
+    later: deps.later,
+    now: deps.now,
+  });
+  return Object.freeze({
+    add: (path: string, page: () => unknown) => add(s, path, page),
+    wrap: (path: string, call: ClientRouteWrap) => wrap(s, path, call),
+    subscribe: (listener: () => void) => {
+      s.listeners.add(listener);
+      return () => {
+        s.listeners.delete(listener);
+      };
+    },
+    report: () => report(s),
+    stop: () => stop(s),
+  });
+}

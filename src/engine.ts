@@ -34,8 +34,27 @@ export {
   classesOver,
 } from "./client-classes";
 export { type ClientLookDeps, followStylesheets, lookOver } from "./client-look";
+export { type BoundaryProps, type Drawing, drawingOf } from "./client-drawing";
+export { CLIENT_MOUNT_MARK, type ClientMountsDeps, clientMountsOver } from "./client-mounts";
+export {
+  CLIENT_PAGE_MARK,
+  CLIENT_ROUTE_WRAP_MARK,
+  type ClientPagesDeps,
+  clashes,
+  clientPagesOver,
+  isClientPath,
+} from "./client-pages";
 export { PLACES_READ_ALONE, type PlacesDeps, boxRootOf, placesOver } from "./client-places";
 export { type ClientReactDeps, clientReactOver } from "./client-react";
+export {
+  type HeldList,
+  type Keeper,
+  type KeeperDeps,
+  type RouterSearch,
+  keeperOver,
+  mountRootAbove,
+  routerIn,
+} from "./client-router";
 export {
   type IdleTimer,
   type SettingsDeps,

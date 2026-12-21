@@ -177,6 +177,13 @@ interface BatteryStateReport {
     readonly notice: boolean;
     readonly registered: boolean;
 }
+interface BoundaryProps {
+    readonly draw: () => unknown;
+    readonly fallback?: unknown;
+    readonly onMounted?: () => void;
+    readonly onFailed?: () => void;
+    readonly onUnmounted?: () => void;
+}
 declare const boxRootOf: (box: QuickAccessBox) => unknown;
 type ButtonCodes = Readonly<Partial<Record<ButtonName, number>>>;
 declare function buttonCodesFrom(client: unknown, recorded?: ButtonCodes): ButtonCodes | undefined;
@@ -187,6 +194,7 @@ interface Candidate {
     readonly record?: unknown;
     readonly records?: readonly unknown[];
 }
+declare function clashes(ours: string, theirs: string): boolean;
 declare const CLASS_GROUPS: Readonly<Record<ClassGroupName, readonly string[]>>;
 declare function classAritiesOf(value: unknown): number[] | null;
 interface ClassesDeps {
@@ -221,6 +229,9 @@ declare const CLIENT_KEYBOARD: Readonly<{
         valid: "BIsElementValidForInput";
     }>;
 }>;
+declare const CLIENT_MOUNT_MARK = "clientMount";
+declare const CLIENT_PAGE_MARK = "clientPage";
+declare const CLIENT_ROUTE_WRAP_MARK = "clientRouteWrap";
 interface ClientAddresses {
     address(name: string): string | undefined;
     report(): ClientAddressesReport;
@@ -285,6 +296,55 @@ interface ClientLookReader {
     read(): ClientLook;
     subscribe(listener: (look: ClientLook) => void): () => void;
 }
+interface ClientMount {
+    readonly name: string;
+    state(): ClientMountState;
+    remove(): void;
+}
+interface ClientMounts {
+    mount(name: string, component: () => unknown): ClientMount;
+    subscribe(listener: () => void): () => void;
+    report(): ClientMountsReport;
+    stop(): void;
+}
+type ClientMountsDeps = ClientPagesDeps;
+declare function clientMountsOver(deps: ClientMountsDeps): ClientMounts;
+interface ClientMountsReport {
+    readonly root: boolean;
+    readonly mounts: readonly {
+        readonly name: string;
+        readonly state: ClientMountState;
+    }[];
+}
+type ClientMountState = "waiting" | "mounted" | "taken" | "failed";
+interface ClientPage {
+    readonly path: string;
+    state(): ClientPageState;
+    remove(): void;
+}
+interface ClientPages {
+    add(path: string, page: () => unknown): ClientPage;
+    wrap(path: string, wrap: ClientRouteWrap): ClientPage;
+    subscribe(listener: () => void): () => void;
+    report(): ClientPagesReport;
+    stop(): void;
+}
+interface ClientPagesDeps extends Pick<KeeperDeps, "follow" | "moves" | "after" | "later" | "now"> {
+    readonly react: unknown;
+    readonly document: Document | null;
+    readonly main: () => Document | undefined;
+    readonly clock: () => number;
+    readonly tie: number;
+}
+declare function clientPagesOver(deps: ClientPagesDeps): ClientPages;
+interface ClientPagesReport {
+    readonly router: boolean;
+    readonly pages: readonly {
+        readonly path: string;
+        readonly state: ClientPageState;
+    }[];
+}
+type ClientPageState = "waiting" | "added" | "taken" | "bad-path" | "failed";
 interface ClientPlaces {
     readonly quickAccess: QuickAccessBox | null;
     readonly gameMenu: GameMenu | null;
@@ -326,6 +386,7 @@ interface ClientRoot {
     render(children: unknown): void;
     unmount(): void;
 }
+type ClientRouteWrap = (route: Readonly<Record<string, unknown>>) => unknown;
 interface ClientScope {
     readonly document: Document | null;
     readonly userAgent: string;
@@ -679,6 +740,11 @@ interface DownloadQueueReport {
     readonly store: boolean;
     readonly queue: boolean;
 }
+interface Drawing {
+    readonly createElement: (type: unknown, props: object) => unknown;
+    readonly Boundary: unknown;
+}
+declare function drawingOf(react: unknown): Drawing | null;
 interface ElementLike {
     readonly type?: unknown;
     readonly key?: unknown;
@@ -780,6 +846,11 @@ interface GroupResult {
     readonly failed: readonly string[];
 }
 declare function hasAlternate(record: unknown): boolean;
+interface HeldList {
+    readonly record: object;
+    readonly list: unknown[];
+    readonly again: () => void;
+}
 declare const holdsKeys: (map: ClassMap, keys: readonly string[]) => boolean;
 declare function hookStates(record: unknown): unknown[];
 interface IdleTimeouts {
@@ -797,6 +868,7 @@ declare function innerSlot(memo: object): {
     value: unknown;
 } | null;
 declare const isAppId: (value: unknown) => value is number;
+declare const isClientPath: (path: unknown) => path is string;
 declare function isDocumentLike(value: unknown): value is Document;
 declare function isElement(value: unknown): boolean;
 declare function isInstance(value: unknown): value is object;
@@ -811,6 +883,24 @@ declare function isWindowLike(value: unknown): value is {
         href?: unknown;
     };
 };
+interface Keeper {
+    held(): HeldList | null;
+    settle(): void;
+    soon(): void;
+}
+interface KeeperDeps {
+    readonly document: Document | null;
+    readonly find: () => HeldList | null;
+    readonly refresh: (held: HeldList) => HeldList | null;
+    readonly apply: (held: HeldList | null) => boolean;
+    readonly active: () => boolean;
+    readonly follow: (document: Document, changed: () => void) => () => void;
+    readonly moves: (listener: () => void) => () => void;
+    readonly after: (ms: number, task: () => void) => () => void;
+    readonly later: (task: () => void) => void;
+    readonly now: () => number;
+}
+declare function keeperOver(deps: KeeperDeps): Keeper;
 interface KeyboardInput {
     onKey(key: string): void;
     onEnter?(): void;
@@ -917,6 +1007,7 @@ interface MountedIndex {
 }
 declare function mountedRecords(index: MountedIndex): Candidate[];
 declare function mountedTypes(index: MountedIndex): Candidate[];
+declare function mountRootAbove(router: HeldList): HeldList | null;
 interface NativeToast {
     readonly title: string;
     readonly durationMs?: number;
@@ -1304,6 +1395,11 @@ interface RootContainer {
     readonly record: unknown;
 }
 declare function rootContainersOf(document: Document): RootContainer[];
+declare function routerIn(search: RouterSearch): HeldList | null;
+interface RouterSearch {
+    readonly document: Document | null;
+    readonly main: Document | undefined;
+}
 type Row = (typeof RELIED_PROPS)[number];
 type RowOf<Path extends string> = Extract<Row, {
     readonly path: Path;
@@ -1516,16 +1612,22 @@ export {
   AppDetailsDeps,
   AppStoreDeps,
   BatteryDeps,
+  BoundaryProps,
   ButtonCodes,
   ButtonName,
   CLASS_GROUPS,
   CLIENT_KEYBOARD,
+  CLIENT_MOUNT_MARK,
+  CLIENT_PAGE_MARK,
+  CLIENT_ROUTE_WRAP_MARK,
   CODES_BUILDS,
   Candidate,
   ClassMap,
   ClassesDeps,
   ClientAddressesDeps,
   ClientLookDeps,
+  ClientMountsDeps,
+  ClientPagesDeps,
   ClientReactDeps,
   ClientScope,
   ClientTextsDeps,
@@ -1543,13 +1645,17 @@ export {
   DescriptorShape,
   DispatcherSlot,
   DownloadQueueDeps,
+  Drawing,
   EvaluationContext,
   FriendStoreDeps,
   GAME_MENU_PROPS,
   GAME_MENU_RECORD,
   GameMenuProps,
   GroupResult,
+  HeldList,
   IdleTimer,
+  Keeper,
+  KeeperDeps,
   MEMBER_RECORDS,
   MainWindowDeps,
   MenuList,
@@ -1590,6 +1696,7 @@ export {
   ResolveOptions,
   RoamingStorageDeps,
   RootContainer,
+  RouterSearch,
   ScreenshotsDeps,
   SearchReason,
   SettingsDeps,
@@ -1625,6 +1732,7 @@ export {
   batteryReportOf,
   boxRootOf,
   buttonCodesFrom,
+  clashes,
   classAritiesOf,
   classMapOf,
   classMapsOf,
@@ -1633,6 +1741,8 @@ export {
   classesOver,
   clientAddressesOver,
   clientBuildOf,
+  clientMountsOver,
+  clientPagesOver,
   clientReactOver,
   clientTextOf,
   clientTextsOver,
@@ -1653,6 +1763,7 @@ export {
   documentHasRecord,
   downloadItemOf,
   downloadQueueOver,
+  drawingOf,
   elementsIn,
   enumKeys,
   evaluateCheap,
@@ -1676,6 +1787,7 @@ export {
   innerOf,
   innerSlot,
   isAppId,
+  isClientPath,
   isDocumentLike,
   isElement,
   isInstance,
@@ -1685,6 +1797,7 @@ export {
   isOfType,
   isPlainObject,
   isWindowLike,
+  keeperOver,
   keyedListOf,
   kindOf,
   knownAccountOf,
@@ -1695,6 +1808,7 @@ export {
   memoizedListOf,
   menuListOf,
   menuPartsOf,
+  mountRootAbove,
   mountedCount,
   mountedRecords,
   mountedTypes,
@@ -1733,6 +1847,7 @@ export {
   roamingStorageOver,
   rootCommitted,
   rootContainersOf,
+  routerIn,
   screenshotOf,
   screenshotsOver,
   settingsOver,

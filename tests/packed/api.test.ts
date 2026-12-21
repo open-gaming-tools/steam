@@ -48,6 +48,8 @@ const STARTS = [
   "createBattery",
   "createClientAddresses",
   "createClientLook",
+  "createClientMounts",
+  "createClientPages",
   "createClientSettings",
   "createClientTexts",
   "createClientUi",

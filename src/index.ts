@@ -7,8 +7,11 @@ import { type Battery, batteryOver } from "./battery";
 import { type ClientAddresses, clientAddressesOver } from "./client-addresses";
 import { type ClientClasses, classesOver } from "./client-classes";
 import { type ClientLookReader, lookOver } from "./client-look";
+import { type ClientMounts, clientMountsOver } from "./client-mounts";
+import { type ClientPages, type ClientPagesDeps, clientPagesOver } from "./client-pages";
 import { type ClientPlaces, placesOver } from "./client-places";
 import { type ClientReact, clientReactOver } from "./client-react";
+import { documentIn } from "./client-router";
 import { type ClientSettings, settingsOver } from "./client-settings";
 import { type ClientTexts, clientTextsOver } from "./client-texts";
 import { type ClientUi, type PluginRoot, readerOver } from "./client-ui";
@@ -174,6 +177,19 @@ export type {
   ClientToggleLook,
 } from "./client-look";
 export type { RoamingStorage, RoamingStorageReport } from "./roaming-storage";
+export type {
+  ClientPage,
+  ClientPageState,
+  ClientPages,
+  ClientPagesReport,
+  ClientRouteWrap,
+} from "./client-pages";
+export type {
+  ClientMount,
+  ClientMountState,
+  ClientMounts,
+  ClientMountsReport,
+} from "./client-mounts";
 export type {
   ClientSettings,
   ClientSettingsReport,
@@ -982,4 +998,86 @@ export interface CompatibilityMarkOptions {
  */
 export function createCompatibilityMark(options: CompatibilityMarkOptions = {}): CompatibilityMark {
   return compatibilityMarkOver({ scope: contextScope(options), pluginRoot: options.pluginRoot });
+}
+
+/**
+ * What `createClientPages` and `createClientMounts` take.
+ * @since 0.6.0
+ */
+export interface ClientTreeOptions {
+  /**
+   * The React your pages and components are drawn with. It has to be the client's own, the one
+   * the client draws with: with any other copy React refuses the elements in the client's tree.
+   */
+  readonly react: unknown;
+  /**
+   * The object the client keeps its main window and its document on; the global one by default.
+   */
+  readonly global?: object;
+}
+
+function treeDeps(options: ClientTreeOptions): ClientPagesDeps {
+  const global = options.global ?? globalObject();
+  const scope = contextScope({ document: documentIn(global) });
+  const main = mainWindowOver({ global });
+  return {
+    react: options.react,
+    document: scope.document,
+    main: () => main.view()?.document,
+    moves: main.subscribe,
+    follow: followDocument,
+    after: timerAfter,
+    later: scope.later,
+    now: scope.now,
+    clock: () => Date.now(),
+    tie: Math.random(),
+  };
+}
+
+/**
+ * Makes pages of your own on the client's router, and wraps of the client's own routes. A page
+ * goes on a path the client does not have, drawn with the client's React, and
+ * `createMainWindow().open(path)` then shows it; a wrap gets the props the router gives one of the
+ * client's routes and answers the props to draw it with. Both wait for the router when it is not
+ * found yet, come back when the client makes its list of routes anew, and leave the client as it
+ * was once taken off. Nothing is read until the first `add`, `wrap` or `report`.
+ *
+ * @example
+ * ```tsx
+ * const pages = createClientPages({ react: React });
+ * const page = pages.add("/my-plugin", () => <MyPage />); // "added", or "waiting" for the router
+ * createMainWindow().open("/my-plugin");
+ * const home = pages.wrap("/library/home", (route) => ({
+ *   ...route,
+ *   children: <MyHome>{route.children as React.ReactNode}</MyHome>,
+ * }));
+ * const stop = pages.subscribe(() => console.log(page.state(), home.state()));
+ * pages.stop(); // every page and wrap off
+ * stop();
+ * ```
+ * @since 0.6.0
+ */
+export function createClientPages(options: ClientTreeOptions): ClientPages {
+  return clientPagesOver(treeDeps(options));
+}
+
+/**
+ * Makes components of your own kept mounted in the client's main tree while your plugin runs,
+ * drawn with the client's React. From there a component can carry portals to elements of the
+ * client's in any of its documents, where the client's React DOM makes no roots. A mount waits for
+ * its place when it is not found yet, comes back when the client makes that place's list anew, and
+ * leaves nothing once taken off. Nothing is read until the first `mount` or `report`.
+ *
+ * @example
+ * ```tsx
+ * const mounts = createClientMounts({ react: React });
+ * const probe = mounts.mount("my-plugin.portals", () => <MyPortals />);
+ * const stop = mounts.subscribe(() => console.log(probe.state())); // "waiting", then "mounted"
+ * mounts.stop();
+ * stop();
+ * ```
+ * @since 0.6.0
+ */
+export function createClientMounts(options: ClientTreeOptions): ClientMounts {
+  return clientMountsOver(treeDeps(options));
 }

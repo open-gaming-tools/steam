@@ -241,6 +241,45 @@ interface ClientLookReader {
     read(): ClientLook;
     subscribe(listener: (look: ClientLook) => void): () => void;
 }
+interface ClientMount {
+    readonly name: string;
+    state(): ClientMountState;
+    remove(): void;
+}
+interface ClientMounts {
+    mount(name: string, component: () => unknown): ClientMount;
+    subscribe(listener: () => void): () => void;
+    report(): ClientMountsReport;
+    stop(): void;
+}
+interface ClientMountsReport {
+    readonly root: boolean;
+    readonly mounts: readonly {
+        readonly name: string;
+        readonly state: ClientMountState;
+    }[];
+}
+type ClientMountState = "waiting" | "mounted" | "taken" | "failed";
+interface ClientPage {
+    readonly path: string;
+    state(): ClientPageState;
+    remove(): void;
+}
+interface ClientPages {
+    add(path: string, page: () => unknown): ClientPage;
+    wrap(path: string, wrap: ClientRouteWrap): ClientPage;
+    subscribe(listener: () => void): () => void;
+    report(): ClientPagesReport;
+    stop(): void;
+}
+interface ClientPagesReport {
+    readonly router: boolean;
+    readonly pages: readonly {
+        readonly path: string;
+        readonly state: ClientPageState;
+    }[];
+}
+type ClientPageState = "waiting" | "added" | "taken" | "bad-path" | "failed";
 interface ClientPlaces {
     readonly quickAccess: QuickAccessBox | null;
     readonly gameMenu: GameMenu | null;
@@ -287,6 +326,7 @@ interface ClientRoot {
     render(children: unknown): void;
     unmount(): void;
 }
+type ClientRouteWrap = (route: Readonly<Record<string, unknown>>) => unknown;
 interface ClientSettings {
     screensaverTimeouts(): IdleTimeouts | undefined;
     setScreensaverTimeouts(timeouts: IdleTimeouts): SettingsWrite;
@@ -327,6 +367,10 @@ interface ClientToggleLook {
     readonly thumbOn?: string;
     readonly fill?: string;
     readonly fillImage?: string;
+}
+interface ClientTreeOptions {
+    readonly react: unknown;
+    readonly global?: object;
 }
 interface ClientUi {
     readonly map: ClientUiMap;
@@ -446,6 +490,8 @@ declare function createBattery(options?: ClientStoreOptions): Battery;
 declare function createClientAddresses(options?: ClientStoreOptions): ClientAddresses;
 declare function createClientClasses(options?: ClientClassesOptions): ClientClasses;
 declare function createClientLook(options?: ClientLookOptions): ClientLookReader;
+declare function createClientMounts(options: ClientTreeOptions): ClientMounts;
+declare function createClientPages(options: ClientTreeOptions): ClientPages;
 declare function createClientPlaces(options?: ClientPlacesOptions): ClientPlaces;
 declare function createClientReact(options?: ClientReactOptions): ClientReact;
 declare function createClientSettings(options?: ClientSettingsOptions): ClientSettings;
@@ -940,6 +986,14 @@ export {
   ClientLook,
   ClientLookOptions,
   ClientLookReader,
+  ClientMount,
+  ClientMountState,
+  ClientMounts,
+  ClientMountsReport,
+  ClientPage,
+  ClientPageState,
+  ClientPages,
+  ClientPagesReport,
   ClientPlaces,
   ClientPlacesOptions,
   ClientPlacesReport,
@@ -949,6 +1003,7 @@ export {
   ClientReactOptions,
   ClientReactReport,
   ClientRoot,
+  ClientRouteWrap,
   ClientSettings,
   ClientSettingsOptions,
   ClientSettingsReport,
@@ -956,6 +1011,7 @@ export {
   ClientTexts,
   ClientTextsReport,
   ClientToggleLook,
+  ClientTreeOptions,
   ClientUi,
   ClientUiMap,
   ClientUiOptions,
@@ -1058,6 +1114,8 @@ export {
   createClientAddresses,
   createClientClasses,
   createClientLook,
+  createClientMounts,
+  createClientPages,
   createClientPlaces,
   createClientReact,
   createClientSettings,

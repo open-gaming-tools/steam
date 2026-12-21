@@ -32,10 +32,17 @@ React and React DOM, the reader of the client's classes by group, the reader of 
 with the notice that it changed, and the addresses of an app's art with the notice that they changed
 were written for the package.
 
+The pages on the client's router with the wraps of its routes, the finding of its router by the
+list of routes its props hold, the components kept mounted in the client's tree with the finding of
+the record that draws them, and the boundary around each were written for the package from a
+request that names only what a plugin drawing in the client needs and the API it calls, without
+the code of any plugin or loader.
+
 To read the Steam client it uses React's public element and component markers, the field names of
 React's own mounted records and hooks, the standard accessibility roles of the elements the client
 draws, the public form of a client's user agent, the props the client's own rows, Quick Access
-panel, side menus' container, game menu, compatibility mark and toast view receive, the keys of its
+panel, side menus' container, game menu, compatibility mark and toast view receive, the `path` and
+`children` props its router's routes receive, the keys of its
 Quick Access tabs, its button names and codes, and the registrations, notices and running list of
 its scripting object and UI store, the keys of its settings store with the field numbers of its
 settings message, the names of its gamepad navigation trees, the names of its stores and of the
