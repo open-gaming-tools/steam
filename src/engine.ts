@@ -158,6 +158,8 @@ export {
 } from "./inspect";
 export { type MainWindowDeps, focusAppRoot, mainWindowOver } from "./main-window";
 export { type NativeToastsDeps, TOAST_FRAME, nativeToastsOver } from "./native-toasts";
+export { NATIVE_TOASTER, type NativeToasterDeps, nativeToasterOver } from "./native-toaster";
+export { type DrawnToast, TOAST_PART_MARK, type ToastContent, drawToast } from "./toast-drawing";
 export {
   CLIENT_KEYBOARD,
   type OnScreenKeyboardDeps,

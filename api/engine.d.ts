@@ -745,6 +745,11 @@ interface Drawing {
     readonly Boundary: unknown;
 }
 declare function drawingOf(react: unknown): Drawing | null;
+interface DrawnToast {
+    readonly look: NativeToasterLook;
+    readonly cleanup: () => void;
+}
+declare function drawToast(frame: ToastFrame, content: ToastContent, classes?: NativeToasterClasses): DrawnToast;
 interface ElementLike {
     readonly type?: unknown;
     readonly key?: unknown;
@@ -1008,10 +1013,63 @@ interface MountedIndex {
 declare function mountedRecords(index: MountedIndex): Candidate[];
 declare function mountedTypes(index: MountedIndex): Candidate[];
 declare function mountRootAbove(router: HeldList): HeldList | null;
+declare const NATIVE_TOASTER: Readonly<{
+    waitingMax: 5;
+    retryMs: 1000;
+}>;
 interface NativeToast {
     readonly title: string;
     readonly durationMs?: number;
     readonly key?: string;
+}
+interface NativeToaster {
+    toast(input: NativeToasterInput): NativeToasterSend;
+    report(): NativeToasterReport;
+    stop(): void;
+}
+interface NativeToasterClasses {
+    readonly panel: string;
+    readonly logo?: string;
+    readonly title?: string;
+    readonly body?: string;
+}
+type NativeToasterClicks = "untried" | "unconfirmed" | "reached";
+interface NativeToasterDeps {
+    readonly toasts: NativeToasts;
+    readonly after: (ms: number, task: () => void) => () => void;
+    readonly waitingMax?: number;
+    readonly classes?: NativeToasterClasses;
+}
+interface NativeToasterInput {
+    readonly title: string;
+    readonly body?: string;
+    readonly logo?: string;
+    readonly durationMs?: number;
+    readonly key?: string;
+    readonly onClick?: () => void;
+    readonly draw?: ToastDraw;
+}
+type NativeToasterLook = "given" | "client" | "fallback";
+type NativeToasterOutcome = NativeToastOutcome | "dropped";
+declare function nativeToasterOver(deps: NativeToasterDeps): NativeToaster;
+type NativeToasterRefusal = "unsupported" | "duplicate" | "empty" | "failed" | "stopped";
+interface NativeToasterReport {
+    readonly toasts: NativeToastsReport;
+    readonly waiting: number;
+    readonly dropped: number;
+    readonly lastRefusal: NativeToasterRefusal | null;
+    readonly look: NativeToasterLook | null;
+    readonly clicks: NativeToasterClicks;
+    readonly stopped: boolean;
+}
+type NativeToasterSend = NativeToasterTicket | {
+    readonly ok: false;
+    readonly reason: NativeToasterRefusal;
+};
+interface NativeToasterTicket {
+    readonly ok: true;
+    readonly outcome: Promise<NativeToasterOutcome>;
+    end(): void;
 }
 type NativeToastOutcome = "shown" | "unknown" | "failed";
 type NativeToastRefusal = "unsupported" | "busy" | "duplicate" | "empty" | "failed";
@@ -1548,6 +1606,7 @@ declare const TOAST_OPENING: Readonly<{
         size: 100000000;
     }>;
 }>;
+declare const TOAST_PART_MARK = "data-native-toaster";
 declare const TOAST_VIEW: Readonly<{
     dismiss: "onDismiss";
     reference: "refToast";
@@ -1559,12 +1618,18 @@ interface ToastBox {
 }
 declare function toastBoxOf(view: ToastView): ToastBox | null;
 declare function toastContainerOf(roots: readonly unknown[], shared: Document | null): Element | null;
+interface ToastContent {
+    readonly title: string;
+    readonly body?: string;
+    readonly logo?: string;
+}
 type ToastDraw = (frame: ToastFrame) => (() => void) | undefined;
 interface ToastFrame {
     readonly document: Document;
     readonly element: HTMLElement;
     readonly width: number;
     readonly height: number;
+    readonly clientToast?: Element;
 }
 interface ToastRecord {
     readonly names: boolean;
@@ -1646,6 +1711,7 @@ export {
   DispatcherSlot,
   DownloadQueueDeps,
   Drawing,
+  DrawnToast,
   EvaluationContext,
   FriendStoreDeps,
   GAME_MENU_PROPS,
@@ -1661,6 +1727,8 @@ export {
   MenuList,
   MenuParts,
   MountedIndex,
+  NATIVE_TOASTER,
+  NativeToasterDeps,
   NativeToastsDeps,
   OnScreenKeyboardDeps,
   Outcome,
@@ -1704,8 +1772,10 @@ export {
   SystemInfoDeps,
   TOAST_FRAME,
   TOAST_OPENING,
+  TOAST_PART_MARK,
   TOAST_VIEW,
   ToastBox,
+  ToastContent,
   ToastRecord,
   ToastView,
   ToastWindow,
@@ -1763,6 +1833,7 @@ export {
   documentHasRecord,
   downloadItemOf,
   downloadQueueOver,
+  drawToast,
   drawingOf,
   elementsIn,
   enumKeys,
@@ -1812,6 +1883,7 @@ export {
   mountedCount,
   mountedRecords,
   mountedTypes,
+  nativeToasterOver,
   nativeToastsOver,
   navigationNodeOf,
   notificationStoreOf,

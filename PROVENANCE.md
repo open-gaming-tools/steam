@@ -36,7 +36,8 @@ The pages on the client's router with the wraps of its routes, the finding of it
 list of routes its props hold, the components kept mounted in the client's tree with the finding of
 the record that draws them, and the boundary around each were written for the package from a
 request that names only what a plugin drawing in the client needs and the API it calls, without
-the code of any plugin or loader.
+the code of any plugin or loader. So was the toaster over the native toasts, with its queue, its
+drawing of a title, a body and a logo in the client's look or a close fallback, and its press.
 
 To read the Steam client it uses React's public element and component markers, the field names of
 React's own mounted records and hooks, the standard accessibility roles of the elements the client

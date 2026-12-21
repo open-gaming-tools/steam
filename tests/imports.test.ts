@@ -76,6 +76,7 @@ describe("importing the package", () => {
       "createDownloadQueue",
       "createFriendStore",
       "createMainWindow",
+      "createNativeToaster",
       "createNativeToasts",
       "createOnScreenKeyboard",
       "createQuickAccessSections",

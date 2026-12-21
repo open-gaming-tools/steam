@@ -20,7 +20,8 @@ of its game menu, tells when apps start and stop, the system sleeps and wakes an
 idle, reads and writes how long the client waits before its own screensaver shows and before it
 suspends, tells whether that screensaver shows, whether the main menu or the Quick Access shows, and
 finds the mark the client draws on game art for how well a game runs on the device. It shows a toast
-of yours in the client's own toast window and opens the client's on-screen keyboard for a field of
+of yours in the client's own toast window, or draws one for you there with a title, a body and a
+logo, and opens the client's on-screen keyboard for a field of
 yours. It also reads the client's stores and state: the apps it knows, the user's collections, the
 account, friends and their presence, downloads, screenshots, controllers, the battery, the main
 window and the client's own texts, and reads the client's look so your own pieces can dress like
@@ -381,6 +382,49 @@ itself, and one toast at a time: `ready()` and `subscribe` tell when the client'
 The notification has no sound of its own. The client files it in its notification list, where it
 draws no row, and counts it as unseen until the list is opened; the entry does not outlive a client
 restart. At rest the reader holds nothing in the client.
+
+## A toaster drawn for you
+
+```ts
+import { createNativeToaster } from "@open-gaming-tools/steam";
+
+const toaster = createNativeToaster();
+const sent = toaster.toast({
+  title: "Library synced",
+  body: "12 games updated",
+  logo: "https://example.com/logo.png", // optional; left out when it does not load
+  durationMs: 4000, // optional; the client's own time by default
+  key: "sync-42", // optional; a key still waiting or taken before is refused
+  onClick: () => openMyPage(), // optional; see below on presses
+});
+if (sent.ok) await sent.outcome; // "shown", "unknown", "failed" or "dropped"
+else console.log(sent.reason); // "empty", "duplicate", "unsupported", "failed" or "stopped"
+toaster.stop(); // when your plugin unloads
+```
+
+The toaster sits over the native toasts and takes what a plugin's toast says: a title, an optional
+body, logo, duration, key and press, and draws it in the frame with plain DOM. Toasts are handed to
+the client one at a time, in order. While the client's toast window is busy, up to five wait their
+turn (`waitingMax` to change it); one more drops the oldest of them, and the report counts it. Once
+the client's toasts turn out unsupported or fail, every waiting toast is dropped and the next is
+refused; a key the client's toasts took is dropped alone. `ticket.end()` takes a toast out of the
+queue, or its frame away. While nothing waits the toaster holds no listener and no timer; give it
+`toasts` when you also show toasts of your own, so that both take turns.
+
+The drawing is the client's own look first: the class names you give in `classes` (`panel`, and
+optionally `logo`, `title` and `body`), else the class names on the client's own toast element,
+each used only once the toast window's stylesheets name them and they paint a panel there. Without
+them it falls back to inline styles close to the client's toast: a dark rounded panel, a white
+title and a grey body clamped to two lines. `report().look` says which one the last toast took:
+`given`, `client` or `fallback`. Pass `draw` to draw a toast yourself instead; `onClick` still
+works.
+
+With `onClick`, the frame takes presses: a pointer press, or Enter or Space when it has the focus.
+The first press calls `onClick` once and ends the toast. The toaster does not take the focus, and
+whether the client's toast window lets a press reach the frame at all, by touch, pointer or the
+gamepad, is not known until it is tried on the device: `report().clicks` stays `unconfirmed` until a
+press reaches a toast, and turns `reached` once one does, so treat a press as a shortcut and keep
+the action reachable in your own page too.
 
 ## The on-screen keyboard
 

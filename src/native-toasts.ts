@@ -45,6 +45,12 @@ export interface ToastFrame {
   readonly width: number;
   /** The frame's height in CSS pixels. */
   readonly height: number;
+  /**
+   * The client's own toast element the frame lies over, to read its look from; it holds nothing
+   * while the frame shows, and is the client's: never write to it.
+   * @since 0.6.0
+   */
+  readonly clientToast?: Element;
 }
 
 /**
@@ -230,7 +236,8 @@ function drawIn(state: ToastsState, p: Period, box: ToastBox, durationMs: number
   p.frame = { element, cleanup: undefined };
   try {
     const { document } = p.view;
-    p.frame.cleanup = p.draw({ document, element, width: box.width, height: box.height });
+    const { width, height } = box;
+    p.frame.cleanup = p.draw({ document, element, width, height, clientToast: p.view.element });
   } catch {
     fail(state, p);
     return;

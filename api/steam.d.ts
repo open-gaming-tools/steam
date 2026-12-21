@@ -503,6 +503,7 @@ declare function createControllers(options?: ClientStoreOptions): Controllers;
 declare function createDownloadQueue(options?: ClientStoreOptions): DownloadQueue;
 declare function createFriendStore(options?: ClientStoreOptions): FriendStore;
 declare function createMainWindow(options?: ClientStoreOptions): MainWindow;
+declare function createNativeToaster(options?: NativeToasterOptions): NativeToaster;
 declare function createNativeToasts(options?: NativeToastsOptions): NativeToasts;
 declare function createOnScreenKeyboard(options?: ClientStoreOptions): OnScreenKeyboard;
 declare function createQuickAccessSections(options: QuickAccessSectionsOptions): QuickAccessSections;
@@ -636,6 +637,53 @@ interface NativeToast {
     readonly title: string;
     readonly durationMs?: number;
     readonly key?: string;
+}
+interface NativeToaster {
+    toast(input: NativeToasterInput): NativeToasterSend;
+    report(): NativeToasterReport;
+    stop(): void;
+}
+interface NativeToasterClasses {
+    readonly panel: string;
+    readonly logo?: string;
+    readonly title?: string;
+    readonly body?: string;
+}
+type NativeToasterClicks = "untried" | "unconfirmed" | "reached";
+interface NativeToasterInput {
+    readonly title: string;
+    readonly body?: string;
+    readonly logo?: string;
+    readonly durationMs?: number;
+    readonly key?: string;
+    readonly onClick?: () => void;
+    readonly draw?: ToastDraw;
+}
+type NativeToasterLook = "given" | "client" | "fallback";
+interface NativeToasterOptions extends NativeToastsOptions {
+    readonly toasts?: NativeToasts;
+    readonly waitingMax?: number;
+    readonly classes?: NativeToasterClasses;
+}
+type NativeToasterOutcome = NativeToastOutcome | "dropped";
+type NativeToasterRefusal = "unsupported" | "duplicate" | "empty" | "failed" | "stopped";
+interface NativeToasterReport {
+    readonly toasts: NativeToastsReport;
+    readonly waiting: number;
+    readonly dropped: number;
+    readonly lastRefusal: NativeToasterRefusal | null;
+    readonly look: NativeToasterLook | null;
+    readonly clicks: NativeToasterClicks;
+    readonly stopped: boolean;
+}
+type NativeToasterSend = NativeToasterTicket | {
+    readonly ok: false;
+    readonly reason: NativeToasterRefusal;
+};
+interface NativeToasterTicket {
+    readonly ok: true;
+    readonly outcome: Promise<NativeToasterOutcome>;
+    end(): void;
 }
 type NativeToastOutcome = "shown" | "unknown" | "failed";
 type NativeToastRefusal = "unsupported" | "busy" | "duplicate" | "empty" | "failed";
@@ -933,6 +981,7 @@ interface ToastFrame {
     readonly element: HTMLElement;
     readonly width: number;
     readonly height: number;
+    readonly clientToast?: Element;
 }
 type WindowMove = {
     readonly ok: true;
@@ -1050,6 +1099,17 @@ export {
   NativeToastOutcome,
   NativeToastRefusal,
   NativeToastSend,
+  NativeToaster,
+  NativeToasterClasses,
+  NativeToasterClicks,
+  NativeToasterInput,
+  NativeToasterLook,
+  NativeToasterOptions,
+  NativeToasterOutcome,
+  NativeToasterRefusal,
+  NativeToasterReport,
+  NativeToasterSend,
+  NativeToasterTicket,
   NativeToasts,
   NativeToastsOptions,
   NativeToastsReport,
@@ -1127,6 +1187,7 @@ export {
   createDownloadQueue,
   createFriendStore,
   createMainWindow,
+  createNativeToaster,
   createNativeToasts,
   createOnScreenKeyboard,
   createQuickAccessSections,

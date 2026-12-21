@@ -23,6 +23,7 @@ import { type FriendStore, friendStoreOver } from "./friend-store";
 import type { OwnElement } from "./game-menu";
 import { type MainWindow, focusAppRoot, mainWindowOver } from "./main-window";
 import { type NativeToasts, nativeToastsOver } from "./native-toasts";
+import { type NativeToaster, nativeToasterOver } from "./native-toaster";
 import { type OnScreenKeyboard, onScreenKeyboardOver } from "./on-screen-keyboard";
 import { type QuickAccessSections, sectionsOver } from "./quick-access-sections";
 import { type QuickAccessSpace, followSpace, spaceOver } from "./quick-access-space";
@@ -32,6 +33,7 @@ import { contextScope, globalObject, timerAfter } from "./scope";
 import { type Screenshots, screenshotsOver } from "./screenshots";
 import { type SideMenus, sideMenusOver } from "./side-menus";
 import { type SystemInfoReader, systemInfoOver } from "./system-info";
+import type { NativeToasterClasses } from "./toast-drawing";
 import { TOAST_OPENING, toastWindowOf } from "./toast-window";
 import { rootContainersOf } from "./tree";
 
@@ -137,6 +139,17 @@ export type {
   ToastDraw,
   ToastFrame,
 } from "./native-toasts";
+export type {
+  NativeToaster,
+  NativeToasterClicks,
+  NativeToasterInput,
+  NativeToasterOutcome,
+  NativeToasterRefusal,
+  NativeToasterReport,
+  NativeToasterSend,
+  NativeToasterTicket,
+} from "./native-toaster";
+export type { NativeToasterClasses, NativeToasterLook } from "./toast-drawing";
 export type {
   KeyboardInput,
   KeyboardOpening,
@@ -696,6 +709,56 @@ export function createNativeToasts(options: NativeToastsOptions = {}): NativeToa
     window: () => toastWindowOf(global, roots(), scope.document),
     after: timerAfter,
     start: Math.floor(Math.random() * TOAST_OPENING.ids.size),
+  });
+}
+
+/**
+ * What `createNativeToaster` takes; every option may be left out.
+ * @since 0.6.0
+ */
+export interface NativeToasterOptions extends NativeToastsOptions {
+  /**
+   * The native toasts to hand each toast to; made over the other options by default. Give the
+   * ones you already show toasts with, so that they and the toaster take turns.
+   */
+  readonly toasts?: NativeToasts;
+  /** At most this many toasts wait their turn; the oldest goes when one more comes. Five by default. */
+  readonly waitingMax?: number;
+  /**
+   * Class names of the client's own toast to draw with first, when you know them; used only once
+   * the toast window's stylesheets name them all and they paint a panel there.
+   */
+  readonly classes?: NativeToasterClasses;
+}
+
+/**
+ * Makes a toaster that draws a plugin's toast for it in the client's own toast window: a title, a
+ * body under it and a logo, in the client's look when its class names are found there and in a
+ * close look otherwise, with a press that calls you back. Toasts wait their turn in a short queue
+ * and are handed to the client one at a time, in order, once its toast window is idle. Nothing is
+ * asked of the client until the first toast.
+ *
+ * @example
+ * ```ts
+ * const toaster = createNativeToaster();
+ * const sent = toaster.toast({
+ *   title: "Library synced",
+ *   body: "12 games updated",
+ *   logo: "https://example.com/logo.png",
+ *   onClick: () => openMyPage(),
+ * });
+ * if (sent.ok) console.log(await sent.outcome); // "shown", "unknown", "failed" or "dropped"
+ * else console.log(sent.reason);
+ * toaster.stop(); // when the plugin unloads
+ * ```
+ * @since 0.6.0
+ */
+export function createNativeToaster(options: NativeToasterOptions = {}): NativeToaster {
+  return nativeToasterOver({
+    toasts: options.toasts ?? createNativeToasts(options),
+    after: timerAfter,
+    waitingMax: options.waitingMax,
+    classes: options.classes,
   });
 }
 
