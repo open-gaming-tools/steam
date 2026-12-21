@@ -503,6 +503,7 @@ declare function createControllers(options?: ClientStoreOptions): Controllers;
 declare function createDownloadQueue(options?: ClientStoreOptions): DownloadQueue;
 declare function createFriendStore(options?: ClientStoreOptions): FriendStore;
 declare function createMainWindow(options?: ClientStoreOptions): MainWindow;
+declare function createNativeFocus(options?: ClientStoreOptions): NativeFocus;
 declare function createNativeToaster(options?: NativeToasterOptions): NativeToaster;
 declare function createNativeToasts(options?: NativeToastsOptions): NativeToasts;
 declare function createOnScreenKeyboard(options?: ClientStoreOptions): OnScreenKeyboard;
@@ -632,6 +633,25 @@ interface MemberReport {
 interface MenuList {
     readonly list: readonly unknown[];
     readonly appId: number;
+}
+interface NativeFocus {
+    focus(element: Element, options?: NativeFocusMoveOptions): NativeFocusMove;
+    holds(element: Element): boolean;
+    current(document: Document): Element | null;
+    report(): NativeFocusReport;
+}
+type NativeFocusMove = {
+    readonly ok: true;
+} | {
+    readonly ok: false;
+    readonly reason: NativeFocusRefusal;
+};
+interface NativeFocusMoveOptions {
+    readonly by?: "application" | "controller";
+}
+type NativeFocusRefusal = "detached" | "not-focusable" | "refused" | "not-held";
+interface NativeFocusReport {
+    readonly controller: boolean;
 }
 interface NativeToast {
     readonly title: string;
@@ -1095,6 +1115,11 @@ export {
   MemberProps,
   MemberReport,
   MenuList,
+  NativeFocus,
+  NativeFocusMove,
+  NativeFocusMoveOptions,
+  NativeFocusRefusal,
+  NativeFocusReport,
   NativeToast,
   NativeToastOutcome,
   NativeToastRefusal,
@@ -1187,6 +1212,7 @@ export {
   createDownloadQueue,
   createFriendStore,
   createMainWindow,
+  createNativeFocus,
   createNativeToaster,
   createNativeToasts,
   createOnScreenKeyboard,

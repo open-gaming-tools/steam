@@ -14,6 +14,12 @@ the user's sleep notices. The native toast follows that runtime's toast in the c
 window: the notification store found by its shape, the opening kind and its message, the toast view
 and its record, and the frame laid over it.
 
+The native focus follows the author's public Deck Shelves 3.5.0-rc.2 reading of the controller's
+focus: the navigation node kept by the component that drew an element, the focus asked for by the
+application, the check that the focus is on the element by the document and by the node, the node's
+context made the active one when the active one cannot reach it, and the element the navigation
+marked. Only that mechanism moved; what Deck Shelves does with it on its Home stays in Deck Shelves.
+
 Four parts follow the author's public Deck Shelves 3.4.2: the game menu's top-level list check
 follows its game menu detection, the system's sleep notices follow its power reading, the
 screensaver timeouts are read under the keys it reads them by, and the art addresses after the ones
@@ -43,14 +49,15 @@ To read the Steam client it uses React's public element and component markers, t
 React's own mounted records and hooks, the standard accessibility roles of the elements the client
 draws, the public form of a client's user agent, the props the client's own rows, Quick Access
 panel, side menus' container, game menu, compatibility mark and toast view receive, the `path` and
-`children` props its router's routes receive, the keys of its
-Quick Access tabs, its button names and codes, and the registrations, notices and running list of
-its scripting object and UI store, the keys of its settings store with the field numbers of its
-settings message, the names of its gamepad navigation trees, the names of its stores and of the
-members it keeps its state under, the names the page keeps React and React DOM under, the persona
-states as Valve's public Steamworks API names them, the notification kinds and message fields of its
-notification store, the titles of its menu windows, the members of its keyboard manager and the
-props its keyboard's targets take, the members of the panel's menu manager, the calls of its main
-window and its menus, the keys and class names of its class maps, the names its stylesheets give its
-dialog button and the controller's focus, the custom properties of its root, and the order and form
-of the addresses its library gives an app's art.
+`children` props its router's routes receive, the keys of its Quick Access tabs, its button names
+and codes, and the registrations, notices and running list of its scripting object and UI store, the
+keys of its settings store with the field numbers of its settings message, the names of its gamepad
+navigation trees, the members of its navigation nodes, contexts and controller and the class it
+marks the focused element with, the names of its stores and of the members it keeps its state under,
+the names the page keeps React and React DOM under, the persona states as Valve's public Steamworks
+API names them, the notification kinds and message fields of its notification store, the titles of
+its menu windows, the members of its keyboard manager and the props its keyboard's targets take, the
+members of the panel's menu manager, the calls of its main window and its menus, the keys and class
+names of its class maps, the names its stylesheets give its dialog button and the controller's
+focus, the custom properties of its root, and the order and form of the addresses its library gives
+an app's art.

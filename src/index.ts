@@ -22,6 +22,7 @@ import { type DownloadQueue, downloadQueueOver } from "./download-queue";
 import { type FriendStore, friendStoreOver } from "./friend-store";
 import type { OwnElement } from "./game-menu";
 import { type MainWindow, focusAppRoot, mainWindowOver } from "./main-window";
+import { type NativeFocus, nativeFocusOver } from "./native-focus";
 import { type NativeToasts, nativeToastsOver } from "./native-toasts";
 import { type NativeToaster, nativeToasterOver } from "./native-toaster";
 import { type OnScreenKeyboard, onScreenKeyboardOver } from "./on-screen-keyboard";
@@ -168,6 +169,13 @@ export type {
   WindowMove,
   WindowMoveRefusal,
 } from "./main-window";
+export type {
+  NativeFocus,
+  NativeFocusMove,
+  NativeFocusMoveOptions,
+  NativeFocusRefusal,
+  NativeFocusReport,
+} from "./native-focus";
 export type {
   ClientReact,
   ClientReactDom,
@@ -623,6 +631,27 @@ export function createControllers(options: ClientStoreOptions = {}): Controllers
  */
 export function createMainWindow(options: ClientStoreOptions = {}): MainWindow {
   return mainWindowOver({ global: options.global ?? globalObject() });
+}
+
+/**
+ * Makes the controller's native focus: it moves the focus to an element in any of the client's
+ * documents through the navigation node the client keeps for it, tells whether an element has the
+ * focus and which element has it. Only the mechanism: when and where to move the focus, a memory of
+ * where it was and the scrolling are the caller's. A move answers `{ ok: true }` only when the focus
+ * is then on the element; otherwise it says why (`detached`, `not-focusable`, `refused`,
+ * `not-held`).
+ *
+ * @example
+ * ```ts
+ * const focus = createNativeFocus();
+ * focus.focus(button); // { ok: true }
+ * focus.holds(button); // true
+ * focus.current(button.ownerDocument); // button
+ * ```
+ * @since 0.6.0
+ */
+export function createNativeFocus(options: ClientStoreOptions = {}): NativeFocus {
+  return nativeFocusOver({ global: options.global ?? globalObject() });
 }
 
 /**

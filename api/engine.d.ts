@@ -787,6 +787,7 @@ interface EvaluationContext {
 declare function fingerprintOf(record: CriteriaRecord, relied?: readonly ReliedMember[]): string;
 declare function firstHostNode(record: unknown, limit: number): Node | null;
 declare function focusAppRoot(global: object): void;
+declare function focusNodeOf(element: Element): object | null;
 declare function followDocument(document: Document, changed: () => void): () => void;
 declare function followSpace(box: Element, panel: Document, changed: () => void): () => void;
 declare function followStylesheets(document: Document, changed: () => void): () => void;
@@ -1017,6 +1018,29 @@ declare const NATIVE_TOASTER: Readonly<{
     waitingMax: 5;
     retryMs: 1000;
 }>;
+interface NativeFocus {
+    focus(element: Element, options?: NativeFocusMoveOptions): NativeFocusMove;
+    holds(element: Element): boolean;
+    current(document: Document): Element | null;
+    report(): NativeFocusReport;
+}
+interface NativeFocusDeps {
+    readonly global: object;
+}
+type NativeFocusMove = {
+    readonly ok: true;
+} | {
+    readonly ok: false;
+    readonly reason: NativeFocusRefusal;
+};
+interface NativeFocusMoveOptions {
+    readonly by?: "application" | "controller";
+}
+declare function nativeFocusOver(deps: NativeFocusDeps): NativeFocus;
+type NativeFocusRefusal = "detached" | "not-focusable" | "refused" | "not-held";
+interface NativeFocusReport {
+    readonly controller: boolean;
+}
 interface NativeToast {
     readonly title: string;
     readonly durationMs?: number;
@@ -1728,6 +1752,7 @@ export {
   MenuParts,
   MountedIndex,
   NATIVE_TOASTER,
+  NativeFocusDeps,
   NativeToasterDeps,
   NativeToastsDeps,
   OnScreenKeyboardDeps,
@@ -1842,6 +1867,7 @@ export {
   fingerprintOf,
   firstHostNode,
   focusAppRoot,
+  focusNodeOf,
   followDocument,
   followSpace,
   followStylesheets,
@@ -1883,6 +1909,7 @@ export {
   mountedCount,
   mountedRecords,
   mountedTypes,
+  nativeFocusOver,
   nativeToasterOver,
   nativeToastsOver,
   navigationNodeOf,

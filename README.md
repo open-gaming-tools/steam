@@ -727,6 +727,9 @@ of the main window or to the nearest focusable element around it. The element mu
 client's gamepad navigation, as the client's own rows and cards do; one outside it, or in another
 document, is `not-focusable`, and a focus the client turns down is `refused`.
 
+For an element of any other document of the client, the Quick Access panel's included, and for a
+move that tells whether the focus is there after it, use the native focus below.
+
 A text the client does not know, which it answers with the token itself, is `undefined`.
 
 `sideMenu()` gives the client's own number for the open menu; the side menus' reader below gives its
@@ -748,6 +751,40 @@ none. `subscribe` finds the two menus' windows for its first listener and listen
 and hiding, and stops with its last; nothing is followed while nobody listens. `report()` says
 which windows it found. The main window's `sideMenu()` gives the client's own number for the same
 menu.
+
+## The native focus
+
+```ts
+import { createNativeFocus } from "@open-gaming-tools/steam";
+
+const focus = createNativeFocus();
+focus.focus(button); // { ok: true }: the controller's focus is on the button
+focus.focus(button, { by: "controller" }); // asked as the user's own move would be
+focus.holds(button); // true
+focus.current(button.ownerDocument); // the element with the focus, or null
+focus.report(); // { controller: true }
+```
+
+`focus` moves the controller's focus to an element in whatever document of the client it sits,
+through the navigation node the client keeps for it: the one the component that drew it keeps or,
+without one, the one a provider above it gives for the nearest focusable element around it. When the
+client's active navigation context cannot reach that node, as on a client that starts cold, the
+node's own context becomes the active one first. The client is told the application asks for the
+focus, or the controller with `by: "controller"`.
+
+It answers `{ ok: true }` only when the focus is then on the element: the document's focus is on it
+or inside it and, where the node answers it, the node says it has the focus. Otherwise it says why:
+`detached` (not in its document), `not-focusable` (no node for it or around it), `refused` (the
+client turned the focus down or threw) or `not-held` (the client took the request but the focus is
+elsewhere after it). `holds` makes the same check without moving anything, and `current` gives the
+element with the document's focus or, with the focus on the page itself, the one the navigation
+marked.
+
+It is only the mechanism. When to move the focus, to which element, where it was before, and what
+to scroll are the caller's: a library such as `@shelveslabs/ui` keeps that behaviour, and a host can
+hand `focus` to it as its focus request (`moveTo: (el) => focus.focus(el).ok`). Each surface is its
+own case: a node and its context are read where the element sits, and a build that draws one surface
+without them gives `not-focusable` there.
 
 ## The client's React
 

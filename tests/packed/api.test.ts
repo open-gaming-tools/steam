@@ -59,6 +59,7 @@ const STARTS = [
   "createDownloadQueue",
   "createFriendStore",
   "createMainWindow",
+  "createNativeFocus",
   "createNativeToaster",
   "createNativeToasts",
   "createOnScreenKeyboard",
