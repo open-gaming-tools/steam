@@ -38,7 +38,8 @@ a menu of the panel's own hides), asks the client to focus its main window only 
 closes over such a menu with the space open, hands the client a notification only when you show a
 toast, shows the client's on-screen keyboard only when you open it for a field, and asks the client
 to load an app's details only when you ask, and draws samples of the client's look out of sight,
-taking them out in the same task, only when you read it. It puts a page or a wrap of yours in the
+taking them out in the same task, only when you read it, and asks Steam's public Web API for an
+app's current player count only when you read it. It puts a page or a wrap of yours in the
 router's list of routes, and a component of yours in a list of children above it, only while you
 keep them, and asks those records to render again. Apart from that it only reads.
 
@@ -558,7 +559,7 @@ const apps = createAppStore({ storeCategories: [28] });
 apps.overview(620); // { appId: 620, name: "Portal 2", installed: true, minutesPlayed: 754, … }
 apps.overviews(); // every app the store lists
 apps.tagName(492); // "Indie"
-await apps.achievements(620); // [{ achieved: true }, …]
+await apps.achievements(620); // [{ achieved: true, name: "…", unlockedAt: 1734700000, globalPercent: 12.5, … }, …]
 const stop = apps.subscribe(() => console.log("an overview changed"));
 
 const details = createAppDetailsStore();
@@ -567,6 +568,13 @@ details.details(620); // { developer: "Valve", assets: { header, heroAddress, �
 await details.requestDescriptions(620);
 details.descriptions(620); // { short: "…", full: "…" }
 ```
+
+`achievements` gives each of the signed-in user's achievements in an app as the client answers it:
+whether it is unlocked and, where the answer holds them, its id, name, description, icon, whether the
+app hides it, when it was unlocked (seconds since 1970), the share of Steam's players who unlocked it
+(0 to 100) and, for one that counts progress, where the user is. The list holds them all, so its
+length is the app's total. A member the answer lacks is left out. Which to show next, the rarest one
+or a bar of them is the caller's.
 
 An overview whose client object keeps no list of store features is asked for the ones in
 `storeCategories`, one at a time. `details()` and `descriptions()` give only what the client has
@@ -785,6 +793,31 @@ to scroll are the caller's: a library such as `@shelveslabs/ui` keeps that behav
 hand `focus` to it as its focus request (`moveTo: (el) => focus.focus(el).ok`). Each surface is its
 own case: a node and its context are read where the element sits, and a build that draws one surface
 without them gives `not-focusable` there.
+
+## Current players
+
+```ts
+import { createCurrentPlayers } from "@open-gaming-tools/steam";
+
+const players = createCurrentPlayers();
+await players.read(620); // { ok: true, count: 4512 }
+await players.read(0); // { ok: false, reason: "bad-app" }
+players.address(620); // the address one read asks
+players.report(); // { fetch: true }
+```
+
+`read` asks Steam's public Web API how many people play a Steam app right now
+(`ISteamUserStats/GetNumberOfCurrentPlayers`, which takes no key), once per read. It keeps nothing
+between reads and asks nothing by itself: how often to ask, what to keep, a trend and when to stop
+are the caller's. Steam updates the number every few minutes, so asking more often gives nothing new.
+
+It answers `{ ok: true, count }`, or why there is no count: `bad-app` (not a Steam app id),
+`unreachable` (the ask did not reach Steam or its answer could not be read, an abort included),
+`refused` (Steam answered with an error status) or `no-count` (Steam gave no count, as for an app it
+does not count). Pass `signal` to end an ask early.
+
+It asks with the global `fetch`. A client page may not be allowed to ask Steam's Web API across
+origins; a host that can ask from outside the page passes its own function as `fetch`.
 
 ## The client's React
 

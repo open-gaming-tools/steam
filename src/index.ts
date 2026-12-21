@@ -23,6 +23,11 @@ import { type FriendStore, friendStoreOver } from "./friend-store";
 import type { OwnElement } from "./game-menu";
 import { type MainWindow, focusAppRoot, mainWindowOver } from "./main-window";
 import { type NativeFocus, nativeFocusOver } from "./native-focus";
+import {
+  type CurrentPlayers,
+  type CurrentPlayersFetch,
+  currentPlayersOver,
+} from "./current-players";
 import { type NativeToasts, nativeToastsOver } from "./native-toasts";
 import { type NativeToaster, nativeToasterOver } from "./native-toaster";
 import { type OnScreenKeyboard, onScreenKeyboardOver } from "./on-screen-keyboard";
@@ -100,7 +105,23 @@ export type {
   RunningApp,
 } from "./app-lifecycle";
 export type { AppLaunch, AppLaunchRefusal } from "./app-launch";
-export type { AppAchievement, AppCopy, AppOverview, AppStore, AppStoreReport } from "./app-store";
+export type {
+  AppAchievement,
+  AppAchievementProgress,
+  AppCopy,
+  AppOverview,
+  AppStore,
+  AppStoreReport,
+} from "./app-store";
+export type {
+  CurrentPlayers,
+  CurrentPlayersAnswer,
+  CurrentPlayersFetch,
+  CurrentPlayersRead,
+  CurrentPlayersReadOptions,
+  CurrentPlayersRefusal,
+  CurrentPlayersReport,
+} from "./current-players";
 export type {
   AccountStore,
   AccountStoreReport,
@@ -652,6 +673,37 @@ export function createMainWindow(options: ClientStoreOptions = {}): MainWindow {
  */
 export function createNativeFocus(options: ClientStoreOptions = {}): NativeFocus {
   return nativeFocusOver({ global: options.global ?? globalObject() });
+}
+
+/**
+ * What `createCurrentPlayers` takes; every option may be left out.
+ * @since 0.6.0
+ */
+export interface CurrentPlayersOptions {
+  /** The function that asks Steam; the global `fetch` by default. A host whose page cannot ask
+   *  Steam across origins passes one that asks from outside the page. */
+  readonly fetch?: CurrentPlayersFetch;
+}
+
+/**
+ * Makes a reader of how many people play an app on Steam right now, from Steam's public Web API
+ * (`ISteamUserStats/GetNumberOfCurrentPlayers`, no key). Each read is one ask; it keeps nothing
+ * between reads and asks nothing by itself, so how often to ask and what to keep are yours. A read
+ * answers `{ ok: true, count }` or why there is no count (`bad-app`, `unreachable`, `refused`,
+ * `no-count`). It counts Steam apps only.
+ *
+ * @example
+ * ```ts
+ * const players = createCurrentPlayers();
+ * await players.read(620); // { ok: true, count: 4512 }
+ * ```
+ * @since 0.6.0
+ */
+export function createCurrentPlayers(options: CurrentPlayersOptions = {}): CurrentPlayers {
+  const global = globalObject() as { fetch?: CurrentPlayersFetch };
+  const fetch =
+    options.fetch ?? (typeof global.fetch === "function" ? global.fetch.bind(global) : undefined);
+  return currentPlayersOver({ fetch });
 }
 
 /**

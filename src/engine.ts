@@ -159,6 +159,11 @@ export {
 export { type MainWindowDeps, focusAppRoot, mainWindowOver } from "./main-window";
 export { type NativeToastsDeps, TOAST_FRAME, nativeToastsOver } from "./native-toasts";
 export { type NativeFocusDeps, focusNodeOf, nativeFocusOver } from "./native-focus";
+export {
+  type CurrentPlayersDeps,
+  currentPlayersOf,
+  currentPlayersOver,
+} from "./current-players";
 export { NATIVE_TOASTER, type NativeToasterDeps, nativeToasterOver } from "./native-toaster";
 export { type DrawnToast, TOAST_PART_MARK, type ToastContent, drawToast } from "./toast-drawing";
 export {

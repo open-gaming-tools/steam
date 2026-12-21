@@ -73,6 +73,7 @@ describe("importing the package", () => {
       "createCollectionStore",
       "createCompatibilityMark",
       "createControllers",
+      "createCurrentPlayers",
       "createDownloadQueue",
       "createFriendStore",
       "createMainWindow",

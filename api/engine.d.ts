@@ -22,6 +22,19 @@ declare function ancestorsOf(record: unknown, depth: number): unknown[];
 declare function anchorPlaceOf(rows: QuickAccessTabRows, anchor: QuickAccessAnchor): Omit<QuickAccessAnchorPoint, "navigation"> | null;
 interface AppAchievement {
     readonly achieved: boolean;
+    readonly id?: string;
+    readonly name?: string;
+    readonly description?: string;
+    readonly image?: string;
+    readonly hidden?: boolean;
+    readonly unlockedAt?: number;
+    readonly globalPercent?: number;
+    readonly progress?: AppAchievementProgress;
+}
+interface AppAchievementProgress {
+    readonly current: number;
+    readonly min: number;
+    readonly max: number;
 }
 type AppArt = Readonly<Record<ArtKind, readonly string[]>>;
 interface AppArtDeps {
@@ -694,6 +707,37 @@ type Criterion = {
     readonly apps: string;
 } | CustomCriterion;
 declare function criterionPasses(criterion: Criterion, candidate: Candidate, ctx: EvaluationContext): boolean;
+interface CurrentPlayers {
+    read(appId: number, options?: CurrentPlayersReadOptions): Promise<CurrentPlayersRead>;
+    address(appId: number): string | undefined;
+    report(): CurrentPlayersReport;
+}
+interface CurrentPlayersAnswer {
+    readonly ok: boolean;
+    json(): Promise<unknown>;
+}
+interface CurrentPlayersDeps {
+    readonly fetch?: CurrentPlayersFetch;
+}
+type CurrentPlayersFetch = (address: string, init?: {
+    readonly signal?: AbortSignal;
+}) => Promise<CurrentPlayersAnswer>;
+declare function currentPlayersOf(body: unknown): number | undefined;
+declare function currentPlayersOver(deps: CurrentPlayersDeps): CurrentPlayers;
+type CurrentPlayersRead = {
+    readonly ok: true;
+    readonly count: number;
+} | {
+    readonly ok: false;
+    readonly reason: CurrentPlayersRefusal;
+};
+interface CurrentPlayersReadOptions {
+    readonly signal?: AbortSignal;
+}
+type CurrentPlayersRefusal = "bad-app" | "unreachable" | "refused" | "no-count";
+interface CurrentPlayersReport {
+    readonly fetch: boolean;
+}
 interface CustomConfirmation {
     readonly by: "custom";
     readonly name: string;
@@ -1728,6 +1772,7 @@ export {
   CriteriaGroup,
   CriteriaRecord,
   Criterion,
+  CurrentPlayersDeps,
   CustomConfirmation,
   CustomCriterion,
   CustomCriterionKeys,
@@ -1851,6 +1896,8 @@ export {
   contextScope,
   controllersOver,
   criterionPasses,
+  currentPlayersOf,
+  currentPlayersOver,
   dataProvidedAbove,
   descriptorCode,
   descriptorShape,

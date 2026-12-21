@@ -56,6 +56,7 @@ const STARTS = [
   "createCollectionStore",
   "createCompatibilityMark",
   "createControllers",
+  "createCurrentPlayers",
   "createDownloadQueue",
   "createFriendStore",
   "createMainWindow",

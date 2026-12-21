@@ -15,6 +15,19 @@ interface AccountStoreReport {
 }
 interface AppAchievement {
     readonly achieved: boolean;
+    readonly id?: string;
+    readonly name?: string;
+    readonly description?: string;
+    readonly image?: string;
+    readonly hidden?: boolean;
+    readonly unlockedAt?: number;
+    readonly globalPercent?: number;
+    readonly progress?: AppAchievementProgress;
+}
+interface AppAchievementProgress {
+    readonly current: number;
+    readonly min: number;
+    readonly max: number;
 }
 type AppArt = Readonly<Record<ArtKind, readonly string[]>>;
 interface AppArtOptions extends ClientStoreOptions {
@@ -500,6 +513,7 @@ declare function createClientUi(options: ClientUiOptions): ClientUi;
 declare function createCollectionStore(options?: ClientStoreOptions): CollectionStore;
 declare function createCompatibilityMark(options?: CompatibilityMarkOptions): CompatibilityMark;
 declare function createControllers(options?: ClientStoreOptions): Controllers;
+declare function createCurrentPlayers(options?: CurrentPlayersOptions): CurrentPlayers;
 declare function createDownloadQueue(options?: ClientStoreOptions): DownloadQueue;
 declare function createFriendStore(options?: ClientStoreOptions): FriendStore;
 declare function createMainWindow(options?: ClientStoreOptions): MainWindow;
@@ -514,6 +528,35 @@ declare function createRoamingStorage(options?: ClientStoreOptions): RoamingStor
 declare function createScreenshots(options?: ClientStoreOptions): Screenshots;
 declare function createSideMenus(options?: SideMenusOptions): SideMenus;
 declare function createSystemInfo(options?: ClientStoreOptions): SystemInfoReader;
+interface CurrentPlayers {
+    read(appId: number, options?: CurrentPlayersReadOptions): Promise<CurrentPlayersRead>;
+    address(appId: number): string | undefined;
+    report(): CurrentPlayersReport;
+}
+interface CurrentPlayersAnswer {
+    readonly ok: boolean;
+    json(): Promise<unknown>;
+}
+type CurrentPlayersFetch = (address: string, init?: {
+    readonly signal?: AbortSignal;
+}) => Promise<CurrentPlayersAnswer>;
+interface CurrentPlayersOptions {
+    readonly fetch?: CurrentPlayersFetch;
+}
+type CurrentPlayersRead = {
+    readonly ok: true;
+    readonly count: number;
+} | {
+    readonly ok: false;
+    readonly reason: CurrentPlayersRefusal;
+};
+interface CurrentPlayersReadOptions {
+    readonly signal?: AbortSignal;
+}
+type CurrentPlayersRefusal = "bad-app" | "unreachable" | "refused" | "no-count";
+interface CurrentPlayersReport {
+    readonly fetch: boolean;
+}
 interface DownloadItem {
     readonly appId: number;
     readonly completed?: boolean;
@@ -1015,6 +1058,7 @@ export {
   AccountStore,
   AccountStoreReport,
   AppAchievement,
+  AppAchievementProgress,
   AppArt,
   AppArtOptions,
   AppArtReader,
@@ -1096,6 +1140,14 @@ export {
   ControllerCounts,
   Controllers,
   ControllersReport,
+  CurrentPlayers,
+  CurrentPlayersAnswer,
+  CurrentPlayersFetch,
+  CurrentPlayersOptions,
+  CurrentPlayersRead,
+  CurrentPlayersReadOptions,
+  CurrentPlayersRefusal,
+  CurrentPlayersReport,
   DownloadItem,
   DownloadQueue,
   DownloadQueueReport,
@@ -1209,6 +1261,7 @@ export {
   createCollectionStore,
   createCompatibilityMark,
   createControllers,
+  createCurrentPlayers,
   createDownloadQueue,
   createFriendStore,
   createMainWindow,
