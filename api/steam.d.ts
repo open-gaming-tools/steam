@@ -13,6 +13,10 @@ interface AccountStoreReport {
     readonly notice: boolean;
     readonly registered: boolean;
 }
+declare const APP_ART_ORIGINS: {
+    readonly client: string;
+    readonly store: readonly string[];
+};
 interface AppAchievement {
     readonly achieved: boolean;
     readonly id?: string;
@@ -1054,6 +1058,7 @@ type WindowMove = {
 };
 type WindowMoveRefusal = "no-window" | "bad-path" | "not-focusable" | "not-offered" | "refused";
 export {
+  APP_ART_ORIGINS,
   AbsentReason,
   AccountStore,
   AccountStoreReport,

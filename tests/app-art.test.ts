@@ -1,5 +1,5 @@
 import { describe, expect, it, onTestFinished, vi } from "vitest";
-import { appArtOf, appArtOver } from "../src/app-art";
+import { APP_ART_ORIGINS, appArtOf, appArtOver } from "../src/app-art";
 import type { AppAssets } from "../src/app-details";
 import type { AppOverview } from "../src/app-store";
 import { createAppArt } from "../src/index";
@@ -71,6 +71,31 @@ describe("an app's art", () => {
       expect(kind.every((address) => address.startsWith(LOCAL))).toBe(true);
     expect(shortcut.portrait[0]).toBe(`${LOCAL}/customimages/3000000000p.jpg?v=5`);
     expect(appArtOf(7, { appId: 7, type: 0x40000000 }).hero).toEqual([]);
+  });
+});
+
+describe("the origins of an app's art", () => {
+  const origins = [APP_ART_ORIGINS.client, ...APP_ART_ORIGINS.store];
+  const own = { ...overview, customImages: 0b1111_1111, customImagesTime: 99 };
+  const named = { ...assets, header2x: "def/library_header_2x.jpg", hero: "aa/library_hero.jpg" };
+  const built = [
+    appArtOf(620, own, named),
+    appArtOf(620, { appId: 620 }),
+    appArtOf(620),
+    appArtOf(3000000000, { ...own, appId: 3000000000 }, named),
+  ].flatMap((art) => Object.values(art).flat());
+  const originOf = (address: string) => new URL(address).origin;
+
+  it("hold the origin of every address built", () => {
+    expect(built.length).toBeGreaterThan(60);
+    expect(built.filter((address) => !origins.includes(originOf(address)))).toEqual([]);
+  });
+
+  it("each start an address built, and are frozen", () => {
+    expect(
+      origins.filter((origin) => !built.some((address) => originOf(address) === origin)),
+    ).toEqual([]);
+    expect(Object.isFrozen(APP_ART_ORIGINS) && Object.isFrozen(APP_ART_ORIGINS.store)).toBe(true);
   });
 });
 

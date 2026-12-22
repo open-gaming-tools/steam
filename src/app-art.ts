@@ -52,9 +52,25 @@ export interface AppArtDeps {
 }
 
 const CLIENT = "https://steamloopback.host";
-const STORE = "https://shared.steamstatic.com/store_item_assets/steam/apps";
-const MIRROR = "https://cdn.akamai.steamstatic.com/steam/apps";
-const COMMUNITY = "https://cdn.akamai.steamstatic.com/steamcommunity/public/images/apps";
+const SHARED = "https://shared.steamstatic.com";
+const AKAMAI = "https://cdn.akamai.steamstatic.com";
+const STORE = `${SHARED}/store_item_assets/steam/apps`;
+const MIRROR = `${AKAMAI}/steam/apps`;
+const COMMUNITY = `${AKAMAI}/steamcommunity/public/images/apps`;
+
+/**
+ * The origins an app's art loads from, frozen: the client's own, for the user's images and the
+ * client's copies, and the store's, its mirror last. Every address {@link AppArtReader.art}
+ * builds starts with one of them.
+ * @since 0.6.0
+ */
+export const APP_ART_ORIGINS: {
+  /** The client's own origin. */
+  readonly client: string;
+  /** The store's origin, then its mirror's. */
+  readonly store: readonly string[];
+} = Object.freeze({ client: CLIENT, store: Object.freeze([SHARED, AKAMAI]) });
+
 // The client's app type of a shortcut the user added, which the store knows nothing of.
 const SHORTCUT = 0x40000000;
 const STEAM_IDS = 0x80000000;

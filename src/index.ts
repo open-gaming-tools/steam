@@ -141,7 +141,7 @@ export type {
   AppDetailsReport,
   AppDetailsStore,
 } from "./app-details";
-export type { AppArt, AppArtReader, ArtKind } from "./app-art";
+export { APP_ART_ORIGINS, type AppArt, type AppArtReader, type ArtKind } from "./app-art";
 export type { DownloadItem, DownloadQueue, DownloadQueueReport } from "./download-queue";
 export type {
   Friend,

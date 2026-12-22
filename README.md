@@ -584,11 +584,12 @@ while the art behind the page comes as a whole address in `heroAddress`, with it
 `heroBlurAddress`; `hero` holds a file name only when the client gives one.
 
 ```ts
-import { createAppArt } from "@open-gaming-tools/steam";
+import { APP_ART_ORIGINS, createAppArt } from "@open-gaming-tools/steam";
 
 const art = createAppArt();
 art.art(620); // { portrait: […], header: […], header2x: […], hero: […], logo: […], … }
 const stop = art.subscribe(620, () => console.log("the art of 620 changed"));
+APP_ART_ORIGINS.store; // ["https://shared.steamstatic.com", …]
 ```
 
 `art()` gives each kind's addresses in the order the client's library tries them: the user's own
@@ -600,6 +601,11 @@ the user added gets no store address. `subscribe()` tells the listeners of one a
 app's art is made from has changed and settled. The client may write those fields a moment after it
 says an overview changed, as when the user sets a first image of their own; one change is told
 once, when `art()` already gives the new addresses.
+
+`APP_ART_ORIGINS` gives, as data, the origins every one of those addresses starts with: `client`,
+the client's own, where the user's images and the client's copies load from, and `store`, the
+store's and then its mirror. The addresses are built from the same values, so a list of where an
+app's art may load from needs no copy of them.
 
 ### Collections
 
