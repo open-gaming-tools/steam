@@ -989,6 +989,7 @@ const stop = look.subscribe(dress);
 | `button` | a dialog's button: `background`, `text`, `focusBackground`, `focusText` |
 | `toggle` | the switch: `track`, `trackOn`, `thumb`, `thumbOn`, `fill`, `fillImage` |
 | `focus` | `rowBackground`, `duration`, `text`, `mutedText`, `track`, `ring`, `thumbBorder` |
+| `newBadge` | the badge on a game new to the library: `radius`, read from one on screen |
 
 Each `read()` draws samples with the client's classes (a settings row with its switch off and on,
 the same row holding the focus, a dialog's button with and without it) in a hidden, inert box in
@@ -1002,6 +1003,14 @@ transparent; the root's `--font-family`, `--control-radius` and `--radius-sm` gi
 and `radius` when no sample does. Rules that hold only inside another of the client's elements do
 not reach the samples. Pass the document of the window you draw in; by default it is the main
 window's.
+
+`newBadge` is the one piece read from the client's own element: the badge the client puts on the
+card of a game new to the library, on the Home's row of games and in the Library. A read takes the
+first one the document shows and gives its computed `border-radius` as `radius`, left out where the
+client draws its corners square, as it does with no other stylesheet in the page. While the
+document shows no such badge, `newBadge` itself is left out: nothing was read, so keep the corner
+you last had. The badge's class is one the package records for the client's builds, where the
+`maps` you pass hold no name for it.
 
 `subscribe` tells the new look after the document's stylesheets change, when it differs from the
 one read before: a `style` or `link` put in or taken out of the head, or as a child of the document

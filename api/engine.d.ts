@@ -300,6 +300,7 @@ interface ClientLook {
     readonly button?: ClientButtonLook;
     readonly toggle?: ClientToggleLook;
     readonly focus?: ClientFocusLook;
+    readonly newBadge?: ClientNewBadgeLook;
 }
 interface ClientLookDeps {
     readonly document: () => Document | null;
@@ -331,6 +332,9 @@ interface ClientMountsReport {
     }[];
 }
 type ClientMountState = "waiting" | "mounted" | "taken" | "failed";
+interface ClientNewBadgeLook {
+    readonly radius?: string;
+}
 interface ClientPage {
     readonly path: string;
     state(): ClientPageState;

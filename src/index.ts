@@ -216,6 +216,7 @@ export type {
   ClientFocusLook,
   ClientLook,
   ClientLookReader,
+  ClientNewBadgeLook,
   ClientToggleLook,
 } from "./client-look";
 export type { RoamingStorage, RoamingStorageReport } from "./roaming-storage";
@@ -932,8 +933,9 @@ export interface ClientLookOptions extends ClientStoreOptions {
  * controller's focus, as CSS values to dress your own pieces like the client's. Each read draws
  * samples with the client's own classes in the document, out of sight, reads their computed
  * styles and takes them out, so any stylesheet the document holds counts, with or without such
- * an element of the client's on screen. {@link ClientLookReader.subscribe} tells the new look
- * after the document's stylesheets change.
+ * an element of the client's on screen. Only the corner of the badge on a game new to the library
+ * is read from the client's own badge, while the document shows one.
+ * {@link ClientLookReader.subscribe} tells the new look after the document's stylesheets change.
  *
  * @example
  * ```ts

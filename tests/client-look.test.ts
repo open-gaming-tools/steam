@@ -12,6 +12,8 @@ const settingRow = {
 };
 const toggle = { Toggle: "tA1-", ToggleRail: "tB2-", ToggleSwitch: "tC3-", On: "tD4-" };
 const dialogButton = { Button: "fF6-", Disabled: "fF7-" };
+// The classes of a game's card, with the package's key for the badge on a game new to the library.
+const libraryItem = { LibraryItemBox: "lA1-", Draggable: "lB2-", NewGameBadge: "lC3-" };
 
 const CLIENT_SHEET = `
   :root { --font-family: "Root Sans", sans-serif; --control-radius: 4px; --radius-sm: 3px; }
@@ -239,6 +241,82 @@ describe("the client's look", () => {
       createClientLook({ global, maps: () => [settingRow, toggle, dialogButton] }).read().accent,
     ).toBe("rgb(26, 159, 255)");
     expect(createClientLook({ document }).read().radius).toBe("4px");
+  });
+});
+
+// The client's own sheet for the badge: a fill and no radius.
+const BADGE_SHEET = ".lA1- {} .lB2- {} .lC3- { background-color: rgb(26, 159, 255); }";
+
+// A card with the client's badge on it, in the page until the test ends.
+function badge(name = libraryItem.NewGameBadge): HTMLElement {
+  const card = document.createElement("div");
+  card.className = "card";
+  const element = card.appendChild(document.createElement("div"));
+  element.className = name;
+  document.body.append(card);
+  onTestFinished(() => card.remove());
+  return element;
+}
+
+const cardReader = () => reader(() => [libraryItem]);
+
+// The card's map with the client's own keys only: none for the badge.
+const cardOnly = { LibraryItemBox: "lA1-", Draggable: "lB2-" };
+
+describe("the client's badge on a game new to the library", () => {
+  it("is read with no radius where the client draws its corners square", () => {
+    sheet(BADGE_SHEET);
+    badge();
+    const look = cardReader().look.read();
+    expect(look.newBadge).toEqual({});
+    expect(Object.isFrozen(look.newBadge)).toBe(true);
+    sheet(".lC3- { border-radius: 0px 0px !important; }");
+    expect(cardReader().look.read().newBadge).toEqual({});
+  });
+
+  it("gives the radius a sheet over the client's sets on it", () => {
+    sheet(BADGE_SHEET);
+    badge();
+    sheet(".card .lC3- { border-radius: 15px !important; }");
+    expect(cardReader().look.read().newBadge).toEqual({ radius: "15px" });
+    sheet(".card .lC3- { border-radius: 15px 15px 0px 0px !important; }");
+    expect(cardReader().look.read().newBadge?.radius).toBe("15px 15px 0px 0px");
+  });
+
+  it("is not read while the page shows no badge, whatever its sheets hold", () => {
+    sheet(`${BADGE_SHEET} .lC3- { border-radius: 15px; }`);
+    expect(cardReader().look.read()).toEqual({});
+  });
+
+  it("is not read where neither the maps nor the names recorded name its class", () => {
+    sheet(BADGE_SHEET);
+    badge();
+    expect(reader().look.read().newBadge).toBeUndefined();
+    expect(reader(() => [cardOnly]).look.read()).toEqual({});
+  });
+
+  it("is read by the name recorded for the client's build, without maps", () => {
+    sheet("._8yMpZzQWXLQ- {} .E6FHi-jyiIw- {} .lQZUTlSqfik- { border-radius: 15px; }");
+    badge("lQZUTlSqfik-");
+    expect(reader(() => []).look.read().newBadge).toEqual({ radius: "15px" });
+  });
+
+  it("is read by the name recorded where the maps given hold none for it", () => {
+    sheet(".lA1- {} .lB2- {} .lQZUTlSqfik- { border-radius: 15px; }");
+    badge("lQZUTlSqfik-");
+    expect(reader(() => [cardOnly]).look.read().newBadge).toEqual({ radius: "15px" });
+  });
+
+  it("is told with the new look after a sheet gives it a radius", async () => {
+    sheet(BADGE_SHEET);
+    badge();
+    const { look, callTasks } = cardReader();
+    look.read();
+    const heard = vi.fn();
+    onTestFinished(look.subscribe(heard));
+    sheet(".lC3- { border-radius: 15px !important; }");
+    await callTasks();
+    expect(heard.mock.calls).toEqual([[{ newBadge: { radius: "15px" } }]]);
   });
 });
 

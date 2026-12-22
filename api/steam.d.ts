@@ -248,6 +248,7 @@ interface ClientLook {
     readonly button?: ClientButtonLook;
     readonly toggle?: ClientToggleLook;
     readonly focus?: ClientFocusLook;
+    readonly newBadge?: ClientNewBadgeLook;
 }
 interface ClientLookOptions extends ClientStoreOptions {
     readonly document?: Document;
@@ -277,6 +278,9 @@ interface ClientMountsReport {
     }[];
 }
 type ClientMountState = "waiting" | "mounted" | "taken" | "failed";
+interface ClientNewBadgeLook {
+    readonly radius?: string;
+}
 interface ClientPage {
     readonly path: string;
     state(): ClientPageState;
@@ -1108,6 +1112,7 @@ export {
   ClientMountState,
   ClientMounts,
   ClientMountsReport,
+  ClientNewBadgeLook,
   ClientPage,
   ClientPageFrame,
   ClientPageState,
