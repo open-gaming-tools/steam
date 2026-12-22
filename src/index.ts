@@ -224,7 +224,7 @@ export type {
   ClientPageState,
   ClientPages,
   ClientPagesReport,
-  ClientRouteWrap,
+  ClientPageFrame,
 } from "./client-pages";
 export type {
   ClientMount,
@@ -1179,24 +1179,21 @@ function treeDeps(options: ClientTreeOptions): ClientPagesDeps {
 }
 
 /**
- * Makes pages of your own on the client's router, and wraps of the client's own routes. A page
+ * Makes pages of your own on the client's router, and frames around the client's own pages. A page
  * goes on a path the client does not have, drawn with the client's React, and
- * `createMainWindow().open(path)` then shows it; a wrap gets the props the router gives one of the
- * client's routes and answers the props to draw it with. Both wait for the router when it is not
+ * `createMainWindow().open(path)` then shows it; a frame gets the page the client draws at one of
+ * its paths and answers the page to draw in its place. Both wait for the router when it is not
  * found yet, come back when the client makes its list of routes anew, and leave the client as it
- * was once taken off. Nothing is read until the first `add`, `wrap` or `report`.
+ * was once taken off. Nothing is read until the first `page`, `frame` or `report`.
  *
  * @example
  * ```tsx
  * const pages = createClientPages({ react: React });
- * const page = pages.add("/my-plugin", () => <MyPage />); // "added", or "waiting" for the router
+ * const page = pages.page("/my-plugin", () => <MyPage />); // "added", or "waiting" for the router
  * createMainWindow().open("/my-plugin");
- * const home = pages.wrap("/library/home", (route) => ({
- *   ...route,
- *   children: <MyHome>{route.children as React.ReactNode}</MyHome>,
- * }));
+ * const home = pages.frame("/library/home", (page) => <MyHome>{page as React.ReactNode}</MyHome>);
  * const stop = pages.subscribe(() => console.log(page.state(), home.state()));
- * pages.stop(); // every page and wrap off
+ * pages.stop(); // every page and frame off
  * stop();
  * ```
  * @since 0.6.0
@@ -1210,13 +1207,13 @@ export function createClientPages(options: ClientTreeOptions): ClientPages {
  * drawn with the client's React. From there a component can carry portals to elements of the
  * client's in any of its documents, where the client's React DOM makes no roots. A mount waits for
  * its place when it is not found yet, comes back when the client makes that place's list anew, and
- * leaves nothing once taken off. Nothing is read until the first `mount` or `report`.
+ * leaves nothing once taken off. Nothing is read until the first `keep` or `report`.
  *
  * @example
  * ```tsx
  * const mounts = createClientMounts({ react: React });
- * const probe = mounts.mount("my-plugin.portals", () => <MyPortals />);
- * const stop = mounts.subscribe(() => console.log(probe.state())); // "waiting", then "mounted"
+ * const portals = mounts.keep("my-plugin.portals", () => <MyPortals />);
+ * const stop = mounts.subscribe(() => console.log(portals.state())); // "waiting", then "mounted"
  * mounts.stop();
  * stop();
  * ```

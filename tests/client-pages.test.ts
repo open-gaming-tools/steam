@@ -2,7 +2,7 @@ import * as React from "react";
 import { describe, expect, it, vi } from "vitest";
 import {
   type ClientPage,
-  type ClientRouteWrap,
+  type ClientPageFrame,
   clashes,
   clientPagesOver,
   isClientPath,
@@ -24,8 +24,9 @@ function Boom(): never {
 const listNow = () => routerIn({ document, main: undefined })?.list ?? [];
 
 const prefixed =
-  (text: string): ClientRouteWrap =>
-  (route) => ({ ...route, children: h(React.Fragment, null, text, route.children as string) });
+  (text: string): ClientPageFrame =>
+  (page) =>
+    h(React.Fragment, null, text, page as string);
 
 const quietErrors = () => vi.spyOn(console, "error").mockImplementation(() => {});
 
@@ -57,7 +58,7 @@ describe("pages of your own on the client's router", () => {
     expect(client.text()).toContain("client / 0");
     let page: ClientPage | undefined;
     made.act(() => {
-      page = pages.add("/mine", Mine);
+      page = pages.page("/mine", Mine);
     });
     expect(page?.state()).toBe("added");
     expect(page?.path).toBe("/mine");
@@ -70,7 +71,7 @@ describe("pages of your own on the client's router", () => {
     const client = clientWithRouter("/library");
     const made = harness();
     const pages = clientPagesOver(made.deps);
-    made.act(() => pages.add("/mine", Mine));
+    made.act(() => pages.page("/mine", Mine));
     expect(client.text()).toContain("client /library 0");
     client.go("/mine");
     expect(client.text()).toContain("my page");
@@ -85,7 +86,7 @@ describe("pages of your own on the client's router", () => {
     const paths = ["/library", "/library/app", "/LIBRARY", "/settings/mine", "library", "//x", ""];
     let states: string[] = [];
     made.act(() => {
-      states = paths.map((path) => pages.add(path, Mine).state());
+      states = paths.map((path) => pages.page(path, Mine).state());
     });
     expect(states).toEqual(["taken", "taken", "taken", "added", ...Array(3).fill("bad-path")]);
   });
@@ -95,8 +96,8 @@ describe("pages of your own on the client's router", () => {
     const made = harness();
     const pages = clientPagesOver(made.deps);
     const Deeper = () => h("b", null, "deeper page");
-    made.act(() => pages.add("/mine/deeper", Deeper));
-    made.act(() => pages.add("/mine", Mine));
+    made.act(() => pages.page("/mine/deeper", Deeper));
+    made.act(() => pages.page("/mine", Mine));
     expect(client.text()).toContain("deeper page");
     client.go("/mine");
     expect(client.text()).toContain("my page");
@@ -108,7 +109,7 @@ describe("pages of your own on the client's router", () => {
     const pages = clientPagesOver(made.deps);
     let page: ClientPage | undefined;
     made.act(() => {
-      page = pages.add("/mine", Mine);
+      page = pages.page("/mine", Mine);
     });
     client.remake(1);
     expect(client.text()).toContain("client / 1");
@@ -123,7 +124,7 @@ describe("pages of your own on the client's router", () => {
     const pages = clientPagesOver(made.deps);
     let page: ClientPage | undefined;
     made.act(() => {
-      page = pages.add("/mine", Mine);
+      page = pages.page("/mine", Mine);
     });
     expect(page?.state()).toBe("waiting");
     expect(pages.report().router).toBe(false);
@@ -142,7 +143,7 @@ describe("pages of your own on the client's router", () => {
     const pages = clientPagesOver(made.deps);
     let page: ClientPage | undefined;
     made.act(() => {
-      page = pages.add("/mine", Boom);
+      page = pages.page("/mine", Boom);
     });
     expect(page?.state()).toBe("failed");
     expect(client.text()).toContain("aside");
@@ -156,7 +157,7 @@ describe("pages of your own on the client's router", () => {
     const before = [...listNow()];
     let page: ClientPage | undefined;
     made.act(() => {
-      page = pages.add("/mine", Mine);
+      page = pages.page("/mine", Mine);
     });
     expect(holdsSame(listNow(), before)).toBe(false);
     made.act(() => page?.remove());
@@ -176,10 +177,10 @@ describe("pages of your own on the client's router", () => {
     let first: ClientPage | undefined;
     let second: ClientPage | undefined;
     made.act(() => {
-      first = older.add("/mine", Mine);
+      first = older.page("/mine", Mine);
     });
     made.act(() => {
-      second = newer.add("/mine", Theirs);
+      second = newer.page("/mine", Theirs);
     });
     made.change();
     expect([first?.state(), second?.state()]).toEqual(["taken", "added"]);
@@ -196,7 +197,7 @@ describe("pages of your own on the client's router", () => {
     const pages = clientPagesOver(made.deps);
     const heard = vi.fn(() => pages.report());
     const stop = pages.subscribe(heard);
-    made.act(() => pages.add("/mine", Mine));
+    made.act(() => pages.page("/mine", Mine));
     expect(heard).toHaveBeenCalledTimes(1);
     made.change();
     expect(heard).toHaveBeenCalledTimes(1);
@@ -206,8 +207,8 @@ describe("pages of your own on the client's router", () => {
   });
 });
 
-describe("wraps of the client's routes", () => {
-  it("draws a route through each wrap, in the order they were made", () => {
+describe("frames around the client's pages", () => {
+  it("draws a page through each frame, the one made last outermost", () => {
     const client = clientWithRouter("/library");
     const made = harness();
     const pages = clientPagesOver(made.deps);
@@ -215,8 +216,8 @@ describe("wraps of the client's routes", () => {
     let first: ClientPage | undefined;
     let second: ClientPage | undefined;
     made.act(() => {
-      first = pages.wrap("/library", prefixed("A "));
-      second = pages.wrap("/library", prefixed("B "));
+      first = pages.frame("/library", prefixed("A "));
+      second = pages.frame("/library", prefixed("B "));
     });
     expect([first?.state(), second?.state()]).toEqual(["added", "added"]);
     expect(client.text()).toContain("B A client /library 0");
@@ -227,16 +228,15 @@ describe("wraps of the client's routes", () => {
     expect(holdsSame(listNow(), before)).toBe(true);
   });
 
-  it("hands the wrap the route's props and keeps the wraps of every copy in one order", () => {
+  it("hands the frame the page and its path, in one order for every copy", () => {
     const client = clientWithRouter("/library");
     const made = harness();
     const one = clientPagesOver(made.deps);
     const other = clientPagesOver({ ...made.deps, tie: 0.7 });
     const seen = vi.fn(prefixed("A "));
-    made.act(() => one.wrap("/library", seen));
-    made.act(() => other.wrap("/library", prefixed("B ")));
-    expect(seen.mock.lastCall?.[0]).toMatchObject({ path: "/library" });
-    expect(Object.isFrozen(seen.mock.lastCall?.[0])).toBe(true);
+    made.act(() => one.frame("/library", seen));
+    made.act(() => other.frame("/library", prefixed("B ")));
+    expect(seen.mock.lastCall).toEqual(["client /library 0", "/library"]);
     expect(client.text()).toContain("B A client /library 0");
     client.remake(1);
     made.change();
@@ -247,58 +247,68 @@ describe("wraps of the client's routes", () => {
     clientWithRouter("/library");
     const made = harness();
     const pages = clientPagesOver(made.deps);
-    let wrap: ClientPage | undefined;
+    let frame: ClientPage | undefined;
     made.act(() => {
-      wrap = pages.wrap("/nowhere", prefixed("A "));
+      frame = pages.frame("/nowhere", prefixed("A "));
     });
-    expect(wrap?.state()).toBe("waiting");
-    expect(pages.wrap("nowhere", prefixed("A ")).state()).toBe("bad-path");
+    expect(frame?.state()).toBe("waiting");
+    expect(pages.frame("nowhere", prefixed("A ")).state()).toBe("bad-path");
   });
 
-  it("takes a wrap that throws off, and gives the route back", () => {
+  it("takes a frame that throws off, and gives the route back", () => {
     const client = clientWithRouter("/library");
     const made = harness();
     const pages = clientPagesOver(made.deps);
     const before = [...listNow()];
-    let wrap: ClientPage | undefined;
+    let frame: ClientPage | undefined;
     made.act(() => {
-      wrap = pages.wrap("/library", () => {
+      frame = pages.frame("/library", () => {
         throw new Error("no");
       });
     });
-    expect(wrap?.state()).toBe("failed");
+    expect(frame?.state()).toBe("failed");
     expect(client.text()).toContain("client /library 0");
     expect(holdsSame(listNow(), before)).toBe(true);
-    made.act(() => {
-      wrap = pages.wrap("/library", () => "not props");
-    });
-    expect(wrap?.state()).toBe("failed");
   });
 
-  it("draws the route as it was when what a wrap gave throws", () => {
+  it("leaves the page as it is for a frame that answers it or nothing", () => {
+    const client = clientWithRouter("/library");
+    const made = harness();
+    const pages = clientPagesOver(made.deps);
+    let frames: ClientPage[] = [];
+    made.act(() => {
+      frames = [pages.frame("/library", (page) => page), pages.frame("/library", () => undefined)];
+    });
+    expect(frames.map((one) => one.state())).toEqual(["added", "added"]);
+    expect(client.text()).toContain("client /library 0");
+    made.change();
+    expect(client.text()).toContain("client /library 0");
+  });
+
+  it("draws the page as it was when what a frame gave throws", () => {
     const errors = quietErrors();
     const client = clientWithRouter("/library");
     const made = harness();
     const pages = clientPagesOver(made.deps);
     const before = [...listNow()];
-    let wrap: ClientPage | undefined;
+    let frame: ClientPage | undefined;
     made.act(() => {
-      wrap = pages.wrap("/library", (route) => ({ ...route, children: h(Boom) }));
+      frame = pages.frame("/library", () => h(Boom));
     });
-    expect(wrap?.state()).toBe("failed");
+    expect(frame?.state()).toBe("failed");
     expect(client.text()).toContain("client /library 0");
     expect(holdsSame(listNow(), before)).toBe(true);
     errors.mockRestore();
   });
 
-  it("stops every page and wrap of the reader at once", () => {
+  it("stops every page and frame of the reader at once", () => {
     clientWithRouter("/library");
     const made = harness();
     const pages = clientPagesOver(made.deps);
     const before = [...listNow()];
     made.act(() => {
-      pages.add("/mine", Mine);
-      pages.wrap("/library", prefixed("A "));
+      pages.page("/mine", Mine);
+      pages.frame("/library", prefixed("A "));
     });
     made.act(() => pages.stop());
     expect(holdsSame(listNow(), before)).toBe(true);
@@ -318,11 +328,11 @@ describe("the reader of the client's pages", () => {
     });
     for (const react of [{}, null, throwing]) {
       const pages = clientPagesOver({ ...made.deps, react });
-      expect(pages.add("/mine", Mine).state()).toBe("failed");
-      expect(pages.wrap("/library", prefixed("A ")).state()).toBe("failed");
+      expect(pages.page("/mine", Mine).state()).toBe("failed");
+      expect(pages.frame("/library", prefixed("A ")).state()).toBe("failed");
     }
     const pages = clientPagesOver(made.deps);
-    expect(pages.add("/other", "no page" as unknown as () => unknown).state()).toBe("failed");
+    expect(pages.page("/other", "no page" as unknown as () => unknown).state()).toBe("failed");
   });
 
   it("reads the global object's document by default", () => {

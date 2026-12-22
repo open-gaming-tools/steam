@@ -260,7 +260,7 @@ interface ClientMount {
     remove(): void;
 }
 interface ClientMounts {
-    mount(name: string, component: () => unknown): ClientMount;
+    keep(name: string, component: () => unknown): ClientMount;
     subscribe(listener: () => void): () => void;
     report(): ClientMountsReport;
     stop(): void;
@@ -278,9 +278,10 @@ interface ClientPage {
     state(): ClientPageState;
     remove(): void;
 }
+type ClientPageFrame = (page: unknown, path: string) => unknown;
 interface ClientPages {
-    add(path: string, page: () => unknown): ClientPage;
-    wrap(path: string, wrap: ClientRouteWrap): ClientPage;
+    page(path: string, page: () => unknown): ClientPage;
+    frame(path: string, frame: ClientPageFrame): ClientPage;
     subscribe(listener: () => void): () => void;
     report(): ClientPagesReport;
     stop(): void;
@@ -339,7 +340,6 @@ interface ClientRoot {
     render(children: unknown): void;
     unmount(): void;
 }
-type ClientRouteWrap = (route: Readonly<Record<string, unknown>>) => unknown;
 interface ClientSettings {
     screensaverTimeouts(): IdleTimeouts | undefined;
     setScreensaverTimeouts(timeouts: IdleTimeouts): SettingsWrite;
@@ -1104,6 +1104,7 @@ export {
   ClientMounts,
   ClientMountsReport,
   ClientPage,
+  ClientPageFrame,
   ClientPageState,
   ClientPages,
   ClientPagesReport,
@@ -1116,7 +1117,6 @@ export {
   ClientReactOptions,
   ClientReactReport,
   ClientRoot,
-  ClientRouteWrap,
   ClientSettings,
   ClientSettingsOptions,
   ClientSettingsReport,

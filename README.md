@@ -25,7 +25,7 @@ logo, and opens the client's on-screen keyboard for a field of
 yours. It also reads the client's stores and state: the apps it knows, the user's collections, the
 account, friends and their presence, downloads, screenshots, controllers, the battery, the main
 window and the client's own texts, and reads the client's look so your own pieces can dress like
-it. It puts pages of yours on the client's router, wraps the client's own routes and keeps a
+it. It puts pages of yours on the client's router, frames the client's own pages and keeps a
 component of yours mounted in the client's tree.
 
 It replaces no function and adds no global. To confirm a component it runs it once outside the
@@ -39,7 +39,7 @@ closes over such a menu with the space open, hands the client a notification onl
 toast, shows the client's on-screen keyboard only when you open it for a field, and asks the client
 to load an app's details only when you ask, and draws samples of the client's look out of sight,
 taking them out in the same task, only when you read it, and asks Steam's public Web API for an
-app's current player count only when you read it. It puts a page or a wrap of yours in the
+app's current player count only when you read it. It puts a page or a frame of yours in the
 router's list of routes, and a component of yours in a list of children above it, only while you
 keep them, and asks those records to render again. Apart from that it only reads.
 
@@ -845,54 +845,52 @@ already has the client's React passes it to `createClientUi` as before.
 
 ## Pages of your own
 
-`createClientPages` puts a page of your own on a path of the client's router, and wraps the routes
-the client has. A page is drawn with the client's React wherever the main window shows its path, so
-`createMainWindow().open(path)` opens it as it opens the client's own pages:
+`createClientPages` puts a page of your own on a path of the client's router, and frames the pages
+the client draws. A page is drawn with the client's React wherever the main window shows its path,
+so `createMainWindow().open(path)` opens it as it opens the client's own pages:
 
 ```tsx
 import { createClientPages, createMainWindow } from "@open-gaming-tools/steam";
 
 const pages = createClientPages({ react: React });
-const page = pages.add("/my-plugin", () => <MyPage />); // "added", or "waiting" for the router
+const page = pages.page("/my-plugin", () => <MyPage />); // "added", or "waiting" for the router
 createMainWindow().open("/my-plugin");
 
-const home = pages.wrap("/library/home", (route) => ({
-  ...route,
-  children: <MyHome>{route.children as React.ReactNode}</MyHome>,
-}));
+const home = pages.frame("/library/home", (page) => <MyHome>{page as React.ReactNode}</MyHome>);
 pages.subscribe(() => console.log(page.state(), home.state()));
 page.remove(); // nothing of it stays
-pages.stop(); // every page and wrap of this reader
+pages.stop(); // every page and frame of this reader
 ```
 
 The router is the record of the client's tree whose props hold its list of routes: elements that
 each name the path they answer to in their `path` prop. Of those the package takes the one drawn in
 the main window with the most routes, when it can write its list and the record renders again on
 its own. A page is a route element of the same type as the client's, put first in that list; the
-record is then asked to render again, and reads the list with the page in it. A wrap replaces the
-client's route element with one made from the props your call answers, and keeps the client's
-element to give back.
+record is then asked to render again, and reads the list with the page in it. A frame gets the
+page a route of the client's draws as its `children`, with the path it was asked for, and answers
+the page to draw in its place; the package replaces the client's route element with one that draws
+that page, and keeps the client's element to give back.
 
-`add`, `wrap` and `state()` answer `added`, `waiting` (the router, or for a wrap the route, not
+`page`, `frame` and `state()` answer `added`, `waiting` (the router, or for a frame the route, not
 found yet), `taken`, `bad-path` or `failed`. A page takes `taken` at a path the client has, or at the
 start of one, such as `/library/app` beside `/library/app/:appid`; a path that does not start with
-one `/`, or holds a space, `?` or `#`, is `bad-path`. A page or a wrap that waits enters by itself
-once the router is found, which the reader looks for at most once a second, and comes back after
-the client makes its list of routes anew. A page drawn below another page's path answers its own
-path whichever came first.
+one `/`, or holds a space, `?` or `#`, is `bad-path`. A page or a frame that waits enters by itself
+once the router is found, and comes back after the client makes its list of routes anew. A frame
+waits too at a route that draws its page otherwise than as its `children`. A page drawn below
+another page's path answers its own path whichever came first.
 
-Several wraps at one path apply in the order they were made, those of other plugins included, each
-getting the props the one before answered; the props it gets are frozen. A wrap that throws, or
-answers anything but an object, is taken off and answers `failed`, and the route is drawn as the
-wraps before it left it. New `children` a wrap answers are drawn inside a boundary: when they
-throw, the route draws the children it had before that wrap, which is then taken off. A page that
-throws keeps its error inside its own boundary, answers `failed` and draws nothing, and the client
-draws on. A wrap that changes `render` or `component` in place of `children` has no such boundary.
+Several frames at one path apply in the order they were made, those of other plugins included,
+each getting the page the one before answered, so the frame made last is outermost. A frame that
+answers the page it got, or nothing, leaves it as it is. A frame that throws is taken off and
+answers `failed`, and the route is drawn as the frames before it left it. A page a frame answers is
+drawn inside a boundary: when it throws, the route draws the page it had before that frame, which
+is then taken off. A page of yours that throws keeps its error inside its own boundary, answers
+`failed` and draws nothing, and the client draws on.
 
 `remove` and `stop` put the client's own elements back in the list as they were and ask the router
 to render again; `remove` is safe to call twice, and a page taken off answers `waiting` and never
 enters again. `subscribe` tells after any page's state may have changed; `report()` says whether the
-router is found and lists the pages and wraps not taken off. Two plugins, each with its own copy of
+router is found and lists the pages and frames not taken off. Two plugins, each with its own copy of
 the package, that add a page at the same path share it: the one added later shows, and the other
 answers `taken` until that one is taken off.
 
@@ -909,7 +907,7 @@ import { createClientMounts, createClientReact, createMainWindow } from "@open-g
 const dom = createClientReact().dom();
 const target = createMainWindow().view()?.document.body;
 const mounts = createClientMounts({ react: React });
-const portals = mounts.mount("my-plugin.portals", () =>
+const portals = mounts.keep("my-plugin.portals", () =>
   target ? dom?.createPortal(<MyOverlay />, target) : null,
 );
 portals.state(); // "waiting", then "mounted"
@@ -918,16 +916,16 @@ mounts.stop();
 
 The component goes at the end of the list of children a record above the client's router draws:
 of the records above the router, the farthest one whose props hold a list of elements it draws as
-its children, and that renders again on its own. `mount` and `state()` answer `mounted`, `waiting`
+its children, and that renders again on its own. `keep` and `state()` answer `mounted`, `waiting`
 (the record not found yet, or the component not drawn yet), `taken` or `failed`. A component that
 throws keeps its error inside its own boundary and answers `failed`, and the client draws on. When
 the client makes that list anew the component leaves the tree with it and is mounted again at once,
 so keep in a component only what it can draw again; a state it must not lose goes outside it.
 
-`name` names a mount among the copies of the package: a plugin that mounts with a name another
-copy mounted under takes it, and the other answers `taken` until it is taken off. `remove`, safe to
-call twice, and `stop` leave the list as it was. `report()` says whether the record is found and
-lists the mounts not taken off.
+`name` names a mount among the copies of the package: a plugin that keeps a component under a
+name another copy keeps one under takes it, and the other answers `taken` until it is taken off.
+`remove`, safe to call twice, and `stop` leave the list as it was. `report()` says whether the
+record is found and lists the mounts not taken off.
 
 ## Classes
 

@@ -38,7 +38,7 @@ React and React DOM, the reader of the client's classes by group, the reader of 
 with the notice that it changed, the addresses of an app's art with the notice that they changed,
 and the reader of an app's current players on Steam were written for the package.
 
-The pages on the client's router with the wraps of its routes, the finding of its router by the
+The pages on the client's router with the frames around its pages, the finding of its router by the
 list of routes its props hold, the components kept mounted in the client's tree with the finding of
 the record that draws them, and the boundary around each were written for the package from a
 request that names only what a plugin drawing in the client needs and the API it calls, without

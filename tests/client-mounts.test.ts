@@ -9,7 +9,7 @@ import { mountClient } from "./stand-in";
 
 const h = React.createElement;
 
-const Probe = () => h("i", null, "probe here");
+const Badge = () => h("i", null, "badge here");
 function Boom(): never {
   throw new Error("boom");
 }
@@ -34,20 +34,20 @@ describe("components of your own in the client's tree", () => {
     const Portals = () => createPortal(h("b", null, "carried"), target);
     const made = harness();
     const mounts = clientMountsOver(made.deps);
-    let probe: ClientMount | undefined;
+    let badge: ClientMount | undefined;
     made.act(() => {
-      probe = mounts.mount("probe", Probe);
-      mounts.mount("portals", Portals);
+      badge = mounts.keep("badge", Badge);
+      mounts.keep("portals", Portals);
     });
-    expect(probe?.state()).toBe("mounted");
-    expect(probe?.name).toBe("probe");
-    expect(client.text()).toContain("probe here");
+    expect(badge?.state()).toBe("mounted");
+    expect(badge?.name).toBe("badge");
+    expect(client.text()).toContain("badge here");
     expect(client.text()).toContain("client /library 0");
     expect(target.textContent).toBe("carried");
     expect(mounts.report()).toEqual({
       root: true,
       mounts: [
-        { name: "probe", state: "mounted" },
+        { name: "badge", state: "mounted" },
         { name: "portals", state: "mounted" },
       ],
     });
@@ -60,12 +60,12 @@ describe("components of your own in the client's tree", () => {
     const client = clientWithRouter();
     const made = harness();
     const mounts = clientMountsOver(made.deps);
-    const renders = vi.fn(() => h("i", null, "probe here"));
-    made.act(() => mounts.mount("probe", renders));
+    const renders = vi.fn(() => h("i", null, "badge here"));
+    made.act(() => mounts.keep("badge", renders));
     const count = renders.mock.calls.length;
     client.go("/settings");
     expect(client.text()).toContain("client /settings 0");
-    expect(client.text()).toContain("probe here");
+    expect(client.text()).toContain("badge here");
     expect(renders.mock.calls.length).toBe(count);
   });
 
@@ -73,31 +73,31 @@ describe("components of your own in the client's tree", () => {
     const client = clientWithRouter();
     const made = harness();
     const mounts = clientMountsOver(made.deps);
-    let probe: ClientMount | undefined;
+    let badge: ClientMount | undefined;
     made.act(() => {
-      probe = mounts.mount("probe", Probe);
+      badge = mounts.keep("badge", Badge);
     });
     client.remake(1);
-    expect(probe?.state()).toBe("waiting");
-    expect(client.text()).not.toContain("probe here");
+    expect(badge?.state()).toBe("waiting");
+    expect(client.text()).not.toContain("badge here");
     made.flush();
-    expect(probe?.state()).toBe("mounted");
-    expect(client.text()).toContain("probe here");
+    expect(badge?.state()).toBe("mounted");
+    expect(client.text()).toContain("badge here");
   });
 
   it("waits for its place and is mounted once it is found", () => {
     mountClient(null);
     const made = harness();
     const mounts = clientMountsOver(made.deps);
-    let probe: ClientMount | undefined;
+    let badge: ClientMount | undefined;
     made.act(() => {
-      probe = mounts.mount("probe", Probe);
+      badge = mounts.keep("badge", Badge);
     });
-    expect(probe?.state()).toBe("waiting");
+    expect(badge?.state()).toBe("waiting");
     expect(mounts.report().root).toBe(false);
     clientWithRouter();
     made.elapse();
-    expect(probe?.state()).toBe("mounted");
+    expect(badge?.state()).toBe("mounted");
   });
 
   it("keeps a component that throws to itself", () => {
@@ -107,7 +107,7 @@ describe("components of your own in the client's tree", () => {
     const mounts = clientMountsOver(made.deps);
     let broken: ClientMount | undefined;
     made.act(() => {
-      broken = mounts.mount("broken", Boom);
+      broken = mounts.keep("broken", Boom);
     });
     expect(broken?.state()).toBe("failed");
     expect(client.text()).toContain("client /library 0");
@@ -122,10 +122,10 @@ describe("components of your own in the client's tree", () => {
     let first: ClientMount | undefined;
     let second: ClientMount | undefined;
     made.act(() => {
-      first = older.mount("probe", Probe);
+      first = older.keep("badge", Badge);
     });
     made.act(() => {
-      second = newer.mount("probe", Probe);
+      second = newer.keep("badge", Badge);
     });
     made.change();
     expect([first?.state(), second?.state()]).toEqual(["taken", "mounted"]);
@@ -139,15 +139,15 @@ describe("components of your own in the client's tree", () => {
     const made = harness();
     const mounts = clientMountsOver(made.deps);
     const before = [...(rootNow()?.list ?? [])];
-    let probe: ClientMount | undefined;
+    let badge: ClientMount | undefined;
     made.act(() => {
-      probe = mounts.mount("probe", Probe);
+      badge = mounts.keep("badge", Badge);
     });
-    made.act(() => probe?.remove());
-    made.act(() => probe?.remove());
+    made.act(() => badge?.remove());
+    made.act(() => badge?.remove());
     expect(holdsSame(rootNow()?.list ?? [], before)).toBe(true);
-    expect(client.text()).not.toContain("probe here");
-    expect(probe?.state()).toBe("waiting");
+    expect(client.text()).not.toContain("badge here");
+    expect(badge?.state()).toBe("waiting");
     expect(mounts.report().mounts).toEqual([]);
     expect(made.followed()).toBe(0);
   });
@@ -157,11 +157,11 @@ describe("components of your own in the client's tree", () => {
     const made = harness();
     for (const react of [{}, null, 7]) {
       const mounts = clientMountsOver({ ...made.deps, react });
-      expect(mounts.mount("probe", Probe).state()).toBe("failed");
+      expect(mounts.keep("badge", Badge).state()).toBe("failed");
     }
     const mounts = clientMountsOver(made.deps);
-    expect(mounts.mount("probe", "none" as unknown as () => unknown).state()).toBe("failed");
-    expect(mounts.mount(7 as unknown as string, Probe).state()).toBe("failed");
+    expect(mounts.keep("badge", "none" as unknown as () => unknown).state()).toBe("failed");
+    expect(mounts.keep(7 as unknown as string, Badge).state()).toBe("failed");
     expect(createClientMounts({ react: React, global: { document } }).report().root).toBe(true);
   });
 });

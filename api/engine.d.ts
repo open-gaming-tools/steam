@@ -243,8 +243,8 @@ declare const CLIENT_KEYBOARD: Readonly<{
     }>;
 }>;
 declare const CLIENT_MOUNT_MARK = "clientMount";
+declare const CLIENT_PAGE_FRAME_MARK = "clientPageFrame";
 declare const CLIENT_PAGE_MARK = "clientPage";
-declare const CLIENT_ROUTE_WRAP_MARK = "clientRouteWrap";
 interface ClientAddresses {
     address(name: string): string | undefined;
     report(): ClientAddressesReport;
@@ -315,7 +315,7 @@ interface ClientMount {
     remove(): void;
 }
 interface ClientMounts {
-    mount(name: string, component: () => unknown): ClientMount;
+    keep(name: string, component: () => unknown): ClientMount;
     subscribe(listener: () => void): () => void;
     report(): ClientMountsReport;
     stop(): void;
@@ -335,9 +335,10 @@ interface ClientPage {
     state(): ClientPageState;
     remove(): void;
 }
+type ClientPageFrame = (page: unknown, path: string) => unknown;
 interface ClientPages {
-    add(path: string, page: () => unknown): ClientPage;
-    wrap(path: string, wrap: ClientRouteWrap): ClientPage;
+    page(path: string, page: () => unknown): ClientPage;
+    frame(path: string, frame: ClientPageFrame): ClientPage;
     subscribe(listener: () => void): () => void;
     report(): ClientPagesReport;
     stop(): void;
@@ -399,7 +400,6 @@ interface ClientRoot {
     render(children: unknown): void;
     unmount(): void;
 }
-type ClientRouteWrap = (route: Readonly<Record<string, unknown>>) => unknown;
 interface ClientScope {
     readonly document: Document | null;
     readonly userAgent: string;
@@ -1751,8 +1751,8 @@ export {
   CLASS_GROUPS,
   CLIENT_KEYBOARD,
   CLIENT_MOUNT_MARK,
+  CLIENT_PAGE_FRAME_MARK,
   CLIENT_PAGE_MARK,
-  CLIENT_ROUTE_WRAP_MARK,
   CODES_BUILDS,
   Candidate,
   ClassMap,

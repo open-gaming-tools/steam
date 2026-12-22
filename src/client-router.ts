@@ -375,9 +375,8 @@ export interface KeeperDeps {
 }
 
 /**
- * Keeps the caller's entries in a list of the client's while any is wanted: it settles them at
- * once, after each change of the documents' trees, at each move of the main window and once a
- * second, and looks for the list anew at most once a second while it is not found.
+ * Keeps the caller's entries in a list of the client's while any is wanted, and puts them back
+ * once the client makes the list anew or the list is found again.
  * @category Client pages
  */
 export interface Keeper {
@@ -389,11 +388,7 @@ export interface Keeper {
   soon(): void;
 }
 
-/**
- * How often the keeper looks for the list anew while it is not found, and reads the list it holds.
- * @category Client pages
- */
-export const KEEPER_EVERY = 1_000;
+const KEEPER_EVERY = 1_000;
 
 interface KeeperState {
   readonly deps: KeeperDeps;
@@ -423,7 +418,7 @@ function follow(k: KeeperState, document: Document | null | undefined): void {
   );
 }
 
-function watch(k: KeeperState, held: HeldList | null): void {
+function keepFollowing(k: KeeperState, held: HeldList | null): void {
   follow(k, k.deps.document);
   if (held) follow(k, firstHostNode(held.record, HOST_LIMIT)?.ownerDocument);
   k.stopMoves ??= k.deps.moves(() => settle(k));
@@ -433,7 +428,7 @@ function watch(k: KeeperState, held: HeldList | null): void {
   });
 }
 
-function unwatch(k: KeeperState): void {
+function stopFollowing(k: KeeperState): void {
   for (const stop of k.followed.values()) quietly(stop);
   k.followed.clear();
   if (k.stopMoves) quietly(k.stopMoves);
@@ -446,8 +441,8 @@ function settle(k: KeeperState): void {
   k.queued = false;
   const held = heldNow(k);
   if (k.deps.apply(held) && held) held.again();
-  if (k.deps.active()) watch(k, held);
-  else unwatch(k);
+  if (k.deps.active()) keepFollowing(k, held);
+  else stopFollowing(k);
 }
 
 function soon(k: KeeperState): void {

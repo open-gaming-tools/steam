@@ -38,7 +38,7 @@ export { type BoundaryProps, type Drawing, drawingOf } from "./client-drawing";
 export { CLIENT_MOUNT_MARK, type ClientMountsDeps, clientMountsOver } from "./client-mounts";
 export {
   CLIENT_PAGE_MARK,
-  CLIENT_ROUTE_WRAP_MARK,
+  CLIENT_PAGE_FRAME_MARK,
   type ClientPagesDeps,
   clashes,
   clientPagesOver,

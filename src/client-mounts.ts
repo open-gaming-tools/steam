@@ -64,7 +64,7 @@ export interface ClientMounts {
    * Keeps `component` mounted in the client's main tree while it runs; `name` is unique among
    * copies. Never throws.
    */
-  mount(name: string, component: () => unknown): ClientMount;
+  keep(name: string, component: () => unknown): ClientMount;
   /** Tells when any mount's state may have changed; answers the remover. */
   subscribe(listener: () => void): () => void;
   /** What the reader finds now. */
@@ -226,7 +226,7 @@ function entryOf(s: State, name: string, component: () => unknown): Entry {
   return e;
 }
 
-function mount(s: State, name: string, component: () => unknown): ClientMount {
+function keep(s: State, name: string, component: () => unknown): ClientMount {
   const e = entryOf(s, name, component);
   if (e.element === null) [e.inert, e.failed] = [true, true];
   s.entries.push(e);
@@ -277,7 +277,7 @@ export function clientMountsOver(deps: ClientMountsDeps): ClientMounts {
     now: deps.now,
   });
   return Object.freeze({
-    mount: (name: string, component: () => unknown) => mount(s, name, component),
+    keep: (name: string, component: () => unknown) => keep(s, name, component),
     subscribe: (listener: () => void) => {
       s.listeners.add(listener);
       return () => {
