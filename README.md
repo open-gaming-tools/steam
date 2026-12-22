@@ -596,9 +596,10 @@ images the client says it found, at the time they last changed; then the client'
 version; then the store's, at the time its art changed. `header2x` is the header drawn large: the
 store's file at twice the size comes before the rest. The details' file names and hero address
 count once the client has loaded them, so ask for the details first where they matter. A shortcut
-the user added gets no store address. `subscribe()` tells the listeners of one app each time the
-client says an overview changed and what that app's art is made from is not the same, as when the
-user sets an image of their own.
+the user added gets no store address. `subscribe()` tells the listeners of one app once what that
+app's art is made from has changed and settled. The client may write those fields a moment after it
+says an overview changed, as when the user sets a first image of their own; one change is told
+once, when `art()` already gives the new addresses.
 
 ### Collections
 

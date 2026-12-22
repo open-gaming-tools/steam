@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { appArtOf, appArtOver } from "../src/app-art";
 import type { AppAssets } from "../src/app-details";
 import type { AppOverview } from "../src/app-store";
@@ -74,6 +74,8 @@ describe("an app's art", () => {
   });
 });
 
+// A reader over invented overviews, with the client's notice, the tasks left for later and the
+// clock all in the test's hands.
 function following() {
   const overviews = new Map<number, AppOverview>([
     [620, overview],
@@ -81,20 +83,50 @@ function following() {
   ]);
   const heard: (() => void)[] = [];
   const later: (() => void)[] = [];
-  let stopped = 0;
+  const due = new Set<{ at: number; task: () => void }>();
+  const counts = { stopped: 0, reads: 0 };
+  let now = 0;
   const reader = appArtOver({
-    overview: (appId) => overviews.get(appId),
+    overview: (appId) => {
+      counts.reads++;
+      return overviews.get(appId);
+    },
     assets: () => undefined,
     overviewChanges: (listener) => {
       heard.push(listener);
-      return () => stopped++;
+      return () => counts.stopped++;
     },
     later: (task) => later.push(task),
+    after: (ms, task) => {
+      const one = { at: now + ms, task };
+      due.add(one);
+      return () => void due.delete(one);
+    },
   });
   const tell = () => {
     for (const listener of heard) listener();
   };
-  return { reader, overviews, heard, later, tell, stopped: () => stopped };
+  const nextTask = () => {
+    for (const task of later.splice(0)) task();
+  };
+  const dueBy = (end: number) =>
+    [...due].filter((one) => one.at <= end).sort((a, b) => a.at - b.at)[0];
+  const pass = (ms: number) => {
+    const end = now + ms;
+    for (let one = dueBy(end); one; one = dueBy(end)) {
+      due.delete(one);
+      now = one.at;
+      one.task();
+    }
+    now = end;
+  };
+  // A notice, the task after it and all the time the fields take to settle.
+  const settle = () => {
+    tell();
+    nextTask();
+    pass(5000);
+  };
+  return { reader, overviews, heard, due, counts, tell, nextTask, pass, settle };
 }
 
 describe("the user's own art as it changes", () => {
@@ -119,12 +151,12 @@ describe("the user's own art as it changes", () => {
   });
 
   it("is told to the app's listeners when it is set, changed or taken off", () => {
-    const { reader, overviews, tell } = following();
+    const { reader, overviews, settle } = following();
     let told = 0;
     reader.subscribe(620, () => told++);
     for (const next of [found, { ...found, customImagesTime: 101 }, overview]) {
       overviews.set(620, next);
-      tell();
+      settle();
     }
     expect(told).toBe(3);
     expect(reader.art(620).hero.some((address) => address.includes("customimages"))).toBe(false);
@@ -154,31 +186,160 @@ describe("the header drawn large", () => {
 });
 
 describe("the notice that an app's art changed", () => {
+  const header = { ...overview, customImages: 0b1000_0000, customImagesTime: 10 };
+
   it("tells only the listeners of the app whose art changed", () => {
-    const { reader, overviews, tell } = following();
+    const { reader, overviews, settle } = following();
     const told: number[] = [];
     reader.subscribe(620, () => told.push(620));
     reader.subscribe(440, () => told.push(440));
-    tell();
+    settle();
     expect(told).toEqual([]);
-    overviews.set(620, { ...overview, customImages: 32, customImagesTime: 10 });
-    tell();
-    tell();
+    overviews.set(620, header);
+    settle();
+    settle();
     expect(told).toEqual([620]);
   });
 
-  it("sees a change the client applies after telling it", () => {
-    const { reader, overviews, later, tell } = following();
+  it("tells a change the overview holds at the notice right after the notice's task", () => {
+    const { reader, overviews, tell, nextTask } = following();
+    let told = 0;
+    reader.subscribe(620, () => told++);
+    overviews.set(620, { ...overview, cacheVersion: "42" });
+    tell();
+    expect(told).toBe(0);
+    nextTask();
+    expect(told).toBe(1);
+  });
+
+  it("tells once, with the new art, fields the client writes after its notice", () => {
+    const { reader, overviews, due, tell, nextTask, pass } = following();
+    const told: string[] = [];
+    reader.subscribe(620, () => told.push(String(reader.art(620).header[0])));
+    tell();
+    nextTask();
+    overviews.set(620, header);
+    pass(50);
+    expect(told).toEqual([]);
+    pass(50);
+    expect(told).toEqual([`${LOCAL}/customimages/620.png?v=10`]);
+    pass(5000);
+    expect(told).toHaveLength(1);
+    expect(due.size).toBe(0);
+  });
+
+  it("tells once a change the client applies in the notice's own task", () => {
+    const { reader, overviews, tell, nextTask, pass } = following();
     let told = 0;
     reader.subscribe(620, () => told++);
     tell();
     overviews.set(620, { ...overview, cacheVersion: "42" });
-    for (const task of later.splice(0)) task();
+    nextTask();
+    expect(told).toBe(0);
+    pass(5000);
     expect(told).toBe(1);
   });
 
+  it("tells nobody while the fields stay as they were, and then reads no more", () => {
+    const { reader, due, counts, settle, pass } = following();
+    let told = 0;
+    reader.subscribe(620, () => told++);
+    settle();
+    const reads = counts.reads;
+    pass(5000);
+    expect([told, due.size, counts.reads]).toEqual([0, 0, reads]);
+  });
+
+  it("tells nobody of fields that change and change back", () => {
+    const { reader, overviews, tell, pass } = following();
+    let told = 0;
+    reader.subscribe(620, () => told++);
+    tell();
+    overviews.set(620, header);
+    pass(50);
+    overviews.set(620, overview);
+    pass(5000);
+    expect(told).toBe(0);
+  });
+
+  it("tells each of two images set one right after the other, once", () => {
+    const { reader, overviews, tell, pass } = following();
+    const told: string[] = [];
+    reader.subscribe(620, () => told.push(String(reader.art(620).header[0])));
+    tell();
+    overviews.set(620, header);
+    pass(50);
+    tell();
+    overviews.set(620, { ...header, customImagesTime: 11 });
+    pass(5000);
+    expect(told).toEqual([
+      `${LOCAL}/customimages/620.png?v=10`,
+      `${LOCAL}/customimages/620.png?v=11`,
+    ]);
+  });
+
+  it("tells fields the client writes in two parts once, when both are there", () => {
+    const { reader, overviews, tell, pass } = following();
+    const told: string[] = [];
+    reader.subscribe(620, () => told.push(String(reader.art(620).header[0])));
+    tell();
+    overviews.set(620, { ...overview, customImages: 0b1000_0000 });
+    pass(50);
+    overviews.set(620, header);
+    pass(5000);
+    expect(told).toEqual([`${LOCAL}/customimages/620.png?v=10`]);
+  });
+
+  it("leaves fields that never settle to the next notice", () => {
+    const { reader, overviews, due, tell, pass, settle } = following();
+    let told = 0;
+    reader.subscribe(620, () => told++);
+    tell();
+    for (let time = 1; time <= 50; time++) {
+      overviews.set(620, { ...header, customImagesTime: time });
+      pass(50);
+    }
+    expect([told, due.size]).toEqual([0, 0]);
+    settle();
+    expect(told).toBe(1);
+  });
+
+  it("tells nobody who left before the fields settled", () => {
+    const { reader, overviews, tell, pass } = following();
+    const told: string[] = [];
+    const first = reader.subscribe(620, () => told.push("first"));
+    reader.subscribe(620, () => told.push("second"));
+    tell();
+    overviews.set(620, header);
+    pass(50);
+    first();
+    pass(5000);
+    expect(told).toEqual(["second"]);
+  });
+
+  it("leaves no read due once the last listener leaves", () => {
+    const { reader, overviews, due, counts, tell, pass } = following();
+    let told = 0;
+    const leave = reader.subscribe(620, () => told++);
+    tell();
+    overviews.set(620, header);
+    pass(50);
+    leave();
+    expect([counts.stopped, due.size]).toEqual([1, 0]);
+    pass(5000);
+    expect(told).toBe(0);
+  });
+
+  it("leaves no read due when the last listener leaves as it is told", () => {
+    const { reader, overviews, due, settle } = following();
+    const leave = reader.subscribe(620, () => leave());
+    overviews.set(620, header);
+    settle();
+    expect(due.size).toBe(0);
+  });
+
   it("registers once, goes on past a listener's error, and stops with the last listener", () => {
-    const { reader, overviews, heard, tell, stopped } = following();
+    const { reader, overviews, heard, counts, settle } = following();
     let told = 0;
     const first = reader.subscribe(620, () => {
       throw new Error("a listener's own");
@@ -187,14 +348,14 @@ describe("the notice that an app's art changed", () => {
     const third = reader.subscribe(440, () => {});
     expect(heard).toHaveLength(1);
     overviews.set(620, { ...overview, storeArtTime: 1800 });
-    tell();
+    settle();
     expect(told).toBe(1);
     first();
     second();
     second();
-    expect(stopped()).toBe(0);
+    expect(counts.stopped).toBe(0);
     third();
-    expect(stopped()).toBe(1);
+    expect(counts.stopped).toBe(1);
     reader.subscribe(440, () => {});
     expect(heard).toHaveLength(2);
   });
@@ -223,16 +384,21 @@ describe("the art reader", () => {
         },
       },
     };
-    const art = createAppArt({ global, later: () => {} });
+    vi.useFakeTimers();
+    onTestFinished(() => void vi.useRealTimers());
+    const art = createAppArt({ global });
     expect(art.art(620).hero.slice(0, 2)).toEqual([
       `${LOCAL}/customimages/620_hero.png?v=77`,
       "hero.jpg",
     ]);
     let told = 0;
     art.subscribe(620, () => told++);
-    app.rt_custom_image_mtime = 78;
     heard[0]?.();
+    app.rt_custom_image_mtime = 78;
+    vi.advanceTimersByTime(100);
     expect(told).toBe(1);
+    vi.advanceTimersByTime(5000);
+    expect([told, vi.getTimerCount()]).toEqual([1, 0]);
   });
 
   it("gives only the store's art where the client holds nothing", () => {

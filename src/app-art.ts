@@ -1,7 +1,7 @@
 // Where an app's art loads from, in the order the client's own library tries it: the user's own
 // images the client says it found, then the client's copies, then the store's. Built from the
 // overview and the loaded details, read anew at each ask; and the notice that one app's art
-// changed, told when the client says an overview changed and that app's art fields differ.
+// changed, told once the fields it is built from have settled after the client's own notice.
 import type { AppAssets } from "./app-details";
 import type { AppOverview } from "./app-store";
 import { held, quietly } from "./client-reads";
@@ -26,8 +26,10 @@ export interface AppArtReader {
   /** The app's art; a kind the client knows nothing of for the app holds only the store's. */
   art(appId: number): AppArt;
   /**
-   * Tells each time the client changes the app's art: the user's own images, or its copies. The
-   * first listener registers with the client, the last one to leave takes the registration off.
+   * Tells once each time the client changes the app's art, the user's own images or its copies,
+   * when the fields the art is built from have settled, so {@link AppArtReader.art} gives the new
+   * art by then. The first listener registers with the client, the last one to leave takes the
+   * registration off.
    */
   subscribe(appId: number, listener: () => void): () => void;
 }
@@ -45,6 +47,8 @@ export interface AppArtDeps {
   readonly overviewChanges: (listener: () => void) => () => void;
   /** Calls a task after the current one. */
   readonly later: (task: () => void) => void;
+  /** Calls `task` after `ms` milliseconds; answers the call that cancels it. */
+  readonly after: (ms: number, task: () => void) => () => void;
 }
 
 const CLIENT = "https://steamloopback.host";
@@ -197,8 +201,17 @@ function artKeyOf(overview: AppOverview | undefined, assets: AppAssets | undefin
   return JSON.stringify(fields);
 }
 
+// The client may write an app's art fields a moment after it tells an overview changed, and tells
+// nothing once they are written: the milliseconds the fields are given to settle after a notice.
+const SETTLING = [50, 100, 200, 400, 800];
+
+// Fields that never settle are left to the client's next notice.
+const MOST_READS = 20;
+
 interface Followed {
-  key: string;
+  // The key of the art the listeners know, and of the art last read.
+  told: string;
+  seen: string;
   readonly listeners: Set<() => void>;
 }
 
@@ -209,33 +222,57 @@ interface Followed {
 export function appArtOver(deps: AppArtDeps): AppArtReader {
   const followed = new Map<number, Followed>();
   let stop: (() => void) | undefined;
+  let cancel: (() => void) | undefined;
   const keyOf = (appId: number) => artKeyOf(deps.overview(appId), deps.assets(appId));
-  const recheck = (appId: number, one: Followed) => {
+  // Whether the app's fields moved since the last read; fields that held are told, once.
+  const moved = (appId: number, one: Followed): boolean => {
     const key = keyOf(appId);
-    if (key === one.key) return;
-    one.key = key;
+    const changed = key !== one.seen;
+    one.seen = key;
+    if (changed || key === one.told) return changed;
+    one.told = key;
     for (const listener of Array.from(one.listeners)) quietly(listener);
+    return false;
   };
-  const compare = () => {
-    for (const [appId, one] of followed) recheck(appId, one);
+  // Reads every followed app; whether the fields of one of them moved.
+  const read = (): boolean => {
+    let some = false;
+    for (const [appId, one] of Array.from(followed)) some = moved(appId, one) || some;
+    return some;
   };
-  // The client may apply the change it tells of only after telling it.
+  const readAgain = (at: number, left: number) => {
+    const ms = SETTLING[at];
+    cancel = undefined;
+    if (ms === undefined || left === 0 || followed.size === 0) return;
+    cancel = deps.after(ms, () => readAgain(read() ? 0 : at + 1, left - 1));
+  };
   const heard = () => {
-    compare();
-    deps.later(compare);
+    cancel?.();
+    read();
+    // A change the overview already holds at the notice is told right after the notice's task.
+    deps.later(read);
+    readAgain(0, MOST_READS);
+  };
+  const end = () => {
+    stop?.();
+    cancel?.();
+    stop = undefined;
+    cancel = undefined;
   };
   const leave = (appId: number, listener: () => void) => {
     const one = followed.get(appId);
     if (!one?.listeners.delete(listener) || one.listeners.size > 0) return;
     followed.delete(appId);
-    if (followed.size > 0) return;
-    stop?.();
-    stop = undefined;
+    if (followed.size === 0) end();
+  };
+  const follow = (appId: number): Followed => {
+    const key = keyOf(appId);
+    return { told: key, seen: key, listeners: new Set() };
   };
   return {
     art: (appId) => appArtOf(appId, deps.overview(appId), deps.assets(appId)),
     subscribe: (appId, listener) => {
-      const one = followed.get(appId) ?? { key: keyOf(appId), listeners: new Set() };
+      const one = followed.get(appId) ?? follow(appId);
       one.listeners.add(listener);
       followed.set(appId, one);
       stop ??= deps.overviewChanges(heard);

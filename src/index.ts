@@ -501,7 +501,7 @@ export interface AppArtOptions extends ClientStoreOptions {
 
 /**
  * Makes a reader of where an app's art loads from, in the order the client's library tries it,
- * and of the notice that one app's art changed.
+ * and of the notice that one app's art changed, told once the art's fields have settled.
  *
  * @example
  * ```ts
@@ -521,6 +521,7 @@ export function createAppArt(options: AppArtOptions = {}): AppArtReader {
     assets: (appId) => details.details(appId)?.assets,
     overviewChanges: apps.subscribe,
     later: contextScope(options).later,
+    after: timerAfter,
   });
 }
 

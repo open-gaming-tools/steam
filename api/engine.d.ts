@@ -42,6 +42,7 @@ interface AppArtDeps {
     readonly assets: (appId: number) => AppAssets | undefined;
     readonly overviewChanges: (listener: () => void) => () => void;
     readonly later: (task: () => void) => void;
+    readonly after: (ms: number, task: () => void) => () => void;
 }
 declare function appArtOf(appId: number, overview?: AppOverview, assets?: AppAssets): AppArt;
 declare function appArtOver(deps: AppArtDeps): AppArtReader;
