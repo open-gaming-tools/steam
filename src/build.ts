@@ -1,4 +1,8 @@
+import type { SystemInfo } from "./system-info";
+
 const CLIENT_MARK = "Valve Steam Client";
+const DECK_MARK = "[Steam Deck";
+const DECK_VARIANT = "steamdeck";
 
 /**
  * The client build a user agent names: the last segment after the client's marker, inside the
@@ -11,4 +15,32 @@ export function clientBuildOf(userAgent: string): string | null {
   const segment = userAgent.slice(at + CLIENT_MARK.length).split(")")[0] ?? "";
   const build = segment.slice(segment.lastIndexOf("/") + 1).trim();
   return /^[1-9]\d*$/.test(build) ? build : null;
+}
+
+/**
+ * The client's build and whether it runs on a Steam Deck.
+ * @category Client build and button codes
+ */
+export interface ClientIdentity {
+  /** The client build; null when neither source names one. */
+  readonly build: string | null;
+  /** Whether the client runs on a Steam Deck. */
+  readonly deck: boolean;
+}
+
+const buildIn = (system: SystemInfo | undefined): string | null => {
+  const version = system?.steamVersion;
+  return version !== undefined && Number.isInteger(version) && version > 0 ? String(version) : null;
+};
+
+/**
+ * The client's build and device: from the user agent when it names the build, else from the
+ * system's details the client gave, as in a context another party recreated, whose user agent
+ * names neither.
+ * @category Client build and button codes
+ */
+export function clientIdentityOf(userAgent: string, system?: SystemInfo): ClientIdentity {
+  const build = clientBuildOf(userAgent);
+  if (build !== null) return { build, deck: userAgent.includes(DECK_MARK) };
+  return { build: buildIn(system), deck: system?.osVariantId === DECK_VARIANT };
 }

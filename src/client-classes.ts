@@ -94,7 +94,11 @@ export const CLASS_GROUPS: Readonly<Record<ClassGroupName, readonly string[]>> =
  */
 export const RECORDED_CLASSES: readonly RecordedClasses[] = Object.freeze([
   Object.freeze({
-    builds: Object.freeze([{ build: "1797291921" }]),
+    builds: Object.freeze([
+      { build: "1797291921" },
+      { build: "1797451042" },
+      { build: "1797808375" },
+    ]),
     groups: Object.freeze({
       libraryItem: Object.freeze({
         LibraryItemBox: "_8yMpZzQWXLQ-",
@@ -111,6 +115,9 @@ export const RECORDED_CLASSES: readonly RecordedClasses[] = Object.freeze([
         HoversEnabled: "gk1GWMw9Zas-",
         Featured: "L-qVVb9WhE8-",
         FeaturedCapsule: "SyVelFS-IFg-",
+        // The badge on a game new to the library. These builds give its class under no key:
+        // this one is the package's.
+        NewGameBadge: "lQZUTlSqfik-",
       }),
       gameRow: Object.freeze({
         BasicGameCarousel: "eOVDqb2TKgI-",

@@ -25,3 +25,8 @@ jobs:
     with:
       version: ${{ inputs.version }}
       dry-run: ${{ inputs.dry-run }}
+      # The organization's GitHub App opens the pull request, so its CI and title check start by
+      # themselves; with the variable unset, the repository's own token opens it as before.
+      app-client-id: ${{ vars.ORG_BOT_CLIENT_ID }}
+    secrets:
+      app-private-key: ${{ secrets.ORG_BOT_PRIVATE_KEY }}

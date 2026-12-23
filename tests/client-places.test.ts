@@ -137,7 +137,12 @@ describe("the places reader", () => {
     await published.read();
     expect(published.quickAccess).not.toBeNull();
     expect(published.gameMenu).not.toBeNull();
-    expect(lineOf(published, "quickAccess").verifiedBuilds).toEqual(["1795048523", "1795567705"]);
+    expect(lineOf(published, "quickAccess").verifiedBuilds).toEqual([
+      "1795048523",
+      "1795567705",
+      "1797808375",
+      "1797911173",
+    ]);
     expect(lineOf(published, "gameMenu").verifiedBuilds).toEqual(["1795567705"]);
     expect(PLACES_READ_ALONE.gameMenu).toEqual([{ build: "1795567705" }]);
     expect(validateCriteriaRecord(PANEL_ROOT_RECORD)).toEqual([]);

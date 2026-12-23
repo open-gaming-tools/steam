@@ -1,7 +1,13 @@
 // The client's look, read from samples drawn with the client's own classes in a document: they
 // take every stylesheet the document holds, so they follow a sheet added over the client's, and
-// they need none of the client's elements on screen.
-import { type ClassGroupName, type ClientClasses, classesOver } from "./client-classes";
+// they need none of the client's elements on screen. The badge on a game new to the library is
+// the one piece read from the client's own element, where the document shows one.
+import {
+  type ClassGroupName,
+  type ClientClasses,
+  classesOver,
+  RECORDED_CLASSES,
+} from "./client-classes";
 import { held, noticesOver, type Registration } from "./client-reads";
 import { endKeyframe, namedInSheets } from "./stylesheets";
 
@@ -61,6 +67,16 @@ export interface ClientFocusLook {
 }
 
 /**
+ * The badge the client puts on the card of a game new to the library, as the one on screen is
+ * drawn.
+ * @since 0.6.0
+ */
+export interface ClientNewBadgeLook {
+  /** The badge's corner radius; left out where the client draws its corners square. */
+  readonly radius?: string;
+}
+
+/**
  * The client's look, as CSS values its computed styles give, frozen. What could not be read is
  * left out, and so is a color the client leaves transparent.
  * @since 0.5.0
@@ -88,6 +104,12 @@ export interface ClientLook {
   readonly toggle?: ClientToggleLook;
   /** The client's focus; left out when nothing of it was read. */
   readonly focus?: ClientFocusLook;
+  /**
+   * The client's badge on a game new to the library, read from the first one the document shows;
+   * left out while it shows none, whatever its stylesheets hold.
+   * @since 0.6.0
+   */
+  readonly newBadge?: ClientNewBadgeLook;
 }
 
 /**
@@ -95,7 +117,13 @@ export interface ClientLook {
  * @since 0.5.0
  */
 export interface ClientLookReader {
-  /** Reads the look now; empty without a document or with nothing read. It never throws. */
+  /**
+   * Reads the look now; empty without a document or with nothing read. It never throws. The first
+   * read in a document goes through every rule of its stylesheets and is the costly one; later
+   * reads keep what each sheet holds and go through only a sheet that is new or whose rules grew
+   * or shrank. Read the look once and keep it, with `subscribe` for its changes, rather than for
+   * each card or each draw.
+   */
   read(): ClientLook;
   /**
    * Tells `listener` the look read after the document's stylesheets change, when it differs from
@@ -367,6 +395,29 @@ function readsIn(view: Window, box: Element, drawn: ReadonlyMap<SampleName, Elem
   return reads;
 }
 
+// A radius of zero on every corner is no corner.
+const isSquare = (radius: string) =>
+  radius.split(/[\s/]+/).every((part) => Number.parseFloat(part) === 0);
+
+// The builds the package records give the badge's class under no key, so their own maps never
+// name it: the names recorded, under the package's key, stand in for them.
+const badgeNames = (classes: ClientClasses) =>
+  [
+    classes.className("libraryItem", "NewGameBadge"),
+    ...RECORDED_CLASSES.map((record) => record.groups.libraryItem?.NewGameBadge),
+  ].filter((name) => name !== undefined);
+
+// The client's badge on a game new to the library, as the first one in the document is drawn. A
+// sheet over the client's may give it a radius only inside a card, so no sample stands in for it.
+function newBadgeIn(view: Window, classes: ClientClasses): ClientNewBadgeLook | undefined {
+  const badge = badgeNames(classes)
+    .map((name) => view.document.getElementsByClassName(name)[0])
+    .find(Boolean);
+  if (!badge) return undefined;
+  const radius = filled(view.getComputedStyle(badge).getPropertyValue("border-radius"));
+  return held({ radius: radius === undefined || isSquare(radius) ? undefined : radius });
+}
+
 // The samples are drawn, read and taken out in the same task, so the client never paints them.
 function lookIn(document: Document, classes: ClientClasses): ClientLook {
   const view = document.defaultView;
@@ -378,7 +429,8 @@ function lookIn(document: Document, classes: ClientClasses): ClientLook {
   for (const sample of SAMPLES) drawSample(sample, nameOf, box, drawn);
   body.append(box);
   try {
-    return lookFrom(readsIn(view, box, drawn));
+    const look = lookFrom(readsIn(view, box, drawn));
+    return held<ClientLook>({ ...look, newBadge: newBadgeIn(view, classes) });
   } finally {
     box.remove();
   }

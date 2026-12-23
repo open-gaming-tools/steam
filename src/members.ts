@@ -335,8 +335,12 @@ export const RELIED_PROPS = Object.freeze([
   { path: "text.RichText", props: { text: "text" } },
 ] as const satisfies readonly ReliedMember[]);
 
-const ALONE_BUILD: VerifiedBuild = Object.freeze({ build: "1795567705" });
-const ON_ALONE_BUILD: readonly VerifiedBuild[] = Object.freeze([ALONE_BUILD]);
+// The builds the reader finds the client's controls on.
+const CONTROL_BUILDS: readonly VerifiedBuild[] = Object.freeze([
+  { build: "1795567705" },
+  { build: "1797808375" },
+  { build: "1797911173" },
+]);
 
 /**
  * The builds on which each member is verified as this reader finds it. A member without one is
@@ -344,11 +348,11 @@ const ON_ALONE_BUILD: readonly VerifiedBuild[] = Object.freeze([ALONE_BUILD]);
  * @category Member table
  */
 export const READ_ALONE: Readonly<Record<string, readonly VerifiedBuild[]>> = Object.freeze({
-  "focus.FocusTarget": Object.freeze([ES_BUILD, ALONE_BUILD]),
-  "controls.ActionButton": ON_ALONE_BUILD,
-  "controls.ToggleRow": ON_ALONE_BUILD,
-  "controls.SliderRow": ON_ALONE_BUILD,
-  "controls.TextInput": ON_ALONE_BUILD,
+  "focus.FocusTarget": Object.freeze([ES_BUILD, ...CONTROL_BUILDS]),
+  "controls.ActionButton": CONTROL_BUILDS,
+  "controls.ToggleRow": CONTROL_BUILDS,
+  "controls.SliderRow": CONTROL_BUILDS,
+  "controls.TextInput": CONTROL_BUILDS,
 });
 
 /**

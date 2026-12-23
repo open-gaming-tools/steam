@@ -34,8 +34,27 @@ export {
   classesOver,
 } from "./client-classes";
 export { type ClientLookDeps, followStylesheets, lookOver } from "./client-look";
+export { type BoundaryProps, type Drawing, drawingOf } from "./client-drawing";
+export { CLIENT_MOUNT_MARK, type ClientMountsDeps, clientMountsOver } from "./client-mounts";
+export {
+  CLIENT_PAGE_MARK,
+  CLIENT_PAGE_FRAME_MARK,
+  type ClientPagesDeps,
+  clashes,
+  clientPagesOver,
+  isClientPath,
+} from "./client-pages";
 export { PLACES_READ_ALONE, type PlacesDeps, boxRootOf, placesOver } from "./client-places";
 export { type ClientReactDeps, clientReactOver } from "./client-react";
+export {
+  type HeldList,
+  type Keeper,
+  type KeeperDeps,
+  type RouterSearch,
+  keeperOver,
+  mountRootAbove,
+  routerIn,
+} from "./client-router";
 export {
   type IdleTimer,
   type SettingsDeps,
@@ -139,6 +158,14 @@ export {
 } from "./inspect";
 export { type MainWindowDeps, focusAppRoot, mainWindowOver } from "./main-window";
 export { type NativeToastsDeps, TOAST_FRAME, nativeToastsOver } from "./native-toasts";
+export { type NativeFocusDeps, focusNodeOf, nativeFocusOver } from "./native-focus";
+export {
+  type CurrentPlayersDeps,
+  currentPlayersOf,
+  currentPlayersOver,
+} from "./current-players";
+export { NATIVE_TOASTER, type NativeToasterDeps, nativeToasterOver } from "./native-toaster";
+export { type DrawnToast, TOAST_PART_MARK, type ToastContent, drawToast } from "./toast-drawing";
 export {
   CLIENT_KEYBOARD,
   type OnScreenKeyboardDeps,

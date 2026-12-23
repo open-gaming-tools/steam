@@ -54,6 +54,7 @@ describe("importing the package", () => {
     untrap();
 
     expect(Object.keys(main).sort()).toEqual([
+      "APP_ART_ORIGINS",
       "createAccountStore",
       "createAppArt",
       "createAppDetailsStore",
@@ -63,6 +64,8 @@ describe("importing the package", () => {
       "createClientAddresses",
       "createClientClasses",
       "createClientLook",
+      "createClientMounts",
+      "createClientPages",
       "createClientPlaces",
       "createClientReact",
       "createClientSettings",
@@ -71,9 +74,12 @@ describe("importing the package", () => {
       "createCollectionStore",
       "createCompatibilityMark",
       "createControllers",
+      "createCurrentPlayers",
       "createDownloadQueue",
       "createFriendStore",
       "createMainWindow",
+      "createNativeFocus",
+      "createNativeToaster",
       "createNativeToasts",
       "createOnScreenKeyboard",
       "createQuickAccessSections",

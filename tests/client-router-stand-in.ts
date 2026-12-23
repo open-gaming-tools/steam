@@ -1,0 +1,145 @@
+// A stand-in for the client's router and the records above it, built from what the package reads
+// and nothing of the client's: a class that draws the first route whose path holds the location it
+// reads from a context, under a class that draws its list of children, under a class that keeps
+// the location. A move renders the router alone; drawing the app again makes every list anew.
+import * as React from "react";
+import type { ClientPagesDeps } from "../src/client-pages";
+import { mountClient } from "./stand-in";
+
+const h = React.createElement;
+
+const Location = React.createContext("/");
+
+export function Route(props: { path?: unknown; children?: React.ReactNode }) {
+  return h(React.Fragment, null, props.children);
+}
+
+type RouteElement = React.ReactElement<{ path?: unknown }> | null;
+
+const answers = (at: string, path: unknown): boolean =>
+  typeof path === "string" &&
+  (at === path || at.startsWith(path.endsWith("/") ? path : `${path}/`));
+
+export class Router extends React.Component<{ children?: unknown[] }> {
+  static contextType = Location;
+  render() {
+    const at = this.context as string;
+    const routes = (this.props.children ?? []).flat() as RouteElement[];
+    const found = routes.find(
+      (route) => route && [route.props.path].flat().some((path) => answers(at, path)),
+    );
+    return found ?? null;
+  }
+}
+
+export class Frame extends React.Component<{ children?: React.ReactNode }> {
+  render() {
+    return this.props.children;
+  }
+}
+
+class History extends React.Component<{ at: string; children?: React.ReactNode }, { at: string }> {
+  constructor(props: { at: string; children?: React.ReactNode }) {
+    super(props);
+    this.state = { at: props.at };
+  }
+  go(at: string) {
+    this.setState({ at });
+  }
+  render() {
+    return h(Location.Provider, { value: this.state.at }, this.props.children);
+  }
+}
+
+export const PATHS = ["/library/app/:appid", "/library", "/settings", "/"];
+
+// The client's app at `at`, with a route for each path, the router's list given through its
+// props so it can be written, as in the client's own builds.
+export function clientWithRouter(at = "/library", paths: readonly string[] = PATHS) {
+  const history = React.createRef<History>();
+  const draw = (generation = 0) => {
+    const routes = paths.map((path) =>
+      h(Route, { key: path, path }, `client ${path} ${generation}`),
+    );
+    const frame = h(Frame, {
+      children: [
+        h(Router, { key: "router", children: routes }),
+        h("aside", { key: "aside" }, "aside"),
+      ],
+    });
+    return h(History, { ref: history, at }, frame);
+  };
+  const mounted = mountClient(draw());
+  return {
+    container: mounted.container,
+    text: () => mounted.container.textContent ?? "",
+    remake: (generation: number) => mounted.render(draw(generation)),
+    go: (to: string) => React.act(() => history.current?.go(to)),
+  };
+}
+
+// The calls a reader is made over: tasks run when the test flushes them, timers when it lets time
+// pass, and followers when it says the document changed, each inside React's act.
+export function harness(more: Partial<ClientPagesDeps> = {}) {
+  const tasks: (() => void)[] = [];
+  const timers: (() => void)[] = [];
+  const followers: { changed: () => void; stopped: boolean }[] = [];
+  let time = 0;
+  let clock = 0;
+  const deps: ClientPagesDeps = {
+    react: React,
+    document,
+    main: () => undefined,
+    moves: () => () => {},
+    follow: (_document, changed) => {
+      const one = { changed, stopped: false };
+      followers.push(one);
+      return () => {
+        one.stopped = true;
+      };
+    },
+    after: (_ms, task) => {
+      timers.push(task);
+      return () => {
+        const at = timers.indexOf(task);
+        if (at >= 0) timers.splice(at, 1);
+      };
+    },
+    later: (task) => void tasks.push(task),
+    now: () => time,
+    clock: () => ++clock,
+    tie: 0.5,
+    ...more,
+  };
+  const flush = () =>
+    React.act(() => {
+      for (let runs = 0; tasks.length > 0 && runs < 100; runs++) tasks.shift()?.();
+    });
+  const act = (call: () => unknown) => {
+    React.act(() => {
+      call();
+    });
+    flush();
+  };
+  return {
+    deps,
+    flush,
+    act,
+    change: () =>
+      act(() => {
+        for (const one of followers.filter((each) => !each.stopped)) one.changed();
+      }),
+    elapse: (ms = 1_000) => {
+      time += ms;
+      act(() => {
+        for (const task of timers.splice(0)) task();
+      });
+    },
+    followed: () => followers.filter((one) => !one.stopped).length,
+    timers: () => timers.length,
+  };
+}
+
+// Whether a list holds the very items it held before, in their order.
+export const holdsSame = (list: readonly unknown[], before: readonly unknown[]): boolean =>
+  list.length === before.length && list.every((item, at) => item === before[at]);

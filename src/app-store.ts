@@ -133,12 +133,46 @@ export interface AppOverview {
 }
 
 /**
- * One achievement of an app, as the client tells the signed-in user's.
+ * How far the user is toward an achievement that counts progress, as the client gives it.
+ * @since 0.6.0
+ */
+export interface AppAchievementProgress {
+  /** Where the user is now. */
+  readonly current: number;
+  /** Where the count starts. */
+  readonly min: number;
+  /** Where the achievement unlocks. */
+  readonly max: number;
+}
+
+/**
+ * One achievement of an app, as the client tells the signed-in user's. Each member past `achieved`
+ * is absent when the client's answer lacks it or gives it in another form.
  * @since 0.4.0
  */
 export interface AppAchievement {
   /** Whether the user has unlocked it. */
   readonly achieved: boolean;
+  /** The app's id for it. @since 0.6.0 */
+  readonly id?: string;
+  /** Its name in the user's language. @since 0.6.0 */
+  readonly name?: string;
+  /** Its description in the user's language. @since 0.6.0 */
+  readonly description?: string;
+  /** Its icon, as the client gives it. @since 0.6.0 */
+  readonly image?: string;
+  /** Whether the app hides it until it is unlocked. @since 0.6.0 */
+  readonly hidden?: boolean;
+  /** When the user unlocked it, in seconds since 1970; absent while it is locked. @since 0.6.0 */
+  readonly unlockedAt?: number;
+  /**
+   * The share of Steam's players who unlocked it, from 0 to 100. The client gives every
+   * achievement of an app a share of 0 until it has fetched the shares, so none is given for an
+   * app whose every share is 0. @since 0.6.0
+   */
+  readonly globalPercent?: number;
+  /** The progress toward it, for one that counts progress. @since 0.6.0 */
+  readonly progress?: AppAchievementProgress;
 }
 
 /**
@@ -178,9 +212,11 @@ export interface AppStore {
   achievements(appId: number): Promise<readonly AppAchievement[] | undefined>;
   /**
    * Tells each time the client says an overview changed. The first listener registers with the
-   * client, the last one to leave takes the registration off.
+   * client, the last one to leave takes the registration off where the client lets it. The client
+   * tells once as it registers; `registered` is called when this call made a new registration,
+   * and never for a registration the client kept from before.
    */
-  subscribe(listener: () => void): () => void;
+  subscribe(listener: () => void, registered?: () => void): () => void;
   /** What the client offers now. */
   report(): AppStoreReport;
 }
@@ -337,6 +373,40 @@ export function appOverviewOf(
   });
 }
 
+// A whole number of seconds above zero, as the client gives an unlock time; zero means locked.
+function secondsOf(value: unknown): number | undefined {
+  const seconds = numberOf(value);
+  return seconds !== undefined && Number.isInteger(seconds) && seconds > 0 ? seconds : undefined;
+}
+
+function percentOf(value: unknown): number | undefined {
+  const percent = numberOf(value);
+  return percent !== undefined && percent >= 0 && percent <= 100 ? percent : undefined;
+}
+
+// Progress counts only where it has room to move.
+function progressOf(one: unknown): AppAchievementProgress | undefined {
+  const min = numberOf(memberOf(one, "flMinProgress"));
+  const max = numberOf(memberOf(one, "flMaxProgress"));
+  const current = numberOf(memberOf(one, "flCurrentProgress"));
+  if (min === undefined || max === undefined || current === undefined || max <= min)
+    return undefined;
+  return Object.freeze({ current, min, max });
+}
+
+const achievementOf = (one: unknown, shares: boolean): AppAchievement =>
+  held({
+    achieved: memberOf(one, "bAchieved") === true,
+    id: textOf(memberOf(one, "strID")),
+    name: textOf(memberOf(one, "strName")),
+    description: textOf(memberOf(one, "strDescription")),
+    image: textOf(memberOf(one, "strImage")),
+    hidden: flagOf(memberOf(one, "bHidden")),
+    unlockedAt: secondsOf(memberOf(one, "rtUnlocked")),
+    globalPercent: shares ? percentOf(memberOf(one, "flAchieved")) : undefined,
+    progress: progressOf(one),
+  });
+
 /**
  * The achievements in the client's answer for one app.
  * @category App store
@@ -344,9 +414,9 @@ export function appOverviewOf(
 export function achievementsOf(answer: unknown): readonly AppAchievement[] | undefined {
   const list = memberOf(memberOf(answer, "data"), "rgAchievements");
   if (list === undefined) return undefined;
-  return Object.freeze(
-    itemsOf(list).map((one) => Object.freeze({ achieved: memberOf(one, "bAchieved") === true })),
-  );
+  const items = itemsOf(list);
+  const shares = items.some((one) => numberOf(memberOf(one, "flAchieved")) !== 0);
+  return Object.freeze(items.map((one) => achievementOf(one, shares)));
 }
 
 const appsOf = (global: object) => memberOf(memberOf(global, SCRIPTING), APPS);

@@ -13,8 +13,25 @@ interface AccountStoreReport {
     readonly notice: boolean;
     readonly registered: boolean;
 }
+declare const APP_ART_ORIGINS: {
+    readonly client: string;
+    readonly store: readonly string[];
+};
 interface AppAchievement {
     readonly achieved: boolean;
+    readonly id?: string;
+    readonly name?: string;
+    readonly description?: string;
+    readonly image?: string;
+    readonly hidden?: boolean;
+    readonly unlockedAt?: number;
+    readonly globalPercent?: number;
+    readonly progress?: AppAchievementProgress;
+}
+interface AppAchievementProgress {
+    readonly current: number;
+    readonly min: number;
+    readonly max: number;
 }
 type AppArt = Readonly<Record<ArtKind, readonly string[]>>;
 interface AppArtOptions extends ClientStoreOptions {
@@ -142,7 +159,7 @@ interface AppStore {
     overviews(): readonly AppOverview[];
     tagName(tag: number): string | undefined;
     achievements(appId: number): Promise<readonly AppAchievement[] | undefined>;
-    subscribe(listener: () => void): () => void;
+    subscribe(listener: () => void, registered?: () => void): () => void;
     report(): AppStoreReport;
 }
 interface AppStoreOptions extends ClientStoreOptions {
@@ -231,6 +248,7 @@ interface ClientLook {
     readonly button?: ClientButtonLook;
     readonly toggle?: ClientToggleLook;
     readonly focus?: ClientFocusLook;
+    readonly newBadge?: ClientNewBadgeLook;
 }
 interface ClientLookOptions extends ClientStoreOptions {
     readonly document?: Document;
@@ -241,6 +259,49 @@ interface ClientLookReader {
     read(): ClientLook;
     subscribe(listener: (look: ClientLook) => void): () => void;
 }
+interface ClientMount {
+    readonly name: string;
+    state(): ClientMountState;
+    remove(): void;
+}
+interface ClientMounts {
+    keep(name: string, component: () => unknown): ClientMount;
+    subscribe(listener: () => void): () => void;
+    report(): ClientMountsReport;
+    stop(): void;
+}
+interface ClientMountsReport {
+    readonly root: boolean;
+    readonly mounts: readonly {
+        readonly name: string;
+        readonly state: ClientMountState;
+    }[];
+}
+type ClientMountState = "waiting" | "mounted" | "taken" | "failed";
+interface ClientNewBadgeLook {
+    readonly radius?: string;
+}
+interface ClientPage {
+    readonly path: string;
+    state(): ClientPageState;
+    remove(): void;
+}
+type ClientPageFrame = (page: unknown, path: string) => unknown;
+interface ClientPages {
+    page(path: string, page: () => unknown): ClientPage;
+    frame(path: string, frame: ClientPageFrame): ClientPage;
+    subscribe(listener: () => void): () => void;
+    report(): ClientPagesReport;
+    stop(): void;
+}
+interface ClientPagesReport {
+    readonly router: boolean;
+    readonly pages: readonly {
+        readonly path: string;
+        readonly state: ClientPageState;
+    }[];
+}
+type ClientPageState = "waiting" | "added" | "taken" | "bad-path" | "failed";
 interface ClientPlaces {
     readonly quickAccess: QuickAccessBox | null;
     readonly gameMenu: GameMenu | null;
@@ -327,6 +388,10 @@ interface ClientToggleLook {
     readonly thumbOn?: string;
     readonly fill?: string;
     readonly fillImage?: string;
+}
+interface ClientTreeOptions {
+    readonly react: unknown;
+    readonly global?: object;
 }
 interface ClientUi {
     readonly map: ClientUiMap;
@@ -446,6 +511,8 @@ declare function createBattery(options?: ClientStoreOptions): Battery;
 declare function createClientAddresses(options?: ClientStoreOptions): ClientAddresses;
 declare function createClientClasses(options?: ClientClassesOptions): ClientClasses;
 declare function createClientLook(options?: ClientLookOptions): ClientLookReader;
+declare function createClientMounts(options: ClientTreeOptions): ClientMounts;
+declare function createClientPages(options: ClientTreeOptions): ClientPages;
 declare function createClientPlaces(options?: ClientPlacesOptions): ClientPlaces;
 declare function createClientReact(options?: ClientReactOptions): ClientReact;
 declare function createClientSettings(options?: ClientSettingsOptions): ClientSettings;
@@ -454,9 +521,12 @@ declare function createClientUi(options: ClientUiOptions): ClientUi;
 declare function createCollectionStore(options?: ClientStoreOptions): CollectionStore;
 declare function createCompatibilityMark(options?: CompatibilityMarkOptions): CompatibilityMark;
 declare function createControllers(options?: ClientStoreOptions): Controllers;
+declare function createCurrentPlayers(options?: CurrentPlayersOptions): CurrentPlayers;
 declare function createDownloadQueue(options?: ClientStoreOptions): DownloadQueue;
 declare function createFriendStore(options?: ClientStoreOptions): FriendStore;
 declare function createMainWindow(options?: ClientStoreOptions): MainWindow;
+declare function createNativeFocus(options?: ClientStoreOptions): NativeFocus;
+declare function createNativeToaster(options?: NativeToasterOptions): NativeToaster;
 declare function createNativeToasts(options?: NativeToastsOptions): NativeToasts;
 declare function createOnScreenKeyboard(options?: ClientStoreOptions): OnScreenKeyboard;
 declare function createQuickAccessSections(options: QuickAccessSectionsOptions): QuickAccessSections;
@@ -466,6 +536,35 @@ declare function createRoamingStorage(options?: ClientStoreOptions): RoamingStor
 declare function createScreenshots(options?: ClientStoreOptions): Screenshots;
 declare function createSideMenus(options?: SideMenusOptions): SideMenus;
 declare function createSystemInfo(options?: ClientStoreOptions): SystemInfoReader;
+interface CurrentPlayers {
+    read(appId: number, options?: CurrentPlayersReadOptions): Promise<CurrentPlayersRead>;
+    address(appId: number): string | undefined;
+    report(): CurrentPlayersReport;
+}
+interface CurrentPlayersAnswer {
+    readonly ok: boolean;
+    json(): Promise<unknown>;
+}
+type CurrentPlayersFetch = (address: string, init?: {
+    readonly signal?: AbortSignal;
+}) => Promise<CurrentPlayersAnswer>;
+interface CurrentPlayersOptions {
+    readonly fetch?: CurrentPlayersFetch;
+}
+type CurrentPlayersRead = {
+    readonly ok: true;
+    readonly count: number;
+} | {
+    readonly ok: false;
+    readonly reason: CurrentPlayersRefusal;
+};
+interface CurrentPlayersReadOptions {
+    readonly signal?: AbortSignal;
+}
+type CurrentPlayersRefusal = "bad-app" | "unreachable" | "refused" | "no-count";
+interface CurrentPlayersReport {
+    readonly fetch: boolean;
+}
 interface DownloadItem {
     readonly appId: number;
     readonly completed?: boolean;
@@ -586,10 +685,76 @@ interface MenuList {
     readonly list: readonly unknown[];
     readonly appId: number;
 }
+interface NativeFocus {
+    focus(element: Element, options?: NativeFocusMoveOptions): NativeFocusMove;
+    holds(element: Element): boolean;
+    current(document: Document): Element | null;
+    report(): NativeFocusReport;
+}
+type NativeFocusMove = {
+    readonly ok: true;
+} | {
+    readonly ok: false;
+    readonly reason: NativeFocusRefusal;
+};
+interface NativeFocusMoveOptions {
+    readonly by?: "application" | "controller";
+}
+type NativeFocusRefusal = "detached" | "not-focusable" | "refused" | "not-held";
+interface NativeFocusReport {
+    readonly controller: boolean;
+}
 interface NativeToast {
     readonly title: string;
     readonly durationMs?: number;
     readonly key?: string;
+}
+interface NativeToaster {
+    toast(input: NativeToasterInput): NativeToasterSend;
+    report(): NativeToasterReport;
+    stop(): void;
+}
+interface NativeToasterClasses {
+    readonly panel: string;
+    readonly logo?: string;
+    readonly title?: string;
+    readonly body?: string;
+}
+type NativeToasterClicks = "untried" | "unconfirmed" | "reached";
+interface NativeToasterInput {
+    readonly title: string;
+    readonly body?: string;
+    readonly logo?: string;
+    readonly durationMs?: number;
+    readonly key?: string;
+    readonly onClick?: () => void;
+    readonly draw?: ToastDraw;
+}
+type NativeToasterLook = "given" | "client" | "fallback";
+interface NativeToasterOptions extends NativeToastsOptions {
+    readonly toasts?: NativeToasts;
+    readonly waitingMax?: number;
+    readonly classes?: NativeToasterClasses;
+}
+type NativeToasterOutcome = NativeToastOutcome | "dropped";
+type NativeToasterRefusal = "unsupported" | "duplicate" | "empty" | "failed" | "stopped";
+interface NativeToasterReport {
+    readonly toasts: NativeToastsReport;
+    readonly waiting: number;
+    readonly dropped: number;
+    readonly lastRefusal: NativeToasterRefusal | null;
+    readonly look: NativeToasterLook | null;
+    readonly clicks: NativeToasterClicks;
+    readonly stopped: boolean;
+}
+type NativeToasterSend = NativeToasterTicket | {
+    readonly ok: false;
+    readonly reason: NativeToasterRefusal;
+};
+interface NativeToasterTicket {
+    readonly ok: true;
+    readonly outcome: Promise<NativeToasterOutcome>;
+    end(): void;
 }
 type NativeToastOutcome = "shown" | "unknown" | "failed";
 type NativeToastRefusal = "unsupported" | "busy" | "duplicate" | "empty" | "failed";
@@ -887,6 +1052,7 @@ interface ToastFrame {
     readonly element: HTMLElement;
     readonly width: number;
     readonly height: number;
+    readonly clientToast?: Element;
 }
 type WindowMove = {
     readonly ok: true;
@@ -896,10 +1062,12 @@ type WindowMove = {
 };
 type WindowMoveRefusal = "no-window" | "bad-path" | "not-focusable" | "not-offered" | "refused";
 export {
+  APP_ART_ORIGINS,
   AbsentReason,
   AccountStore,
   AccountStoreReport,
   AppAchievement,
+  AppAchievementProgress,
   AppArt,
   AppArtOptions,
   AppArtReader,
@@ -940,6 +1108,16 @@ export {
   ClientLook,
   ClientLookOptions,
   ClientLookReader,
+  ClientMount,
+  ClientMountState,
+  ClientMounts,
+  ClientMountsReport,
+  ClientNewBadgeLook,
+  ClientPage,
+  ClientPageFrame,
+  ClientPageState,
+  ClientPages,
+  ClientPagesReport,
   ClientPlaces,
   ClientPlacesOptions,
   ClientPlacesReport,
@@ -956,6 +1134,7 @@ export {
   ClientTexts,
   ClientTextsReport,
   ClientToggleLook,
+  ClientTreeOptions,
   ClientUi,
   ClientUiMap,
   ClientUiOptions,
@@ -971,6 +1150,14 @@ export {
   ControllerCounts,
   Controllers,
   ControllersReport,
+  CurrentPlayers,
+  CurrentPlayersAnswer,
+  CurrentPlayersFetch,
+  CurrentPlayersOptions,
+  CurrentPlayersRead,
+  CurrentPlayersReadOptions,
+  CurrentPlayersRefusal,
+  CurrentPlayersReport,
   DownloadItem,
   DownloadQueue,
   DownloadQueueReport,
@@ -990,10 +1177,26 @@ export {
   MemberProps,
   MemberReport,
   MenuList,
+  NativeFocus,
+  NativeFocusMove,
+  NativeFocusMoveOptions,
+  NativeFocusRefusal,
+  NativeFocusReport,
   NativeToast,
   NativeToastOutcome,
   NativeToastRefusal,
   NativeToastSend,
+  NativeToaster,
+  NativeToasterClasses,
+  NativeToasterClicks,
+  NativeToasterInput,
+  NativeToasterLook,
+  NativeToasterOptions,
+  NativeToasterOutcome,
+  NativeToasterRefusal,
+  NativeToasterReport,
+  NativeToasterSend,
+  NativeToasterTicket,
   NativeToasts,
   NativeToastsOptions,
   NativeToastsReport,
@@ -1058,6 +1261,8 @@ export {
   createClientAddresses,
   createClientClasses,
   createClientLook,
+  createClientMounts,
+  createClientPages,
   createClientPlaces,
   createClientReact,
   createClientSettings,
@@ -1066,9 +1271,12 @@ export {
   createCollectionStore,
   createCompatibilityMark,
   createControllers,
+  createCurrentPlayers,
   createDownloadQueue,
   createFriendStore,
   createMainWindow,
+  createNativeFocus,
+  createNativeToaster,
   createNativeToasts,
   createOnScreenKeyboard,
   createQuickAccessSections,

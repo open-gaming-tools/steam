@@ -3,7 +3,7 @@
 // notification, by the id it was given, the caller draws in a frame of its own laid over the
 // view's element. A toast holds that frame, a few listeners and a timer, and lets them all go at
 // its end; at rest nothing is held in the client.
-import { clientBuildOf } from "./build";
+import { clientIdentityOf } from "./build";
 import { quietly } from "./client-reads";
 import { tell } from "./client-ui";
 import type { ClientScope } from "./scope";
@@ -45,6 +45,12 @@ export interface ToastFrame {
   readonly width: number;
   /** The frame's height in CSS pixels. */
   readonly height: number;
+  /**
+   * The client's own toast element the frame lies over, to read its look from; it holds nothing
+   * while the frame shows, and is the client's: never write to it.
+   * @since 0.6.0
+   */
+  readonly clientToast?: Element;
 }
 
 /**
@@ -126,7 +132,7 @@ export interface NativeToasts {
  * @category Native toasts
  */
 export interface NativeToastsDeps {
-  /** The client's page, for the user agent that names the build. */
+  /** The client's page, for the user agent or the system's details that name the build. */
   readonly scope: ClientScope;
   /** The client's toast pieces as found now; null when one is missing. */
   readonly window: () => ToastWindow | null;
@@ -174,9 +180,10 @@ interface ToastsState {
 
 const refused = (reason: NativeToastRefusal): NativeToastSend => ({ ok: false, reason });
 
-const hasOpening = (scope: ClientScope) =>
-  scope.userAgent.includes(TOAST_OPENING.device) &&
-  TOAST_OPENING.verified.some((entry) => entry.build === clientBuildOf(scope.userAgent));
+function hasOpening(scope: ClientScope): boolean {
+  const { build, deck } = clientIdentityOf(scope.userAgent, scope.system?.());
+  return deck && TOAST_OPENING.verified.some((entry) => entry.build === build);
+}
 
 // Elements in the window's body beside the one holding the view's element and the frame given.
 function foreignIn(view: ToastView, frame: Element | null): number {
@@ -230,7 +237,8 @@ function drawIn(state: ToastsState, p: Period, box: ToastBox, durationMs: number
   p.frame = { element, cleanup: undefined };
   try {
     const { document } = p.view;
-    p.frame.cleanup = p.draw({ document, element, width: box.width, height: box.height });
+    const { width, height } = box;
+    p.frame.cleanup = p.draw({ document, element, width, height, clientToast: p.view.element });
   } catch {
     fail(state, p);
     return;

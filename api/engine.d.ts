@@ -22,13 +22,27 @@ declare function ancestorsOf(record: unknown, depth: number): unknown[];
 declare function anchorPlaceOf(rows: QuickAccessTabRows, anchor: QuickAccessAnchor): Omit<QuickAccessAnchorPoint, "navigation"> | null;
 interface AppAchievement {
     readonly achieved: boolean;
+    readonly id?: string;
+    readonly name?: string;
+    readonly description?: string;
+    readonly image?: string;
+    readonly hidden?: boolean;
+    readonly unlockedAt?: number;
+    readonly globalPercent?: number;
+    readonly progress?: AppAchievementProgress;
+}
+interface AppAchievementProgress {
+    readonly current: number;
+    readonly min: number;
+    readonly max: number;
 }
 type AppArt = Readonly<Record<ArtKind, readonly string[]>>;
 interface AppArtDeps {
     readonly overview: (appId: number) => AppOverview | undefined;
     readonly assets: (appId: number) => AppAssets | undefined;
-    readonly overviewChanges: (listener: () => void) => () => void;
+    readonly overviewChanges: (listener: () => void, registered: () => void) => () => void;
     readonly later: (task: () => void) => void;
+    readonly after: (ms: number, task: () => void) => () => void;
 }
 declare function appArtOf(appId: number, overview?: AppOverview, assets?: AppAssets): AppArt;
 declare function appArtOver(deps: AppArtDeps): AppArtReader;
@@ -136,7 +150,7 @@ interface AppStore {
     overviews(): readonly AppOverview[];
     tagName(tag: number): string | undefined;
     achievements(appId: number): Promise<readonly AppAchievement[] | undefined>;
-    subscribe(listener: () => void): () => void;
+    subscribe(listener: () => void, registered?: () => void): () => void;
     report(): AppStoreReport;
 }
 interface AppStoreDeps {
@@ -177,6 +191,13 @@ interface BatteryStateReport {
     readonly notice: boolean;
     readonly registered: boolean;
 }
+interface BoundaryProps {
+    readonly draw: () => unknown;
+    readonly fallback?: unknown;
+    readonly onMounted?: () => void;
+    readonly onFailed?: () => void;
+    readonly onUnmounted?: () => void;
+}
 declare const boxRootOf: (box: QuickAccessBox) => unknown;
 type ButtonCodes = Readonly<Partial<Record<ButtonName, number>>>;
 declare function buttonCodesFrom(client: unknown, recorded?: ButtonCodes): ButtonCodes | undefined;
@@ -187,6 +208,7 @@ interface Candidate {
     readonly record?: unknown;
     readonly records?: readonly unknown[];
 }
+declare function clashes(ours: string, theirs: string): boolean;
 declare const CLASS_GROUPS: Readonly<Record<ClassGroupName, readonly string[]>>;
 declare function classAritiesOf(value: unknown): number[] | null;
 interface ClassesDeps {
@@ -221,6 +243,9 @@ declare const CLIENT_KEYBOARD: Readonly<{
         valid: "BIsElementValidForInput";
     }>;
 }>;
+declare const CLIENT_MOUNT_MARK = "clientMount";
+declare const CLIENT_PAGE_FRAME_MARK = "clientPageFrame";
+declare const CLIENT_PAGE_MARK = "clientPage";
 interface ClientAddresses {
     address(name: string): string | undefined;
     report(): ClientAddressesReport;
@@ -275,6 +300,7 @@ interface ClientLook {
     readonly button?: ClientButtonLook;
     readonly toggle?: ClientToggleLook;
     readonly focus?: ClientFocusLook;
+    readonly newBadge?: ClientNewBadgeLook;
 }
 interface ClientLookDeps {
     readonly document: () => Document | null;
@@ -285,6 +311,59 @@ interface ClientLookReader {
     read(): ClientLook;
     subscribe(listener: (look: ClientLook) => void): () => void;
 }
+interface ClientMount {
+    readonly name: string;
+    state(): ClientMountState;
+    remove(): void;
+}
+interface ClientMounts {
+    keep(name: string, component: () => unknown): ClientMount;
+    subscribe(listener: () => void): () => void;
+    report(): ClientMountsReport;
+    stop(): void;
+}
+type ClientMountsDeps = ClientPagesDeps;
+declare function clientMountsOver(deps: ClientMountsDeps): ClientMounts;
+interface ClientMountsReport {
+    readonly root: boolean;
+    readonly mounts: readonly {
+        readonly name: string;
+        readonly state: ClientMountState;
+    }[];
+}
+type ClientMountState = "waiting" | "mounted" | "taken" | "failed";
+interface ClientNewBadgeLook {
+    readonly radius?: string;
+}
+interface ClientPage {
+    readonly path: string;
+    state(): ClientPageState;
+    remove(): void;
+}
+type ClientPageFrame = (page: unknown, path: string) => unknown;
+interface ClientPages {
+    page(path: string, page: () => unknown): ClientPage;
+    frame(path: string, frame: ClientPageFrame): ClientPage;
+    subscribe(listener: () => void): () => void;
+    report(): ClientPagesReport;
+    stop(): void;
+}
+interface ClientPagesDeps extends Pick<KeeperDeps, "follow" | "moves" | "after" | "later" | "now"> {
+    readonly react: unknown;
+    readonly document: Document | null;
+    readonly main: () => Document | undefined;
+    readonly clock: () => number;
+    readonly tie: number;
+}
+declare function clientPagesOver(deps: ClientPagesDeps): ClientPages;
+interface ClientPagesReport {
+    readonly router: boolean;
+    readonly pages: readonly {
+        readonly path: string;
+        readonly state: ClientPageState;
+    }[];
+}
+type ClientPageState = "waiting" | "added" | "taken" | "bad-path" | "failed";
 interface ClientPlaces {
     readonly quickAccess: QuickAccessBox | null;
     readonly gameMenu: GameMenu | null;
@@ -329,6 +408,7 @@ interface ClientRoot {
 interface ClientScope {
     readonly document: Document | null;
     readonly userAgent: string;
+    readonly system?: () => SystemInfo | undefined;
     now(): number;
     later(task: () => void): void;
 }
@@ -633,6 +713,37 @@ type Criterion = {
     readonly apps: string;
 } | CustomCriterion;
 declare function criterionPasses(criterion: Criterion, candidate: Candidate, ctx: EvaluationContext): boolean;
+interface CurrentPlayers {
+    read(appId: number, options?: CurrentPlayersReadOptions): Promise<CurrentPlayersRead>;
+    address(appId: number): string | undefined;
+    report(): CurrentPlayersReport;
+}
+interface CurrentPlayersAnswer {
+    readonly ok: boolean;
+    json(): Promise<unknown>;
+}
+interface CurrentPlayersDeps {
+    readonly fetch?: CurrentPlayersFetch;
+}
+type CurrentPlayersFetch = (address: string, init?: {
+    readonly signal?: AbortSignal;
+}) => Promise<CurrentPlayersAnswer>;
+declare function currentPlayersOf(body: unknown): number | undefined;
+declare function currentPlayersOver(deps: CurrentPlayersDeps): CurrentPlayers;
+type CurrentPlayersRead = {
+    readonly ok: true;
+    readonly count: number;
+} | {
+    readonly ok: false;
+    readonly reason: CurrentPlayersRefusal;
+};
+interface CurrentPlayersReadOptions {
+    readonly signal?: AbortSignal;
+}
+type CurrentPlayersRefusal = "bad-app" | "unreachable" | "refused" | "no-count";
+interface CurrentPlayersReport {
+    readonly fetch: boolean;
+}
 interface CustomConfirmation {
     readonly by: "custom";
     readonly name: string;
@@ -679,6 +790,16 @@ interface DownloadQueueReport {
     readonly store: boolean;
     readonly queue: boolean;
 }
+interface Drawing {
+    readonly createElement: (type: unknown, props: object) => unknown;
+    readonly Boundary: unknown;
+}
+declare function drawingOf(react: unknown): Drawing | null;
+interface DrawnToast {
+    readonly look: NativeToasterLook;
+    readonly cleanup: () => void;
+}
+declare function drawToast(frame: ToastFrame, content: ToastContent, classes?: NativeToasterClasses): DrawnToast;
 interface ElementLike {
     readonly type?: unknown;
     readonly key?: unknown;
@@ -716,6 +837,7 @@ interface EvaluationContext {
 declare function fingerprintOf(record: CriteriaRecord, relied?: readonly ReliedMember[]): string;
 declare function firstHostNode(record: unknown, limit: number): Node | null;
 declare function focusAppRoot(global: object): void;
+declare function focusNodeOf(element: Element): object | null;
 declare function followDocument(document: Document, changed: () => void): () => void;
 declare function followSpace(box: Element, panel: Document, changed: () => void): () => void;
 declare function followStylesheets(document: Document, changed: () => void): () => void;
@@ -780,6 +902,11 @@ interface GroupResult {
     readonly failed: readonly string[];
 }
 declare function hasAlternate(record: unknown): boolean;
+interface HeldList {
+    readonly record: object;
+    readonly list: unknown[];
+    readonly again: () => void;
+}
 declare const holdsKeys: (map: ClassMap, keys: readonly string[]) => boolean;
 declare function hookStates(record: unknown): unknown[];
 interface IdleTimeouts {
@@ -797,6 +924,7 @@ declare function innerSlot(memo: object): {
     value: unknown;
 } | null;
 declare const isAppId: (value: unknown) => value is number;
+declare const isClientPath: (path: unknown) => path is string;
 declare function isDocumentLike(value: unknown): value is Document;
 declare function isElement(value: unknown): boolean;
 declare function isInstance(value: unknown): value is object;
@@ -811,6 +939,24 @@ declare function isWindowLike(value: unknown): value is {
         href?: unknown;
     };
 };
+interface Keeper {
+    held(): HeldList | null;
+    settle(): void;
+    soon(): void;
+}
+interface KeeperDeps {
+    readonly document: Document | null;
+    readonly find: () => HeldList | null;
+    readonly refresh: (held: HeldList) => HeldList | null;
+    readonly apply: (held: HeldList | null) => boolean;
+    readonly active: () => boolean;
+    readonly follow: (document: Document, changed: () => void) => () => void;
+    readonly moves: (listener: () => void) => () => void;
+    readonly after: (ms: number, task: () => void) => () => void;
+    readonly later: (task: () => void) => void;
+    readonly now: () => number;
+}
+declare function keeperOver(deps: KeeperDeps): Keeper;
 interface KeyboardInput {
     onKey(key: string): void;
     onEnter?(): void;
@@ -917,10 +1063,87 @@ interface MountedIndex {
 }
 declare function mountedRecords(index: MountedIndex): Candidate[];
 declare function mountedTypes(index: MountedIndex): Candidate[];
+declare function mountRootAbove(router: HeldList): HeldList | null;
+declare const NATIVE_TOASTER: Readonly<{
+    waitingMax: 5;
+    retryMs: 1000;
+}>;
+interface NativeFocus {
+    focus(element: Element, options?: NativeFocusMoveOptions): NativeFocusMove;
+    holds(element: Element): boolean;
+    current(document: Document): Element | null;
+    report(): NativeFocusReport;
+}
+interface NativeFocusDeps {
+    readonly global: object;
+}
+type NativeFocusMove = {
+    readonly ok: true;
+} | {
+    readonly ok: false;
+    readonly reason: NativeFocusRefusal;
+};
+interface NativeFocusMoveOptions {
+    readonly by?: "application" | "controller";
+}
+declare function nativeFocusOver(deps: NativeFocusDeps): NativeFocus;
+type NativeFocusRefusal = "detached" | "not-focusable" | "refused" | "not-held";
+interface NativeFocusReport {
+    readonly controller: boolean;
+}
 interface NativeToast {
     readonly title: string;
     readonly durationMs?: number;
     readonly key?: string;
+}
+interface NativeToaster {
+    toast(input: NativeToasterInput): NativeToasterSend;
+    report(): NativeToasterReport;
+    stop(): void;
+}
+interface NativeToasterClasses {
+    readonly panel: string;
+    readonly logo?: string;
+    readonly title?: string;
+    readonly body?: string;
+}
+type NativeToasterClicks = "untried" | "unconfirmed" | "reached";
+interface NativeToasterDeps {
+    readonly toasts: NativeToasts;
+    readonly after: (ms: number, task: () => void) => () => void;
+    readonly waitingMax?: number;
+    readonly classes?: NativeToasterClasses;
+}
+interface NativeToasterInput {
+    readonly title: string;
+    readonly body?: string;
+    readonly logo?: string;
+    readonly durationMs?: number;
+    readonly key?: string;
+    readonly onClick?: () => void;
+    readonly draw?: ToastDraw;
+}
+type NativeToasterLook = "given" | "client" | "fallback";
+type NativeToasterOutcome = NativeToastOutcome | "dropped";
+declare function nativeToasterOver(deps: NativeToasterDeps): NativeToaster;
+type NativeToasterRefusal = "unsupported" | "duplicate" | "empty" | "failed" | "stopped";
+interface NativeToasterReport {
+    readonly toasts: NativeToastsReport;
+    readonly waiting: number;
+    readonly dropped: number;
+    readonly lastRefusal: NativeToasterRefusal | null;
+    readonly look: NativeToasterLook | null;
+    readonly clicks: NativeToasterClicks;
+    readonly stopped: boolean;
+}
+type NativeToasterSend = NativeToasterTicket | {
+    readonly ok: false;
+    readonly reason: NativeToasterRefusal;
+};
+interface NativeToasterTicket {
+    readonly ok: true;
+    readonly outcome: Promise<NativeToasterOutcome>;
+    end(): void;
 }
 type NativeToastOutcome = "shown" | "unknown" | "failed";
 type NativeToastRefusal = "unsupported" | "busy" | "duplicate" | "empty" | "failed";
@@ -1304,6 +1527,11 @@ interface RootContainer {
     readonly record: unknown;
 }
 declare function rootContainersOf(document: Document): RootContainer[];
+declare function routerIn(search: RouterSearch): HeldList | null;
+interface RouterSearch {
+    readonly document: Document | null;
+    readonly main: Document | undefined;
+}
 type Row = (typeof RELIED_PROPS)[number];
 type RowOf<Path extends string> = Extract<Row, {
     readonly path: Path;
@@ -1452,6 +1680,7 @@ declare const TOAST_OPENING: Readonly<{
         size: 100000000;
     }>;
 }>;
+declare const TOAST_PART_MARK = "data-native-toaster";
 declare const TOAST_VIEW: Readonly<{
     dismiss: "onDismiss";
     reference: "refToast";
@@ -1463,12 +1692,18 @@ interface ToastBox {
 }
 declare function toastBoxOf(view: ToastView): ToastBox | null;
 declare function toastContainerOf(roots: readonly unknown[], shared: Document | null): Element | null;
+interface ToastContent {
+    readonly title: string;
+    readonly body?: string;
+    readonly logo?: string;
+}
 type ToastDraw = (frame: ToastFrame) => (() => void) | undefined;
 interface ToastFrame {
     readonly document: Document;
     readonly element: HTMLElement;
     readonly width: number;
     readonly height: number;
+    readonly clientToast?: Element;
 }
 interface ToastRecord {
     readonly names: boolean;
@@ -1516,16 +1751,22 @@ export {
   AppDetailsDeps,
   AppStoreDeps,
   BatteryDeps,
+  BoundaryProps,
   ButtonCodes,
   ButtonName,
   CLASS_GROUPS,
   CLIENT_KEYBOARD,
+  CLIENT_MOUNT_MARK,
+  CLIENT_PAGE_FRAME_MARK,
+  CLIENT_PAGE_MARK,
   CODES_BUILDS,
   Candidate,
   ClassMap,
   ClassesDeps,
   ClientAddressesDeps,
   ClientLookDeps,
+  ClientMountsDeps,
+  ClientPagesDeps,
   ClientReactDeps,
   ClientScope,
   ClientTextsDeps,
@@ -1537,24 +1778,33 @@ export {
   CriteriaGroup,
   CriteriaRecord,
   Criterion,
+  CurrentPlayersDeps,
   CustomConfirmation,
   CustomCriterion,
   CustomCriterionKeys,
   DescriptorShape,
   DispatcherSlot,
   DownloadQueueDeps,
+  Drawing,
+  DrawnToast,
   EvaluationContext,
   FriendStoreDeps,
   GAME_MENU_PROPS,
   GAME_MENU_RECORD,
   GameMenuProps,
   GroupResult,
+  HeldList,
   IdleTimer,
+  Keeper,
+  KeeperDeps,
   MEMBER_RECORDS,
   MainWindowDeps,
   MenuList,
   MenuParts,
   MountedIndex,
+  NATIVE_TOASTER,
+  NativeFocusDeps,
+  NativeToasterDeps,
   NativeToastsDeps,
   OnScreenKeyboardDeps,
   Outcome,
@@ -1590,6 +1840,7 @@ export {
   ResolveOptions,
   RoamingStorageDeps,
   RootContainer,
+  RouterSearch,
   ScreenshotsDeps,
   SearchReason,
   SettingsDeps,
@@ -1597,8 +1848,10 @@ export {
   SystemInfoDeps,
   TOAST_FRAME,
   TOAST_OPENING,
+  TOAST_PART_MARK,
   TOAST_VIEW,
   ToastBox,
+  ToastContent,
   ToastRecord,
   ToastView,
   ToastWindow,
@@ -1625,6 +1878,7 @@ export {
   batteryReportOf,
   boxRootOf,
   buttonCodesFrom,
+  clashes,
   classAritiesOf,
   classMapOf,
   classMapsOf,
@@ -1633,6 +1887,8 @@ export {
   classesOver,
   clientAddressesOver,
   clientBuildOf,
+  clientMountsOver,
+  clientPagesOver,
   clientReactOver,
   clientTextOf,
   clientTextsOver,
@@ -1646,6 +1902,8 @@ export {
   contextScope,
   controllersOver,
   criterionPasses,
+  currentPlayersOf,
+  currentPlayersOver,
   dataProvidedAbove,
   descriptorCode,
   descriptorShape,
@@ -1653,6 +1911,8 @@ export {
   documentHasRecord,
   downloadItemOf,
   downloadQueueOver,
+  drawToast,
+  drawingOf,
   elementsIn,
   enumKeys,
   evaluateCheap,
@@ -1660,6 +1920,7 @@ export {
   fingerprintOf,
   firstHostNode,
   focusAppRoot,
+  focusNodeOf,
   followDocument,
   followSpace,
   followStylesheets,
@@ -1676,6 +1937,7 @@ export {
   innerOf,
   innerSlot,
   isAppId,
+  isClientPath,
   isDocumentLike,
   isElement,
   isInstance,
@@ -1685,6 +1947,7 @@ export {
   isOfType,
   isPlainObject,
   isWindowLike,
+  keeperOver,
   keyedListOf,
   kindOf,
   knownAccountOf,
@@ -1695,9 +1958,12 @@ export {
   memoizedListOf,
   menuListOf,
   menuPartsOf,
+  mountRootAbove,
   mountedCount,
   mountedRecords,
   mountedTypes,
+  nativeFocusOver,
+  nativeToasterOver,
   nativeToastsOver,
   navigationNodeOf,
   notificationStoreOf,
@@ -1733,6 +1999,7 @@ export {
   roamingStorageOver,
   rootCommitted,
   rootContainersOf,
+  routerIn,
   screenshotOf,
   screenshotsOver,
   settingsOver,

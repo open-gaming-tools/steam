@@ -209,7 +209,12 @@ describe("the reader", () => {
       "controls.SliderRow",
       "controls.TextInput",
     ]);
-    expect(lineOf(client, "controls.SliderRow").verifiedBuilds).toEqual(["1795567705"]);
+    for (const path of ["controls.ActionButton", "controls.SliderRow"])
+      expect(lineOf(client, path).verifiedBuilds).toEqual([
+        "1795567705",
+        "1797808375",
+        "1797911173",
+      ]);
     const picker = lineOf(client, "choice.PickerRow");
     expect(picker).toMatchObject({ reason: "unverified", readsLeft: 0, verifiedBuilds: [] });
     expect(picker.detail).toContain("1 of 2 types that passed");
@@ -373,6 +378,16 @@ describe("the reader", () => {
       // The components are read on a build no record names.
       expect(other.map.focus?.FocusTarget).toBe(FocusTarget);
     }
+  });
+
+  it("takes the build from the system's details when the user agent names none", async () => {
+    mountClient(null);
+    const unnamed = "Mozilla/5.0 (X11; Linux x86_64; Valve Steam Client/default/0) Chrome/126.0";
+    const system = () => ({ steamVersion: Number(BUILD), osVariantId: "steamdeck" });
+    const client = reader({ scope: { ...scopeOver(unnamed), system } });
+    const report = await client.read();
+    expect(report).toMatchObject({ build: BUILD });
+    expect(client.map.focus?.buttonCodes).toEqual(RECORDED_CODES);
   });
 
   it("names every member of the table, withheld ones with their reason", async () => {

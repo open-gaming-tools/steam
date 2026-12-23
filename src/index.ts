@@ -7,8 +7,11 @@ import { type Battery, batteryOver } from "./battery";
 import { type ClientAddresses, clientAddressesOver } from "./client-addresses";
 import { type ClientClasses, classesOver } from "./client-classes";
 import { type ClientLookReader, lookOver } from "./client-look";
+import { type ClientMounts, clientMountsOver } from "./client-mounts";
+import { type ClientPages, type ClientPagesDeps, clientPagesOver } from "./client-pages";
 import { type ClientPlaces, placesOver } from "./client-places";
 import { type ClientReact, clientReactOver } from "./client-react";
+import { documentIn } from "./client-router";
 import { type ClientSettings, settingsOver } from "./client-settings";
 import { type ClientTexts, clientTextsOver } from "./client-texts";
 import { type ClientUi, type PluginRoot, readerOver } from "./client-ui";
@@ -19,7 +22,14 @@ import { type DownloadQueue, downloadQueueOver } from "./download-queue";
 import { type FriendStore, friendStoreOver } from "./friend-store";
 import type { OwnElement } from "./game-menu";
 import { type MainWindow, focusAppRoot, mainWindowOver } from "./main-window";
+import { type NativeFocus, nativeFocusOver } from "./native-focus";
+import {
+  type CurrentPlayers,
+  type CurrentPlayersFetch,
+  currentPlayersOver,
+} from "./current-players";
 import { type NativeToasts, nativeToastsOver } from "./native-toasts";
+import { type NativeToaster, nativeToasterOver } from "./native-toaster";
 import { type OnScreenKeyboard, onScreenKeyboardOver } from "./on-screen-keyboard";
 import { type QuickAccessSections, sectionsOver } from "./quick-access-sections";
 import { type QuickAccessSpace, followSpace, spaceOver } from "./quick-access-space";
@@ -29,6 +39,7 @@ import { contextScope, globalObject, timerAfter } from "./scope";
 import { type Screenshots, screenshotsOver } from "./screenshots";
 import { type SideMenus, sideMenusOver } from "./side-menus";
 import { type SystemInfoReader, systemInfoOver } from "./system-info";
+import type { NativeToasterClasses } from "./toast-drawing";
 import { TOAST_OPENING, toastWindowOf } from "./toast-window";
 import { rootContainersOf } from "./tree";
 
@@ -94,7 +105,23 @@ export type {
   RunningApp,
 } from "./app-lifecycle";
 export type { AppLaunch, AppLaunchRefusal } from "./app-launch";
-export type { AppAchievement, AppCopy, AppOverview, AppStore, AppStoreReport } from "./app-store";
+export type {
+  AppAchievement,
+  AppAchievementProgress,
+  AppCopy,
+  AppOverview,
+  AppStore,
+  AppStoreReport,
+} from "./app-store";
+export type {
+  CurrentPlayers,
+  CurrentPlayersAnswer,
+  CurrentPlayersFetch,
+  CurrentPlayersRead,
+  CurrentPlayersReadOptions,
+  CurrentPlayersRefusal,
+  CurrentPlayersReport,
+} from "./current-players";
 export type {
   AccountStore,
   AccountStoreReport,
@@ -114,7 +141,7 @@ export type {
   AppDetailsReport,
   AppDetailsStore,
 } from "./app-details";
-export type { AppArt, AppArtReader, ArtKind } from "./app-art";
+export { APP_ART_ORIGINS, type AppArt, type AppArtReader, type ArtKind } from "./app-art";
 export type { DownloadItem, DownloadQueue, DownloadQueueReport } from "./download-queue";
 export type {
   Friend,
@@ -135,6 +162,17 @@ export type {
   ToastFrame,
 } from "./native-toasts";
 export type {
+  NativeToaster,
+  NativeToasterClicks,
+  NativeToasterInput,
+  NativeToasterOutcome,
+  NativeToasterRefusal,
+  NativeToasterReport,
+  NativeToasterSend,
+  NativeToasterTicket,
+} from "./native-toaster";
+export type { NativeToasterClasses, NativeToasterLook } from "./toast-drawing";
+export type {
   KeyboardInput,
   KeyboardOpening,
   KeyboardRefusal,
@@ -152,6 +190,13 @@ export type {
   WindowMove,
   WindowMoveRefusal,
 } from "./main-window";
+export type {
+  NativeFocus,
+  NativeFocusMove,
+  NativeFocusMoveOptions,
+  NativeFocusRefusal,
+  NativeFocusReport,
+} from "./native-focus";
 export type {
   ClientReact,
   ClientReactDom,
@@ -171,9 +216,23 @@ export type {
   ClientFocusLook,
   ClientLook,
   ClientLookReader,
+  ClientNewBadgeLook,
   ClientToggleLook,
 } from "./client-look";
 export type { RoamingStorage, RoamingStorageReport } from "./roaming-storage";
+export type {
+  ClientPage,
+  ClientPageState,
+  ClientPages,
+  ClientPagesReport,
+  ClientPageFrame,
+} from "./client-pages";
+export type {
+  ClientMount,
+  ClientMountState,
+  ClientMounts,
+  ClientMountsReport,
+} from "./client-mounts";
 export type {
   ClientSettings,
   ClientSettingsReport,
@@ -443,7 +502,7 @@ export interface AppArtOptions extends ClientStoreOptions {
 
 /**
  * Makes a reader of where an app's art loads from, in the order the client's library tries it,
- * and of the notice that one app's art changed.
+ * and of the notice that one app's art changed, told once the art's fields have settled.
  *
  * @example
  * ```ts
@@ -463,6 +522,7 @@ export function createAppArt(options: AppArtOptions = {}): AppArtReader {
     assets: (appId) => details.details(appId)?.assets,
     overviewChanges: apps.subscribe,
     later: contextScope(options).later,
+    after: timerAfter,
   });
 }
 
@@ -597,6 +657,58 @@ export function createMainWindow(options: ClientStoreOptions = {}): MainWindow {
 }
 
 /**
+ * Makes the controller's native focus: it moves the focus to an element in any of the client's
+ * documents through the navigation node the client keeps for it, tells whether an element has the
+ * focus and which element has it. Only the mechanism: when and where to move the focus, a memory of
+ * where it was and the scrolling are the caller's. A move answers `{ ok: true }` only when the focus
+ * is then on the element; otherwise it says why (`detached`, `not-focusable`, `refused`,
+ * `not-held`).
+ *
+ * @example
+ * ```ts
+ * const focus = createNativeFocus();
+ * focus.focus(button); // { ok: true }
+ * focus.holds(button); // true
+ * focus.current(button.ownerDocument); // button
+ * ```
+ * @since 0.6.0
+ */
+export function createNativeFocus(options: ClientStoreOptions = {}): NativeFocus {
+  return nativeFocusOver({ global: options.global ?? globalObject() });
+}
+
+/**
+ * What `createCurrentPlayers` takes; every option may be left out.
+ * @since 0.6.0
+ */
+export interface CurrentPlayersOptions {
+  /** The function that asks Steam; the global `fetch` by default. A host whose page cannot ask
+   *  Steam across origins passes one that asks from outside the page. */
+  readonly fetch?: CurrentPlayersFetch;
+}
+
+/**
+ * Makes a reader of how many people play an app on Steam right now, from Steam's public Web API
+ * (`ISteamUserStats/GetNumberOfCurrentPlayers`, no key). Each read is one ask; it keeps nothing
+ * between reads and asks nothing by itself, so how often to ask and what to keep are yours. A read
+ * answers `{ ok: true, count }` or why there is no count (`bad-app`, `unreachable`, `refused`,
+ * `no-count`). It counts Steam apps only.
+ *
+ * @example
+ * ```ts
+ * const players = createCurrentPlayers();
+ * await players.read(620); // { ok: true, count: 4512 }
+ * ```
+ * @since 0.6.0
+ */
+export function createCurrentPlayers(options: CurrentPlayersOptions = {}): CurrentPlayers {
+  const global = globalObject() as { fetch?: CurrentPlayersFetch };
+  const fetch =
+    options.fetch ?? (typeof global.fetch === "function" ? global.fetch.bind(global) : undefined);
+  return currentPlayersOver({ fetch });
+}
+
+/**
  * What `createSideMenus` takes; every option may be left out.
  * @since 0.4.0
  */
@@ -649,7 +761,8 @@ export function createOnScreenKeyboard(options: ClientStoreOptions = {}): OnScre
 export interface NativeToastsOptions extends ClientStoreOptions {
   /** The document of the client's shared context, whose tree draws the toast window. */
   readonly document?: Document;
-  /** The client's user agent, which names its build and device; the global one by default. */
+  /** The client's user agent, which names its build and device; the global one by default. When
+   *  it names neither, the system's details the client gives name them. */
   readonly userAgent?: string;
 }
 
@@ -680,6 +793,56 @@ export function createNativeToasts(options: NativeToastsOptions = {}): NativeToa
     window: () => toastWindowOf(global, roots(), scope.document),
     after: timerAfter,
     start: Math.floor(Math.random() * TOAST_OPENING.ids.size),
+  });
+}
+
+/**
+ * What `createNativeToaster` takes; every option may be left out.
+ * @since 0.6.0
+ */
+export interface NativeToasterOptions extends NativeToastsOptions {
+  /**
+   * The native toasts to hand each toast to; made over the other options by default. Give the
+   * ones you already show toasts with, so that they and the toaster take turns.
+   */
+  readonly toasts?: NativeToasts;
+  /** At most this many toasts wait their turn; the oldest goes when one more comes. Five by default. */
+  readonly waitingMax?: number;
+  /**
+   * Class names of the client's own toast to draw with first, when you know them; used only once
+   * the toast window's stylesheets name them all and they paint a panel there.
+   */
+  readonly classes?: NativeToasterClasses;
+}
+
+/**
+ * Makes a toaster that draws a plugin's toast for it in the client's own toast window: a title, a
+ * body under it and a logo, in the client's look when its class names are found there and in a
+ * close look otherwise, with a press that calls you back. Toasts wait their turn in a short queue
+ * and are handed to the client one at a time, in order, once its toast window is idle. Nothing is
+ * asked of the client until the first toast.
+ *
+ * @example
+ * ```ts
+ * const toaster = createNativeToaster();
+ * const sent = toaster.toast({
+ *   title: "Library synced",
+ *   body: "12 games updated",
+ *   logo: "https://example.com/logo.png",
+ *   onClick: () => openMyPage(),
+ * });
+ * if (sent.ok) console.log(await sent.outcome); // "shown", "unknown", "failed" or "dropped"
+ * else console.log(sent.reason);
+ * toaster.stop(); // when the plugin unloads
+ * ```
+ * @since 0.6.0
+ */
+export function createNativeToaster(options: NativeToasterOptions = {}): NativeToaster {
+  return nativeToasterOver({
+    toasts: options.toasts ?? createNativeToasts(options),
+    after: timerAfter,
+    waitingMax: options.waitingMax,
+    classes: options.classes,
   });
 }
 
@@ -771,8 +934,9 @@ export interface ClientLookOptions extends ClientStoreOptions {
  * controller's focus, as CSS values to dress your own pieces like the client's. Each read draws
  * samples with the client's own classes in the document, out of sight, reads their computed
  * styles and takes them out, so any stylesheet the document holds counts, with or without such
- * an element of the client's on screen. {@link ClientLookReader.subscribe} tells the new look
- * after the document's stylesheets change.
+ * an element of the client's on screen. Only the corner of the badge on a game new to the library
+ * is read from the client's own badge, while the document shows one.
+ * {@link ClientLookReader.subscribe} tells the new look after the document's stylesheets change.
  *
  * @example
  * ```ts
@@ -982,4 +1146,83 @@ export interface CompatibilityMarkOptions {
  */
 export function createCompatibilityMark(options: CompatibilityMarkOptions = {}): CompatibilityMark {
   return compatibilityMarkOver({ scope: contextScope(options), pluginRoot: options.pluginRoot });
+}
+
+/**
+ * What `createClientPages` and `createClientMounts` take.
+ * @since 0.6.0
+ */
+export interface ClientTreeOptions {
+  /**
+   * The React your pages and components are drawn with. It has to be the client's own, the one
+   * the client draws with: with any other copy React refuses the elements in the client's tree.
+   */
+  readonly react: unknown;
+  /**
+   * The object the client keeps its main window and its document on; the global one by default.
+   */
+  readonly global?: object;
+}
+
+function treeDeps(options: ClientTreeOptions): ClientPagesDeps {
+  const global = options.global ?? globalObject();
+  const scope = contextScope({ document: documentIn(global) });
+  const main = mainWindowOver({ global });
+  return {
+    react: options.react,
+    document: scope.document,
+    main: () => main.view()?.document,
+    moves: main.subscribe,
+    follow: followDocument,
+    after: timerAfter,
+    later: scope.later,
+    now: scope.now,
+    clock: () => Date.now(),
+    tie: Math.random(),
+  };
+}
+
+/**
+ * Makes pages of your own on the client's router, and frames around the client's own pages. A page
+ * goes on a path the client does not have, drawn with the client's React, and
+ * `createMainWindow().open(path)` then shows it; a frame gets the page the client draws at one of
+ * its paths and answers the page to draw in its place. Both wait for the router when it is not
+ * found yet, come back when the client makes its list of routes anew, and leave the client as it
+ * was once taken off. Nothing is read until the first `page`, `frame` or `report`.
+ *
+ * @example
+ * ```tsx
+ * const pages = createClientPages({ react: React });
+ * const page = pages.page("/my-plugin", () => <MyPage />); // "added", or "waiting" for the router
+ * createMainWindow().open("/my-plugin");
+ * const home = pages.frame("/library/home", (page) => <MyHome>{page as React.ReactNode}</MyHome>);
+ * const stop = pages.subscribe(() => console.log(page.state(), home.state()));
+ * pages.stop(); // every page and frame off
+ * stop();
+ * ```
+ * @since 0.6.0
+ */
+export function createClientPages(options: ClientTreeOptions): ClientPages {
+  return clientPagesOver(treeDeps(options));
+}
+
+/**
+ * Makes components of your own kept mounted in the client's main tree while your plugin runs,
+ * drawn with the client's React. From there a component can carry portals to elements of the
+ * client's in any of its documents, where the client's React DOM makes no roots. A mount waits for
+ * its place when it is not found yet, comes back when the client makes that place's list anew, and
+ * leaves nothing once taken off. Nothing is read until the first `keep` or `report`.
+ *
+ * @example
+ * ```tsx
+ * const mounts = createClientMounts({ react: React });
+ * const portals = mounts.keep("my-plugin.portals", () => <MyPortals />);
+ * const stop = mounts.subscribe(() => console.log(portals.state())); // "waiting", then "mounted"
+ * mounts.stop();
+ * stop();
+ * ```
+ * @since 0.6.0
+ */
+export function createClientMounts(options: ClientTreeOptions): ClientMounts {
+  return clientMountsOver(treeDeps(options));
 }

@@ -256,6 +256,67 @@ describe("the app store reader", () => {
     expect(apps.report()).toMatchObject({ achievements: true, lookup: true, listed: 1 });
   });
 
+  it("reads each achievement's details where the client's answer holds them", () => {
+    const answer = {
+      data: {
+        rgAchievements: [
+          {
+            bAchieved: true,
+            strID: "ACH_WIN",
+            strName: "Winner",
+            strDescription: "Win once",
+            strImage: "https://example.invalid/win.jpg",
+            bHidden: false,
+            rtUnlocked: 1734700000,
+            flAchieved: 12.5,
+            flMinProgress: 0,
+            flMaxProgress: 0,
+            flCurrentProgress: 0,
+          },
+          {
+            bAchieved: false,
+            strID: "ACH_COLLECT",
+            bHidden: true,
+            rtUnlocked: 0,
+            flAchieved: 140,
+            flMinProgress: 0,
+            flMaxProgress: 50,
+            flCurrentProgress: 12,
+          },
+          { bAchieved: false, strName: "", rtUnlocked: 1.5, flAchieved: "3" },
+        ],
+      },
+    };
+    expect(achievementsOf(answer)).toEqual([
+      {
+        achieved: true,
+        id: "ACH_WIN",
+        name: "Winner",
+        description: "Win once",
+        image: "https://example.invalid/win.jpg",
+        hidden: false,
+        unlockedAt: 1734700000,
+        globalPercent: 12.5,
+      },
+      {
+        achieved: false,
+        id: "ACH_COLLECT",
+        hidden: true,
+        progress: { current: 12, min: 0, max: 50 },
+      },
+      { achieved: false },
+    ]);
+  });
+
+  it("gives no share of players while the client gives every achievement of the app 0", () => {
+    const unfetched = {
+      data: { rgAchievements: [{ bAchieved: true, flAchieved: 0 }, { flAchieved: 0 }] },
+    };
+    expect(achievementsOf(unfetched)).toEqual([{ achieved: true }, { achieved: false }]);
+    const fetched = { data: { rgAchievements: [{ flAchieved: 0 }, { flAchieved: 4.5 }] } };
+    expect(achievementsOf(fetched)?.map((one) => one.globalPercent)).toEqual([0, 4.5]);
+  });
+
   it("answers no achievements when the client has none to give", async () => {
     const failing = standIn([overview()], {
       GetMyAchievementsForApp: () => Promise.reject(new Error("offline")),

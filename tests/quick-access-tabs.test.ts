@@ -164,6 +164,22 @@ describe("the Quick Access tabs", () => {
     expect(after.navigation.context).toBe(top.navigation.context);
   });
 
+  it("takes no section of any copy for a row, and puts the top point at the client's first", async () => {
+    mountClient(quickAccessPanel().draw({ mounted: [0, 5] }));
+    const places = reader();
+    await places.read();
+    const tabs = places.quickAccessTabs;
+    const before = rowsOf(tabs?.rows("performance") ?? "gone");
+    const section = document.createElement("div");
+    section.setAttribute(SECTION_MARK, "performance/top");
+    section.innerHTML = "<p>s</p>";
+    before.holder.insertBefore(section, before.rows[1] ?? null);
+    const rows = rowsOf(tabs?.rows("performance") ?? "gone");
+    expect(rows.rows).toEqual(before.rows);
+    expect(pointOf(tabs?.anchor("performance", "top")).before).toBe(before.rows[1]);
+    section.remove();
+  });
+
   it("gives the same point while the tab is unchanged, and changes nothing", async () => {
     const panel = quickAccessPanel();
     mountClient(panel.draw({ mounted: [0, 5] }));
