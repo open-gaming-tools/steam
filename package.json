@@ -1,6 +1,6 @@
 {
   "name": "@open-gaming-tools/steam",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "Finds the Steam client's own UI components, its Quick Access panel's box and its game menu's parts by reading the React tree the client has mounted, and reads the client's stores and state, for any plugin that draws in the client.",
   "type": "module",
   "main": "./dist/index.cjs",

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.0 - 2026-12-23
+
+- Client pages, a native toaster and the origins of an app's art
+
 ## 0.5.0 - 2026-12-20
 
 - Read the client's look and tell when its stylesheets change
