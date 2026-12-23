@@ -1,3 +1,5 @@
+import { setFlagsFromString } from "node:v8";
+import { runInNewContext } from "node:vm";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { APP_ART_ORIGINS, appArtOf, appArtOver } from "../src/app-art";
 import type { AppAssets } from "../src/app-details";
@@ -100,7 +102,7 @@ describe("the origins of an app's art", () => {
 });
 
 // A reader over invented overviews, with the client's notice, the tasks left for later and the
-// clock all in the test's hands.
+// clock all in the test's hands. As the client does, the notice tells once as it is registered.
 function following() {
   const overviews = new Map<number, AppOverview>([
     [620, overview],
@@ -117,8 +119,10 @@ function following() {
       return overviews.get(appId);
     },
     assets: () => undefined,
-    overviewChanges: (listener) => {
+    overviewChanges: (listener, registered) => {
       heard.push(listener);
+      registered();
+      listener();
       return () => counts.stopped++;
     },
     later: (task) => later.push(task),
@@ -152,6 +156,37 @@ function following() {
     pass(5000);
   };
   return { reader, overviews, heard, due, counts, tell, nextTask, pass, settle };
+}
+
+// The art of one app over a client that keeps its overview notice for good: it hands back nothing
+// to take the notice off, and calls it when the test says.
+function overKeptNotice() {
+  const kept: (() => void)[] = [];
+  const app = { appid: 620, local_cache_version: 41, custom_images_found: 32 };
+  const global = {
+    appStore: { m_mapApps: new Map([[0, app]]), GetAppOverviewByAppID: () => app },
+    SteamClient: {
+      Apps: {
+        RegisterForAppOverviewChanges: (listener: () => void) => void kept.push(listener),
+      },
+    },
+  };
+  vi.useFakeTimers();
+  onTestFinished(() => void vi.useRealTimers());
+  const art = createAppArt({ global });
+  let told = 0;
+  return {
+    kept,
+    subscribe: () => art.subscribe(620, () => told++),
+    change: () => Object.assign(app, { rt_custom_image_mtime: 78 }),
+    tell: () => kept[0]?.(),
+    // The tasks due now, then how often the art was told and the tasks left once they are over.
+    settle: () => {
+      const due = vi.getTimerCount();
+      vi.advanceTimersByTime(5000);
+      return { due, told, left: vi.getTimerCount() };
+    },
+  };
 }
 
 describe("the user's own art as it changes", () => {
@@ -224,6 +259,27 @@ describe("the notice that an app's art changed", () => {
     settle();
     settle();
     expect(told).toEqual([620]);
+  });
+
+  it("takes the client's call at the registration as the art to start from, with no reads after it", () => {
+    const { reader, overviews, counts, due, nextTask, settle } = following();
+    let told = 0;
+    overviews.set(620, header);
+    reader.subscribe(620, () => told++);
+    nextTask();
+    expect([counts.reads, due.size, told]).toEqual([2, 0, 0]);
+    overviews.set(620, overview);
+    settle();
+    expect(told).toBe(1);
+  });
+
+  it("takes the client's call at a registration made again as the art to start from too", () => {
+    const { reader, due, nextTask } = following();
+    let told = 0;
+    reader.subscribe(620, () => told++)();
+    reader.subscribe(620, () => told++);
+    nextTask();
+    expect([due.size, told]).toEqual([0, 0]);
   });
 
   it("tells a change the overview holds at the notice right after the notice's task", () => {
@@ -418,12 +474,82 @@ describe("the art reader", () => {
     ]);
     let told = 0;
     art.subscribe(620, () => told++);
+    // The client's call as the notice is registered, then the change.
+    heard[0]?.();
+    vi.advanceTimersByTime(5000);
+    expect(vi.getTimerCount()).toBe(0);
     heard[0]?.();
     app.rt_custom_image_mtime = 78;
     vi.advanceTimersByTime(100);
     expect(told).toBe(1);
     vi.advanceTimersByTime(5000);
     expect([told, vi.getTimerCount()]).toEqual([1, 0]);
+  });
+
+  it("leaves the client a notice that holds no reader, list or listener once the last one left", async () => {
+    setFlagsFromString("--expose-gc");
+    const collect = runInNewContext("gc") as () => void;
+    const kept: (() => void)[] = [];
+    const app = { appid: 620, local_cache_version: 41 };
+    let global: object | undefined = {
+      appStore: { m_mapApps: new Map([[0, app]]), GetAppOverviewByAppID: () => app },
+      SteamClient: {
+        Apps: {
+          RegisterForAppOverviewChanges: (listener: () => void) => void kept.push(listener),
+        },
+      },
+    };
+    let listener: (() => void) | undefined = () => {};
+    let art: ReturnType<typeof createAppArt> | undefined = createAppArt({ global });
+    const refs = [new WeakRef(global), new WeakRef(listener), new WeakRef(art)];
+    let stop: (() => void) | undefined = art.subscribe(620, listener);
+    kept[0]?.();
+    stop();
+    [global, listener, art, stop] = [undefined, undefined, undefined, undefined];
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    collect();
+    expect(refs.map((ref) => ref.deref())).toEqual([undefined, undefined, undefined]);
+    expect(kept).toHaveLength(1);
+    expect(() => kept[0]?.()).not.toThrow();
+  });
+
+  it("takes the notice after a registration the client kept as a change, with its reads", () => {
+    const { kept, subscribe, change, tell, settle } = overKeptNotice();
+    const stop = subscribe();
+    tell();
+    stop();
+    subscribe();
+    change();
+    tell();
+    // The task after the notice and the first read are due.
+    expect(settle()).toEqual({ due: 2, told: 1, left: 0 });
+    expect(kept).toHaveLength(1);
+  });
+
+  it("takes the notice as a change when nobody stayed for the client's first call", () => {
+    const { subscribe, change, tell, settle } = overKeptNotice();
+    subscribe()();
+    tell();
+    subscribe();
+    change();
+    tell();
+    expect(settle()).toEqual({ due: 2, told: 1, left: 0 });
+  });
+
+  it("tells nobody of the client's first call when it comes after a listener came back", () => {
+    const { subscribe, tell, settle } = overKeptNotice();
+    subscribe()();
+    subscribe();
+    tell();
+    expect(settle()).toMatchObject({ told: 0, left: 0 });
+  });
+
+  it("tells a change made before the client's first call, with its reads", () => {
+    const { subscribe, change, tell, settle } = overKeptNotice();
+    subscribe();
+    change();
+    tell();
+    expect(settle()).toEqual({ due: 2, told: 1, left: 0 });
   });
 
   it("gives only the store's art where the client holds nothing", () => {

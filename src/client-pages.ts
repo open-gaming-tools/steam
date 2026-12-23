@@ -84,7 +84,7 @@ export interface ClientPages {
    * Never throws.
    */
   frame(path: string, frame: ClientPageFrame): ClientPage;
-  /** Tells when any page's state may have changed; answers the remover. */
+  /** Tells once after a task in which a page's state changed; answers the remover. */
   subscribe(listener: () => void): () => void;
   /** What the reader finds now. */
   report(): ClientPagesReport;
@@ -173,6 +173,7 @@ interface State {
   keeper: Keeper;
   seq: number;
   told: string;
+  telling: boolean;
 }
 
 const PATH = /^\/$|^(\/[^/\s?#]+)+\/?$/;
@@ -419,12 +420,15 @@ function purge(s: State): void {
 const snapshotOf = (s: State): string => s.entries.map((e) => `${e.path} ${stateOf(e)}`).join("\n");
 
 // Listeners are told after the current task, so one that adds or removes a page runs outside the
-// settling that told it.
+// settling that told it, and once for every change made in that task.
 function tellChanges(s: State): void {
-  const now = snapshotOf(s);
-  if (now === s.told) return;
-  s.told = now;
+  if (s.telling || snapshotOf(s) === s.told) return;
+  s.telling = true;
   s.deps.later(() => {
+    s.telling = false;
+    const now = snapshotOf(s);
+    if (now === s.told) return;
+    s.told = now;
     for (const listener of Array.from(s.listeners)) quietly(listener);
   });
 }
@@ -536,6 +540,7 @@ export function clientPagesOver(deps: ClientPagesDeps): ClientPages {
     ours: new WeakSet(),
     seq: 0,
     told: "",
+    telling: false,
   } as unknown as State;
   s.keeper = keeperOver({
     document: deps.document,

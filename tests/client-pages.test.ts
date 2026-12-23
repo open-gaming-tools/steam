@@ -205,6 +205,25 @@ describe("pages of your own on the client's router", () => {
     made.act(() => pages.stop());
     expect(heard).toHaveBeenCalledTimes(1);
   });
+  it("tells its listeners once for the changes made in one task", () => {
+    clientWithRouter("/library");
+    const made = harness();
+    const pages = clientPagesOver(made.deps);
+    const heard = vi.fn(() => pages.report());
+    pages.subscribe(heard);
+    made.act(() => {
+      const first = pages.page("/first", Mine);
+      pages.page("/second", Mine);
+      pages.frame("/library", prefixed("A "));
+      first.remove();
+    });
+    expect(heard).toHaveBeenCalledTimes(1);
+    made.act(() => {
+      const gone = pages.page("/gone", Mine);
+      gone.remove();
+    });
+    expect(heard).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe("frames around the client's pages", () => {

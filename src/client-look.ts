@@ -117,7 +117,13 @@ export interface ClientLook {
  * @since 0.5.0
  */
 export interface ClientLookReader {
-  /** Reads the look now; empty without a document or with nothing read. It never throws. */
+  /**
+   * Reads the look now; empty without a document or with nothing read. It never throws. The first
+   * read in a document goes through every rule of its stylesheets and is the costly one; later
+   * reads keep what each sheet holds and go through only a sheet that is new or whose rules grew
+   * or shrank. Read the look once and keep it, with `subscribe` for its changes, rather than for
+   * each card or each draw.
+   */
   read(): ClientLook;
   /**
    * Tells `listener` the look read after the document's stylesheets change, when it differs from

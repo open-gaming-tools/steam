@@ -199,16 +199,51 @@ place is absent, by the same reasons, and the client builds its reading was veri
 ## Quick Access sections
 
 To put a node of your own at an anchor of a client tab, without following the panel yourself,
-hand the places reader, the client's React and a way to make one of its roots to
-`createQuickAccessSections`:
+hand the places reader, the client's React and a way to make a root in an element, with `render`
+and `unmount`, to `createQuickAccessSections`. The client's React DOM makes no roots on the builds
+that load as modules, so a root there is a portal carried by a component kept in the client's tree
+([A component in the client's tree](#a-component-in-the-clients-tree)):
 
 ```tsx
-import { createClientPlaces, createQuickAccessSections } from "@open-gaming-tools/steam";
+import {
+  createClientMounts,
+  createClientPlaces,
+  createClientReact,
+  createQuickAccessSections,
+} from "@open-gaming-tools/steam";
+
+const dom = createClientReact().dom();
+const drawn = new Map<Element, React.ReactNode>();
+const heard = new Set<() => void>();
+let version = 0;
+const redraw = () => {
+  version++;
+  for (const listener of heard) listener();
+};
+const listen = (listener: () => void) => {
+  heard.add(listener);
+  return () => void heard.delete(listener);
+};
+function Portals() {
+  React.useSyncExternalStore(listen, () => version);
+  return [...drawn].map(([element, node], at) => dom?.createPortal(node, element, String(at)));
+}
+const mounts = createClientMounts({ react: React });
+mounts.keep("my-plugin.sections", () => <Portals />);
 
 const sections = createQuickAccessSections({
   places: createClientPlaces(),
   react: React,
-  root: (element) => ReactDOM.createRoot(element),
+  root: (element) => ({
+    render: (node: React.ReactNode) => {
+      drawn.set(element, node);
+      redraw();
+    },
+    unmount: () => {
+      drawn.delete(element);
+      redraw();
+    },
+  }),
 });
 sections.offer("quick-settings", "top"); // true, or why not
 sections.draw("quick-settings", "top", <MyRows />);
@@ -360,9 +395,8 @@ import { createNativeToasts } from "@open-gaming-tools/steam";
 const toasts = createNativeToasts();
 const sent = toasts.show({ title: "Library synced", key: "sync-42" }, (frame) => {
   // An element of the package's own, over the client's toast, in the toast window's document.
-  const root = createRoot(frame.element);
-  root.render(<MyToast title="Library synced" />);
-  return () => root.unmount();
+  frame.element.textContent = "Library synced";
+  return () => frame.element.replaceChildren();
 });
 if (sent.ok) await sent.outcome; // "shown", "unknown" or "failed"
 ```
@@ -421,8 +455,10 @@ optionally `logo`, `title` and `body`), else the class names on the client's own
 each used only once the toast window's stylesheets name them and they paint a panel there. Without
 them it falls back to inline styles close to the client's toast: a dark rounded panel, a white
 title and a grey body clamped to two lines. `report().look` says which one the last toast took:
-`given`, `client` or `fallback`. Pass `draw` to draw a toast yourself instead; `onClick` still
-works.
+`given`, `client` or `fallback`. For the kind of notification the toasts hand the client, its own
+toast element is an empty, clear box whose class paints nothing, so without `classes` the look is
+`fallback`; `client` is there for a build whose toast element paints a panel. Pass `draw` to draw
+a toast yourself instead; `onClick` still works.
 
 With `onClick`, the frame takes presses: a pointer press, or Enter or Space when it has the focus.
 The first press calls `onClick` once and ends the toast. The toaster does not take the focus, and
@@ -601,10 +637,19 @@ images the client says it found, at the time they last changed; then the client'
 version; then the store's, at the time its art changed. `header2x` is the header drawn large: the
 store's file at twice the size comes before the rest. The details' file names and hero address
 count once the client has loaded them, so ask for the details first where they matter. A shortcut
-the user added gets no store address. `subscribe()` tells the listeners of one app once what that
+the user added gets no store address. `art()` is the art of an app of the library: an item the
+client shows from the store, as in the Home's store blocks, carries its own art addresses, which
+`art()` does not build. `subscribe()` tells the listeners of one app once what that
 app's art is made from has changed and settled. The client may write those fields a moment after it
 says an overview changed, as when the user sets a first image of their own; one change is told
-once, when `art()` already gives the new addresses.
+once, when `art()` already gives the new addresses. The client also tells its overview notice once
+as it is registered, with every overview: that first notice is the art the listeners start from and
+brings no reads after it, unless the art moved between `subscribe()` and the notice, which is then
+told like any other change. The client gives no way to take that registration off, so it stays until
+the client restarts; once the last listener of the reader leaves, the function the client keeps
+reaches nothing of the reader, no list and no listener, and no timer or read is left. A listener
+that comes after that reuses the same registration, which the client does not call again, so the
+next notice is a change like any other.
 
 `APP_ART_ORIGINS` gives, as data, the origins every one of those addresses starts with: `client`,
 the client's own, where the user's images and the client's copies load from, and `store`, the
@@ -844,7 +889,9 @@ origins; a host that can ask from outside the page passes its own function as `f
 A plugin that is not handed the client's React can read it, and React DOM with it, where the page
 holds them on its global object (`SP_REACT`, `SP_REACTDOM`). The client's builds that load as
 modules do not set them; they are there when something else loaded in the page put them there, and
-the reader says `not-held` when nothing did:
+the reader says `not-held` when nothing did. On those builds, with no host and nothing else in the
+page, there is no React to read: the router and the mount root are found, but pages, mounts and
+sections draw nothing until a host hands its plugins the client's React.
 
 ```ts
 import { createClientReact } from "@open-gaming-tools/steam";
@@ -1016,6 +1063,12 @@ transparent; the root's `--font-family`, `--control-radius` and `--radius-sm` gi
 and `radius` when no sample does. Rules that hold only inside another of the client's elements do
 not reach the samples. Pass the document of the window you draw in; by default it is the main
 window's.
+
+The first read in a document goes through every rule of its stylesheets to know the class names
+they use and their keyframes, and keeps that for each sheet, so it is the costly one; later reads
+go through only a sheet that is new or whose list of rules grew or shrank. A sheet that swaps rules
+without changing their count keeps what was read from it. Read the look once and keep it, with
+`subscribe` for its changes, rather than reading it for each card or each draw.
 
 `newBadge` is the one piece read from the client's own element: the badge the client puts on the
 card of a game new to the library, on the Home's row of games and in the Library. A read takes the

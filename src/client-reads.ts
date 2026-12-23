@@ -83,6 +83,17 @@ export function quietly(call: () => unknown): void {
 export interface Registration {
   readonly removable: boolean;
   off(): void;
+  /** For one the client keeps: whether what it hears reaches the function registered. */
+  hearing?(on: boolean): void;
+}
+
+type Heard = (...values: unknown[]) => void;
+
+// The function the client keeps: it reaches the slot's function while there is one, and nothing
+// else, so a registration the client never lets go holds nothing of the reader once cut.
+function relayOf(): { readonly slot: { to?: Heard }; readonly call: Heard } {
+  const slot: { to?: Heard } = {};
+  return { slot, call: (...values) => slot.to?.(...values) };
 }
 
 // The client's handles take a registration off by one of these names.
@@ -98,18 +109,23 @@ const unregisterOf = (handle: unknown) =>
 export function registerWith(
   holder: unknown,
   name: string,
-  heard: (...values: unknown[]) => void,
+  heard: Heard,
 ): Registration | undefined {
   if (!offers(holder, name)) return undefined;
+  const relay = relayOf();
+  relay.slot.to = heard;
   try {
     const handle: unknown = (memberOf(holder, name) as (...args: unknown[]) => unknown).call(
       holder,
-      heard,
+      relay.call,
     );
     const off = unregisterOf(handle);
     return {
       removable: offers(handle, off),
       off: () => quietly(() => callOf(handle, off)),
+      hearing: (on) => {
+        relay.slot.to = on ? heard : undefined;
+      },
     };
   } catch {
     return undefined;
@@ -150,10 +166,16 @@ export function listenWith(
     : { removable: false, off: () => {} };
 }
 
+// A registration the client keeps stops reaching the listeners while none is left.
+function hearAll(made: readonly Registration[], on: boolean): void {
+  for (const one of made) one.hearing?.(on);
+}
+
 /**
  * The listeners of one of the client's notices: the first one in starts the registrations, the
  * last one out ends them. A registration the client gives no way to take off is kept for as long
- * as the reader lives and never made twice. A listener that throws stops nobody else.
+ * as the reader lives and never made twice. A listener that throws stops nobody else. `registered`
+ * is called when that subscribe made the client's registrations anew.
  */
 export function noticesOver<T>(start: (tell: (value: T) => void) => readonly Registration[]) {
   const listeners = new Set<(value: T) => void>();
@@ -162,17 +184,21 @@ export function noticesOver<T>(start: (tell: (value: T) => void) => readonly Reg
     for (const listener of Array.from(listeners)) quietly(() => listener(value));
   };
   const end = () => {
-    if (!made?.every((one) => one.removable)) return;
-    for (const one of made) one.off();
+    const all = made ?? [];
+    if (!all.every((one) => one.removable)) return hearAll(all, false);
+    for (const one of all) one.off();
     made = undefined;
   };
   const leave = (listener: (value: T) => void) => {
     if (listeners.delete(listener) && listeners.size === 0) end();
   };
   return {
-    subscribe(listener: (value: T) => void): () => void {
+    subscribe(listener: (value: T) => void, registered?: () => void): () => void {
+      const anew = made === undefined;
+      hearAll(made ?? [], true);
       made ??= start(tell);
       listeners.add(listener);
+      if (anew && made.length > 0) registered?.();
       return () => leave(listener);
     },
     /** How many registrations are live now. */

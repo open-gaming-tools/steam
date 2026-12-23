@@ -160,8 +160,15 @@ export function tabContentOf(panelRoot: unknown, key: number): Element | null {
   return found;
 }
 
+// Marks the element each section is drawn in, for sections from any copy of the package.
+export const SECTION_MARK = "data-quick-access-section";
+
+// A section a host drew among the rows is not one of the client's.
+const isClients = (element: Element): boolean => !element.hasAttribute(SECTION_MARK);
+
 /**
- * Down the single children of a tab's content to the first element with two or more.
+ * Down the single children of a tab's content to the first element with two or more; its rows
+ * leave out the sections drawn among them.
  * @category Quick Access tabs
  */
 export function tabRowsOf(content: Element): QuickAccessTabRows | null {
@@ -169,20 +176,14 @@ export function tabRowsOf(content: Element): QuickAccessTabRows | null {
   for (let depth = 0; depth < ROWS_DEPTH && at.childElementCount === 1; depth++)
     at = at.firstElementChild as Element;
   if (at.childElementCount < 2) return null;
-  return { holder: at, rows: Array.from(at.children) };
+  return { holder: at, rows: Array.from(at.children).filter(isClients) };
 }
-
-// Marks the element each section is drawn in, for sections from any copy of the package.
-export const SECTION_MARK = "data-quick-access-section";
 
 const holds = (row: Element | null, selector: string): boolean =>
   row?.querySelector(selector) != null;
 
 // A separator between rows holds nothing.
 const isEmpty = (element: Element): boolean => element.childNodes.length === 0;
-
-// A section a host drew among the rows is not one of the client's.
-const isClients = (element: Element): boolean => !element.hasAttribute(SECTION_MARK);
 
 function nextFilled(row: Element): Element | null {
   let next = row.nextElementSibling;

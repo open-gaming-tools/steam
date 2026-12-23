@@ -40,7 +40,7 @@ type AppArt = Readonly<Record<ArtKind, readonly string[]>>;
 interface AppArtDeps {
     readonly overview: (appId: number) => AppOverview | undefined;
     readonly assets: (appId: number) => AppAssets | undefined;
-    readonly overviewChanges: (listener: () => void) => () => void;
+    readonly overviewChanges: (listener: () => void, registered: () => void) => () => void;
     readonly later: (task: () => void) => void;
     readonly after: (ms: number, task: () => void) => () => void;
 }
@@ -150,7 +150,7 @@ interface AppStore {
     overviews(): readonly AppOverview[];
     tagName(tag: number): string | undefined;
     achievements(appId: number): Promise<readonly AppAchievement[] | undefined>;
-    subscribe(listener: () => void): () => void;
+    subscribe(listener: () => void, registered?: () => void): () => void;
     report(): AppStoreReport;
 }
 interface AppStoreDeps {

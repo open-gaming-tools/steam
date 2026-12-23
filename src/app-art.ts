@@ -23,13 +23,18 @@ export type AppArt = Readonly<Record<ArtKind, readonly string[]>>;
  * @since 0.4.0
  */
 export interface AppArtReader {
-  /** The app's art; a kind the client knows nothing of for the app holds only the store's. */
+  /**
+   * The art of an app the client's library knows; a kind the client knows nothing of for the app
+   * holds only the store's. An item the client shows from the store, outside the library, carries
+   * its own art addresses, which these are not.
+   */
   art(appId: number): AppArt;
   /**
    * Tells once each time the client changes the app's art, the user's own images or its copies,
    * when the fields the art is built from have settled, so {@link AppArtReader.art} gives the new
-   * art by then. The first listener registers with the client, the last one to leave takes the
-   * registration off.
+   * art by then. The first listener registers with the client and the last one to leave ends
+   * every read still due. The client gives no way to take its overview notice off, so the
+   * registration stays until the client restarts; once the last listener left it reaches nothing.
    */
   subscribe(appId: number, listener: () => void): () => void;
 }
@@ -43,8 +48,13 @@ export interface AppArtDeps {
   readonly overview: (appId: number) => AppOverview | undefined;
   /** The details the client has loaded for one app. */
   readonly assets: (appId: number) => AppAssets | undefined;
-  /** Tells each time the client says an overview changed. */
-  readonly overviewChanges: (listener: () => void) => () => void;
+  /**
+   * Tells each time the client says an overview changed; calls `registered` when it made a new
+   * registration with the client. The client tells once at each new registration, with every
+   * overview: the first notice after it is taken as the art the listeners start from, with no
+   * reads after it, unless the art moved or the last listener left before it.
+   */
+  readonly overviewChanges: (listener: () => void, registered: () => void) => () => void;
   /** Calls a task after the current one. */
   readonly later: (task: () => void) => void;
   /** Calls `task` after `ms` milliseconds; answers the call that cancels it. */
@@ -237,6 +247,9 @@ interface Followed {
  */
 export function appArtOver(deps: AppArtDeps): AppArtReader {
   const followed = new Map<number, Followed>();
+  // From a new registration with the client until the client's call at it is heard, or until
+  // nobody is left to hear it.
+  let registering = false;
   let stop: (() => void) | undefined;
   let cancel: (() => void) | undefined;
   const keyOf = (appId: number) => artKeyOf(deps.overview(appId), deps.assets(appId));
@@ -264,16 +277,24 @@ export function appArtOver(deps: AppArtDeps): AppArtReader {
   };
   const heard = () => {
     cancel?.();
-    read();
+    const first = registering;
+    registering = false;
+    // The first call brings no reads after it, unless the art moved since the listeners came.
+    if (!read() && first) return;
     // A change the overview already holds at the notice is told right after the notice's task.
     deps.later(read);
     readAgain(0, MOST_READS);
   };
+  const register = () =>
+    deps.overviewChanges(heard, () => {
+      registering = true;
+    });
   const end = () => {
     stop?.();
     cancel?.();
     stop = undefined;
     cancel = undefined;
+    registering = false;
   };
   const leave = (appId: number, listener: () => void) => {
     const one = followed.get(appId);
@@ -291,7 +312,7 @@ export function appArtOver(deps: AppArtDeps): AppArtReader {
       const one = followed.get(appId) ?? follow(appId);
       one.listeners.add(listener);
       followed.set(appId, one);
-      stop ??= deps.overviewChanges(heard);
+      stop ??= register();
       return () => leave(appId, listener);
     },
   };

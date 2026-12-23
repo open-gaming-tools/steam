@@ -24,7 +24,9 @@ export interface NativeToasterClasses {
 /**
  * The look the toaster's default drawing took: the class names you gave (`given`) or those on the
  * client's own toast element (`client`), each only once the toast window's stylesheets name them
- * and they paint a panel there; or inline styles close to the client's toast (`fallback`).
+ * and they paint a panel there; or inline styles close to the client's toast (`fallback`). For the
+ * kind of notification the toasts hand the client, its toast element paints nothing of its own,
+ * so without class names given the look is `fallback`.
  * @since 0.6.0
  */
 export type NativeToasterLook = "given" | "client" | "fallback";

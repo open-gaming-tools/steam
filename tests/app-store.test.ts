@@ -308,6 +308,15 @@ describe("the app store reader", () => {
     ]);
   });
 
+  it("gives no share of players while the client gives every achievement of the app 0", () => {
+    const unfetched = {
+      data: { rgAchievements: [{ bAchieved: true, flAchieved: 0 }, { flAchieved: 0 }] },
+    };
+    expect(achievementsOf(unfetched)).toEqual([{ achieved: true }, { achieved: false }]);
+    const fetched = { data: { rgAchievements: [{ flAchieved: 0 }, { flAchieved: 4.5 }] } };
+    expect(achievementsOf(fetched)?.map((one) => one.globalPercent)).toEqual([0, 4.5]);
+  });
+
   it("answers no achievements when the client has none to give", async () => {
     const failing = standIn([overview()], {
       GetMyAchievementsForApp: () => Promise.reject(new Error("offline")),

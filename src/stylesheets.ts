@@ -1,5 +1,8 @@
 // Reads of a document's stylesheets: the class names their selectors use and their keyframes. A
-// sheet of another origin keeps its rules to itself and is passed over.
+// sheet of another origin keeps its rules to itself and is passed over. Each sheet is gone through
+// once and what it holds is kept for it, so a later read costs no walk of its rules; a sheet the
+// document gets anew, or one whose list of rules grows or shrinks, is gone through again. A sheet
+// that swaps rules without changing their count keeps what was read from it.
 
 function rulesOf(sheet: CSSStyleSheet): ArrayLike<CSSRule> {
   try {
@@ -9,7 +12,7 @@ function rulesOf(sheet: CSSStyleSheet): ArrayLike<CSSRule> {
   }
 }
 
-// Every rule of the document's sheets, the ones held in other rules included.
+// Every rule of a sheet, the ones held in other rules included.
 function* rulesIn(rules: ArrayLike<CSSRule>): Generator<CSSRule> {
   for (const rule of Array.from(rules)) {
     yield rule;
@@ -18,20 +21,38 @@ function* rulesIn(rules: ArrayLike<CSSRule>): Generator<CSSRule> {
   }
 }
 
-function* documentRules(document: Document): Generator<CSSRule> {
-  for (const sheet of Array.from(document.styleSheets)) yield* rulesIn(rulesOf(sheet));
+interface SheetHolds {
+  readonly rules: number;
+  readonly classes: ReadonlySet<string>;
+  readonly keyframes: ReadonlyMap<string, CSSKeyframesRule>;
 }
 
-// A class's own pattern in a selector, not the start of a longer name.
-const classPattern = (name: string) => new RegExp(`\\.${name}(?![\\w-])`);
+const HOLDS = new WeakMap<CSSStyleSheet, SheetHolds>();
 
-function seenIn(selector: string, left: Map<string, RegExp>, seen: Set<string>): void {
-  for (const [name, pattern] of left) {
-    if (!pattern.test(selector)) continue;
-    seen.add(name);
-    left.delete(name);
-  }
+// A class in a selector: a dot and the name, up to the first character no name holds.
+const CLASS = /\.([\w-]+)/g;
+
+function note(rule: CSSRule, classes: Set<string>, keyframes: Map<string, CSSKeyframesRule>) {
+  const selector = (rule as Partial<CSSStyleRule>).selectorText;
+  if (selector) for (const [, name] of selector.matchAll(CLASS)) classes.add(name as string);
+  const name = (rule as Partial<CSSKeyframesRule>).name;
+  if (typeof name === "string") keyframes.set(name, rule as CSSKeyframesRule);
 }
+
+function holdsOf(sheet: CSSStyleSheet): SheetHolds {
+  const rules = rulesOf(sheet);
+  const known = HOLDS.get(sheet);
+  if (known?.rules === rules.length) return known;
+  const classes = new Set<string>();
+  const keyframes = new Map<string, CSSKeyframesRule>();
+  for (const rule of rulesIn(rules)) note(rule, classes, keyframes);
+  const holds = { rules: rules.length, classes, keyframes };
+  HOLDS.set(sheet, holds);
+  return holds;
+}
+
+const sheetsIn = (document: Document): SheetHolds[] =>
+  Array.from(document.styleSheets, (sheet) => holdsOf(sheet));
 
 /**
  * Which of the class names a selector of the document's stylesheets uses.
@@ -41,18 +62,8 @@ export function namedInSheets(
   document: Document | null,
   names: Iterable<string>,
 ): ReadonlySet<string> {
-  const left = new Map([...new Set(names)].map((name) => [name, classPattern(name)] as const));
-  const seen = new Set<string>();
-  if (document) seenInRules(documentRules(document), left, seen);
-  return seen;
-}
-
-function seenInRules(rules: Iterable<CSSRule>, left: Map<string, RegExp>, seen: Set<string>) {
-  for (const rule of rules) {
-    if (left.size === 0) return;
-    const selector = (rule as Partial<CSSStyleRule>).selectorText;
-    if (selector) seenIn(selector, left, seen);
-  }
+  const sheets = document ? sheetsIn(document) : [];
+  return new Set([...names].filter((name) => sheets.some((sheet) => sheet.classes.has(name))));
 }
 
 const endsAt = (frame: CSSKeyframeRule) =>
@@ -64,9 +75,10 @@ const endsAt = (frame: CSSKeyframeRule) =>
  * @category Look
  */
 export function endKeyframe(document: Document, name: string): CSSKeyframeRule | undefined {
-  let found: CSSKeyframesRule | undefined;
-  for (const rule of documentRules(document))
-    if ((rule as Partial<CSSKeyframesRule>).name === name) found = rule as CSSKeyframesRule;
+  const found = sheetsIn(document)
+    .map((sheet) => sheet.keyframes.get(name))
+    .filter(Boolean)
+    .at(-1);
   const frames = Array.from(found?.cssRules ?? []) as CSSKeyframeRule[];
   return frames.filter(endsAt).at(-1) ?? frames.at(-1);
 }

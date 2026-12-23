@@ -159,7 +159,7 @@ interface AppStore {
     overviews(): readonly AppOverview[];
     tagName(tag: number): string | undefined;
     achievements(appId: number): Promise<readonly AppAchievement[] | undefined>;
-    subscribe(listener: () => void): () => void;
+    subscribe(listener: () => void, registered?: () => void): () => void;
     report(): AppStoreReport;
 }
 interface AppStoreOptions extends ClientStoreOptions {

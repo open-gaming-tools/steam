@@ -165,7 +165,11 @@ export interface AppAchievement {
   readonly hidden?: boolean;
   /** When the user unlocked it, in seconds since 1970; absent while it is locked. @since 0.6.0 */
   readonly unlockedAt?: number;
-  /** The share of Steam's players who unlocked it, from 0 to 100. @since 0.6.0 */
+  /**
+   * The share of Steam's players who unlocked it, from 0 to 100. The client gives every
+   * achievement of an app a share of 0 until it has fetched the shares, so none is given for an
+   * app whose every share is 0. @since 0.6.0
+   */
   readonly globalPercent?: number;
   /** The progress toward it, for one that counts progress. @since 0.6.0 */
   readonly progress?: AppAchievementProgress;
@@ -208,9 +212,11 @@ export interface AppStore {
   achievements(appId: number): Promise<readonly AppAchievement[] | undefined>;
   /**
    * Tells each time the client says an overview changed. The first listener registers with the
-   * client, the last one to leave takes the registration off.
+   * client, the last one to leave takes the registration off where the client lets it. The client
+   * tells once as it registers; `registered` is called when this call made a new registration,
+   * and never for a registration the client kept from before.
    */
-  subscribe(listener: () => void): () => void;
+  subscribe(listener: () => void, registered?: () => void): () => void;
   /** What the client offers now. */
   report(): AppStoreReport;
 }
@@ -388,7 +394,7 @@ function progressOf(one: unknown): AppAchievementProgress | undefined {
   return Object.freeze({ current, min, max });
 }
 
-const achievementOf = (one: unknown): AppAchievement =>
+const achievementOf = (one: unknown, shares: boolean): AppAchievement =>
   held({
     achieved: memberOf(one, "bAchieved") === true,
     id: textOf(memberOf(one, "strID")),
@@ -397,7 +403,7 @@ const achievementOf = (one: unknown): AppAchievement =>
     image: textOf(memberOf(one, "strImage")),
     hidden: flagOf(memberOf(one, "bHidden")),
     unlockedAt: secondsOf(memberOf(one, "rtUnlocked")),
-    globalPercent: percentOf(memberOf(one, "flAchieved")),
+    globalPercent: shares ? percentOf(memberOf(one, "flAchieved")) : undefined,
     progress: progressOf(one),
   });
 
@@ -408,7 +414,9 @@ const achievementOf = (one: unknown): AppAchievement =>
 export function achievementsOf(answer: unknown): readonly AppAchievement[] | undefined {
   const list = memberOf(memberOf(answer, "data"), "rgAchievements");
   if (list === undefined) return undefined;
-  return Object.freeze(itemsOf(list).map(achievementOf));
+  const items = itemsOf(list);
+  const shares = items.some((one) => numberOf(memberOf(one, "flAchieved")) !== 0);
+  return Object.freeze(items.map((one) => achievementOf(one, shares)));
 }
 
 const appsOf = (global: object) => memberOf(memberOf(global, SCRIPTING), APPS);
