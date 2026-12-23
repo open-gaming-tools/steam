@@ -218,6 +218,13 @@ describe("what a toast is refused for", () => {
       });
   });
 
+  it("opens the toast window on each build its record names", () => {
+    for (const build of ["1795048523", "1797376590", "1797808375", "1797911173"])
+      expect(
+        toastsOver(makeClient(), agentOf(build)).show({ title: "x" }, () => undefined),
+      ).toEqual(expect.objectContaining({ ok: true }));
+  });
+
   it("refuses an empty title and a key already taken", () => {
     const client = makeClient();
     const toasts = toastsOver(client);

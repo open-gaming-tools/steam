@@ -186,6 +186,8 @@ export interface PlacesDeps {
 const BOX_BUILDS: readonly VerifiedBuild[] = Object.freeze([
   { build: "1795048523" },
   { build: "1795567705" },
+  { build: "1797808375" },
+  { build: "1797911173" },
 ]);
 
 const MENU_ALONE_BUILDS: readonly VerifiedBuild[] = Object.freeze([{ build: "1795567705" }]);

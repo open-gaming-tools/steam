@@ -94,7 +94,11 @@ export const CLASS_GROUPS: Readonly<Record<ClassGroupName, readonly string[]>> =
  */
 export const RECORDED_CLASSES: readonly RecordedClasses[] = Object.freeze([
   Object.freeze({
-    builds: Object.freeze([{ build: "1797291921" }, { build: "1797451042" }]),
+    builds: Object.freeze([
+      { build: "1797291921" },
+      { build: "1797451042" },
+      { build: "1797808375" },
+    ]),
     groups: Object.freeze({
       libraryItem: Object.freeze({
         LibraryItemBox: "_8yMpZzQWXLQ-",

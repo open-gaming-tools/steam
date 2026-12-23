@@ -209,7 +209,12 @@ describe("the reader", () => {
       "controls.SliderRow",
       "controls.TextInput",
     ]);
-    expect(lineOf(client, "controls.SliderRow").verifiedBuilds).toEqual(["1795567705"]);
+    for (const path of ["controls.ActionButton", "controls.SliderRow"])
+      expect(lineOf(client, path).verifiedBuilds).toEqual([
+        "1795567705",
+        "1797808375",
+        "1797911173",
+      ]);
     const picker = lineOf(client, "choice.PickerRow");
     expect(picker).toMatchObject({ reason: "unverified", readsLeft: 0, verifiedBuilds: [] });
     expect(picker.detail).toContain("1 of 2 types that passed");

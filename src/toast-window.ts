@@ -17,7 +17,12 @@ import { recordOf, typesOf, walk } from "./tree";
  * @category Native toasts
  */
 export const TOAST_OPENING = Object.freeze({
-  verified: Object.freeze([{ build: "1795048523" }, { build: "1797376590" }]),
+  verified: Object.freeze([
+    { build: "1795048523" },
+    { build: "1797376590" },
+    { build: "1797808375" },
+    { build: "1797911173" },
+  ]),
   device: "[Steam Deck",
   kind: 14,
   fields: Object.freeze({ handle: 1, description: 2 }),

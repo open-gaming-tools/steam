@@ -147,6 +147,15 @@ describe("the client's classes", () => {
     expect(classes.keyOf(String(names[1]))).toEqual({ group: "gameRow", key: "CarouselGameLabel" });
   });
 
+  it("records the card's and the row's names for the builds their names were read on", () => {
+    const record = RECORDED_CLASSES.find((one) => one.groups.libraryItem && one.groups.gameRow);
+    expect(record?.builds.map((one) => one.build)).toEqual([
+      "1797291921",
+      "1797451042",
+      "1797808375",
+    ]);
+  });
+
   it("takes no recorded group that lacks a name for one of its keys", () => {
     const recorded: RecordedClasses[] = [
       { builds: [], groups: { libraryItem: { LibraryItemBox: item.LibraryItemBox } } },
