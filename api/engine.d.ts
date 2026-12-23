@@ -408,6 +408,7 @@ interface ClientRoot {
 interface ClientScope {
     readonly document: Document | null;
     readonly userAgent: string;
+    readonly system?: () => SystemInfo | undefined;
     now(): number;
     later(task: () => void): void;
 }

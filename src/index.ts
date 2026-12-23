@@ -761,7 +761,8 @@ export function createOnScreenKeyboard(options: ClientStoreOptions = {}): OnScre
 export interface NativeToastsOptions extends ClientStoreOptions {
   /** The document of the client's shared context, whose tree draws the toast window. */
   readonly document?: Document;
-  /** The client's user agent, which names its build and device; the global one by default. */
+  /** The client's user agent, which names its build and device; the global one by default. When
+   *  it names neither, the system's details the client gives name them. */
   readonly userAgent?: string;
 }
 

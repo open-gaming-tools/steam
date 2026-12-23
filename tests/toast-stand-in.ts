@@ -3,6 +3,7 @@
 // shared tree below a portal into that window.
 import { nativeToastsOver } from "../src/native-toasts";
 import { contextScope } from "../src/scope";
+import type { SystemInfo } from "../src/system-info";
 import { toastWindowOf } from "../src/toast-window";
 import { USER_AGENT } from "./stand-in";
 
@@ -93,8 +94,8 @@ export function makeClient() {
 
 export type Client = ReturnType<typeof makeClient>;
 
-export function toastsOver(client: Client, userAgent = USER_AGENT) {
-  const scope = contextScope({ document: client.shared, userAgent });
+export function toastsOver(client: Client, userAgent = USER_AGENT, system?: () => SystemInfo) {
+  const scope = contextScope({ document: client.shared, userAgent, system });
   return nativeToastsOver({
     scope,
     window: () => toastWindowOf(client.global, [client.root], client.shared),

@@ -1,13 +1,13 @@
 // The places reader: finds where the client holds the Quick Access panel's window and its own tabs
 // and, while one shows, the parts of its game menu, and hands out reads of them. It reads when
 // asked and changes nothing in the client, not even for a render.
-import { clientBuildOf } from "./build";
 import {
   type PluginRoot,
   RECORDS_LIMIT,
   type Reading,
   TOTAL_LIMIT,
   absentDetail,
+  buildOf,
   buildsOf,
   classOfDocument,
   isUnnamedBuild,
@@ -86,7 +86,7 @@ export interface PlaceReport {
 
 /** What the reader found, and why each absent place is absent. */
 export interface ClientPlacesReport {
-  /** The client build the user agent names, or null. */
+  /** The client build the user agent names, else the one the system's details give, or null. */
   readonly build: string | null;
   /** True when no place's record names that build. */
   readonly unnamedBuild: boolean;
@@ -520,7 +520,7 @@ function placeLine(at: Place): PlaceReport {
 }
 
 function reportOf(state: PlacesState): ClientPlacesReport {
-  const build = clientBuildOf(state.scope.userAgent);
+  const build = buildOf(state.scope);
   const lines = placesIn(state).map(placeLine);
   return {
     build,

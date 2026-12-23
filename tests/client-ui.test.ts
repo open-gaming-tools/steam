@@ -375,6 +375,16 @@ describe("the reader", () => {
     }
   });
 
+  it("takes the build from the system's details when the user agent names none", async () => {
+    mountClient(null);
+    const unnamed = "Mozilla/5.0 (X11; Linux x86_64; Valve Steam Client/default/0) Chrome/126.0";
+    const system = () => ({ steamVersion: Number(BUILD), osVariantId: "steamdeck" });
+    const client = reader({ scope: { ...scopeOver(unnamed), system } });
+    const report = await client.read();
+    expect(report).toMatchObject({ build: BUILD });
+    expect(client.map.focus?.buttonCodes).toEqual(RECORDED_CODES);
+  });
+
   it("names every member of the table, withheld ones with their reason", async () => {
     mountClient(null);
     const client = reader();

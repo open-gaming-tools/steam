@@ -9,7 +9,7 @@ import {
   toastRecordOf,
   toastWindowOf,
 } from "../src/toast-window";
-import { agentOf, USER_AGENT } from "./stand-in";
+import { BUILD, agentOf, USER_AGENT } from "./stand-in";
 import { type Client, makeClient, makeStore, toastsOver } from "./toast-stand-in";
 
 // Lets the observers' records reach their callbacks.
@@ -200,6 +200,22 @@ describe("what a toast is refused for", () => {
       reason: "unsupported",
     });
     expect(client.submitted).toEqual([]);
+  });
+
+  it("takes the build and the device from the system's details when the user agent names none", () => {
+    const client = makeClient();
+    const unnamed = "Mozilla/5.0 (X11; Linux x86_64; Valve Steam Client/default/0) Chrome/126.0";
+    const deck = () => ({ steamVersion: Number(BUILD), osVariantId: "steamdeck" });
+    expect(toastsOver(client, unnamed, deck).show({ title: "x" }, () => undefined)).toEqual(
+      expect.objectContaining({ ok: true }),
+    );
+    for (const system of [() => ({ steamVersion: Number(BUILD), osVariantId: "" }), undefined])
+      expect(
+        toastsOver(makeClient(), unnamed, system).show({ title: "x" }, () => undefined),
+      ).toEqual({
+        ok: false,
+        reason: "unsupported",
+      });
   });
 
   it("refuses an empty title and a key already taken", () => {

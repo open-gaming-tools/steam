@@ -135,10 +135,14 @@ A member whose record was never verified is searched and reported, never handed 
 
 ```ts
 const report = await client.read();
-report.build;         // the client build the user agent names
+report.build;         // the client build the user agent or the system names
 report.clientsReact;  // false when the React you gave is not the client's: the map stays empty
 report.members;       // per member: found, or the reason, a detail, the reads left
 ```
+
+A context another party recreated can have a user agent that names neither the build nor the
+device. The package then asks the client for the system's details once and takes the build and the
+device from them; until the client answers, a read or a toast goes by an unnamed build.
 
 Reasons: `not-read`, `not-found`, `several-candidates`, `confirmation-failed`, `unverified`,
 `unconfirmed-build`, `not-clients-react`, `no-tree`, `withheld`, `failed`, `not-reached`. A member

@@ -2,7 +2,7 @@
 // map, by family. It reads when asked and hands out nothing it could not tie to the client. Its one
 // write there is React's hooks dispatcher slot while a simulated render confirms a component, given
 // back as found.
-import { clientBuildOf } from "./build";
+import { clientIdentityOf } from "./build";
 import { type ButtonCodes, RECORDED_CODES } from "./button-codes";
 import { type ConfirmationContext, type ReliedMember, clientsReact } from "./confirm";
 import type { CriteriaRecord, VerifiedBuild } from "./criteria";
@@ -56,7 +56,7 @@ export interface MemberReport {
 
 /** What the reader found, and why each absent member is absent. */
 export interface ClientUiReport {
-  /** The client build the user agent names, or null. */
+  /** The client build the user agent names, else the one the system's details give, or null. */
   readonly build: string | null;
   /** True when no record names that build. */
   readonly unnamedBuild: boolean;
@@ -290,6 +290,10 @@ export function absentDetail(
 export const buildsOf = (verified: readonly VerifiedBuild[]): string[] =>
   [...new Set(verified.map((entry) => entry.build))].sort();
 
+// The client build: the one the user agent names, else the one the system's details give.
+export const buildOf = (scope: ClientScope): string | null =>
+  clientIdentityOf(scope.userAgent, scope.system?.()).build;
+
 export const isUnnamedBuild = (
   build: string | null,
   lines: readonly { readonly verifiedBuilds: readonly string[] }[],
@@ -392,7 +396,7 @@ function contextOver(
 
 // The recorded codes, on a build whose enumeration was read holding them.
 function readCodes(state: ReadState, member: Member): boolean {
-  const build = clientBuildOf(state.scope.userAgent);
+  const build = buildOf(state.scope);
   if (!state.codesBuilds.some((verified) => verified.build === build)) {
     leave(member, "unconfirmed-build");
     return false;
@@ -495,7 +499,7 @@ function reactVersionOf(react: unknown): string | null {
 }
 
 function reportOf(state: ReadState): ClientUiReport {
-  const build = clientBuildOf(state.scope.userAgent);
+  const build = buildOf(state.scope);
   const reactVersion = reactVersionOf(state.react);
   const lines = state.members.map((member) => memberLine(member, state.codesBuilds));
   return {

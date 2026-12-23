@@ -1,6 +1,6 @@
 import * as React from "react";
-import { describe, expect, it } from "vitest";
-import { clientBuildOf } from "../src/build";
+import { describe, expect, it, vi } from "vitest";
+import { clientBuildOf, clientIdentityOf } from "../src/build";
 import { RECORDED_CODES, buttonCodesFrom } from "../src/button-codes";
 import type { ConfirmationContext, ReliedMember } from "../src/confirm";
 import type { CriteriaRecord, Criterion } from "../src/criteria";
@@ -11,6 +11,7 @@ import { kindOf } from "../src/inspect";
 import { MEMBER_RECORDS, RELIED_PROPS } from "../src/members";
 import { type MountedIndex, dataProvidedAbove, indexTimed, indexMounted } from "../src/mounted";
 import { settleRecord, settling } from "../src/resolve";
+import { contextScope } from "../src/scope";
 import { dispatcherSlotOf, simulateRender } from "../src/simulate";
 import { hookStates, recordOf, rootContainersOf, startWalk, walk, walkOn } from "../src/tree";
 import { type Work, perform, timerFrom } from "../src/work";
@@ -556,6 +557,39 @@ describe("the engine", () => {
     expect(outputCarries(output, marked)).toBe(true);
     expect(outputCarries(output, h("b"))).toBe(false);
     expect(now() - started).toBeLessThan(200);
+  });
+
+  it("takes the build and the device from the system's details when the user agent names none", () => {
+    const unnamed = "Mozilla/5.0 (X11; Linux x86_64; Valve Steam Client/default/0) Chrome/126.0";
+    const deck = { steamVersion: 1797911173, osVariantId: "steamdeck" };
+    expect(clientIdentityOf(USER_AGENT, { steamVersion: 1, osVariantId: "" })).toEqual({
+      build: BUILD,
+      deck: true,
+    });
+    expect(clientIdentityOf(unnamed, deck)).toEqual({ build: "1797911173", deck: true });
+    expect(clientIdentityOf(unnamed, { steamVersion: 1797451042, osVariantId: "" })).toEqual({
+      build: "1797451042",
+      deck: false,
+    });
+    for (const system of [undefined, { steamVersion: 0 }, { steamVersion: 1.5 }, {}])
+      expect(clientIdentityOf(unnamed, system)).toEqual({ build: null, deck: false });
+  });
+
+  it("asks the client for the system's details once, and only when the user agent names no build", async () => {
+    const asked = vi.fn(async () => ({ nSteamVersion: 1797911173, sOSVariantId: "steamdeck" }));
+    vi.stubGlobal("SteamClient", { System: { GetSystemInfo: asked } });
+    try {
+      const unnamed = "Mozilla/5.0 (X11; Linux x86_64; Valve Steam Client/default/0) Chrome/126.0";
+      expect(contextScope({ userAgent: USER_AGENT }).system).toBeUndefined();
+      const scope = contextScope({ userAgent: unnamed });
+      expect(scope.system?.()).toBeUndefined();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(scope.system?.()).toEqual({ steamVersion: 1797911173, osVariantId: "steamdeck" });
+      expect(contextScope({ userAgent: unnamed }).system?.()).toEqual(scope.system?.());
+      expect(asked).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("reads the client build from the user agent and the codes an enumeration holds", () => {
