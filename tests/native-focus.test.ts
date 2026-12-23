@@ -1,10 +1,11 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { createNativeFocus } from "../src";
 import { focusNodeOf } from "../src/engine";
 
 const made: Element[] = [];
 afterEach(() => {
   for (const element of made.splice(0)) element.remove();
+  vi.restoreAllMocks();
 });
 
 interface Options {
@@ -39,12 +40,20 @@ function focusable(o: Options = {}) {
     },
   };
   if (o.has) node.BHasFocus = o.has;
-  const own = { set: [] as unknown[], SetActive: (on: unknown) => own.set.push(on) };
+  const own = {
+    set: [] as unknown[],
+    SetActive: (on: unknown) => {
+      own.set.push(on);
+      controller.m_ActiveContext = own;
+    },
+  };
   const other = {
     m_rgGamepadNavigationTrees:
       o.active === "other-reaching" ? [{ m_Root: { m_rgChildren: [node] } }] : [],
   };
-  const controller = { m_ActiveContext: o.active === "own" ? own : other };
+  const controller: { m_ActiveContext: unknown } = {
+    m_ActiveContext: o.active === "own" ? own : other,
+  };
   Object.assign(tree, {
     m_context: own,
     m_Controller: controller,
@@ -95,14 +104,27 @@ describe("the native focus", () => {
   });
 
   it("makes the node's context the active one only when the active one cannot reach it", () => {
+    vi.spyOn(document, "hasFocus").mockReturnValue(true);
     const cold = focusable({ active: "other" });
     createNativeFocus({ global: {} }).focus(cold.element);
     expect(cold.own.set).toEqual([true]);
+    expect(cold.tree.active).toBe(true);
     for (const active of ["own", "other-reaching"] as const) {
       const warm = focusable({ active });
       createNativeFocus({ global: {} }).focus(warm.element);
       expect(warm.own.set).toEqual([]);
     }
+  });
+
+  it("leaves the navigation asleep in a window without the system's focus", () => {
+    vi.spyOn(document, "hasFocus").mockReturnValue(false);
+    const { element, own, tree, taken } = focusable({ active: "other", gives: false });
+    const focus = createNativeFocus({ global: {} });
+    expect(focus.focus(element)).toEqual({ ok: true });
+    expect(taken).toEqual([2]);
+    expect(own.set).toEqual([]);
+    expect(tree.active).toBe(false);
+    expect(document.activeElement).toBe(element);
   });
 
   it("says why a move did not take", () => {
@@ -119,6 +141,7 @@ describe("the native focus", () => {
       expect(focus.focus(element)).toEqual({ ok: false, reason: "refused" });
       expect(tree.active).toBe(false);
     }
+    vi.spyOn(document, "hasFocus").mockReturnValue(true);
     const quiet = focusable({ gives: false });
     expect(focus.focus(quiet.element)).toEqual({ ok: false, reason: "not-held" });
   });
@@ -151,5 +174,124 @@ describe("the native focus", () => {
     expect(createNativeFocus({ global: { FocusNavController: {} } }).report()).toEqual({
       controller: true,
     });
+  });
+});
+
+// The client's main window with two cards drawn in its root tree, beside the other three trees of
+// the same navigation context: the window's overlay, the main menu and the Quick Access, each in
+// its window. A node takes the focus inside its tree; only in the active tree of a window with the
+// system's focus does the element take the document's focus too. As the window gets the system's
+// focus, its active tree gives the focus to the node of the element the document's focus is on.
+function mainWindow() {
+  let windowFocused = true;
+  vi.spyOn(document, "hasFocus").mockImplementation(() => windowFocused);
+  const context: Record<string, unknown> = {};
+  const controller = { m_ActiveContext: context };
+  const tree = (id: string) => {
+    const made: Record<string, unknown> = { m_ID: id, active: false, held: null };
+    Object.assign(made, {
+      m_context: context,
+      m_Controller: controller,
+      BIsActive: () => made.active,
+      Activate: () => {
+        for (const other of trees) other.active = other === made;
+      },
+    });
+    return made;
+  };
+  const [overlay, root, menu, panel] = [
+    "PartnerEventOverlayContainer",
+    "GamepadUI_Full_Root",
+    "MainNavMenuContainer",
+    "QuickAccess-NA",
+  ].map(tree);
+  const trees = [overlay, root, menu, panel];
+  context.m_rgGamepadNavigationTrees = trees;
+  const card = (name: string) => {
+    const element = document.createElement("button");
+    element.textContent = name;
+    const node: Record<string, unknown> = { m_element: element, m_rgChildren: [], m_Tree: root };
+    Object.assign(node, {
+      BTakeFocus: () => {
+        root.held = node;
+        if (root.active && windowFocused) element.focus();
+        return true;
+      },
+      BHasFocus: () => root.held === node,
+    });
+    const provider = {
+      type: { $$typeof: Symbol.for("react.provider") },
+      memoizedProps: { value: node },
+    };
+    Object.defineProperty(element, "__record", {
+      value: { stateNode: element, return: { type: () => null, return: provider } },
+    });
+    document.body.append(element);
+    made.push(element);
+    return { element, node };
+  };
+  const a = card("A");
+  const b = card("B");
+  const openPanel = () => {
+    b.element.focus();
+    root.held = b.node;
+    panel.active = true;
+    root.active = false;
+    windowFocused = false;
+  };
+  // The panel hides once the main window's tree is the active one, and the window gets the
+  // system's focus back.
+  const panelHides = () => {
+    windowFocused = true;
+    const back = [a, b].find(({ element }) => element === document.activeElement);
+    if (root.active && back) root.held = back.node;
+  };
+  return { a, b, root, panel, overlay, openPanel, panelHides };
+}
+
+describe("the native focus with a side menu open", () => {
+  it("leaves the focus on the element asked for once the menu hides", () => {
+    const client = mainWindow();
+    client.openPanel();
+    const focus = createNativeFocus({ global: {} });
+    expect(focus.focus(client.a.element)).toEqual({ ok: true });
+    expect(client.root.active).toBe(true);
+    expect(client.panel.active).toBe(false);
+    client.panelHides();
+    expect(document.activeElement).toBe(client.a.element);
+    expect(client.root.held).toBe(client.a.node);
+    expect(focus.holds(client.a.element)).toBe(true);
+    expect(focus.holds(client.b.element)).toBe(false);
+  });
+
+  it("moves the focus to the element the window had, too", () => {
+    const client = mainWindow();
+    client.openPanel();
+    const focus = createNativeFocus({ global: {} });
+    expect(focus.focus(client.b.element, { by: "controller" })).toEqual({ ok: true });
+    client.panelHides();
+    expect(focus.holds(client.b.element)).toBe(true);
+  });
+
+  it("tells no element of the window held while the menu has the controller", () => {
+    const client = mainWindow();
+    client.openPanel();
+    const focus = createNativeFocus({ global: {} });
+    expect(focus.holds(client.b.element)).toBe(false);
+    expect(focus.current(document)).toBeNull();
+  });
+
+  it("reads the element's own tree, not the window's first one", () => {
+    const client = mainWindow();
+    client.root.active = true;
+    client.b.element.focus();
+    client.root.held = client.b.node;
+    const focus = createNativeFocus({ global: {} });
+    expect(focus.holds(client.b.element)).toBe(true);
+    expect(focus.current(document)).toBe(client.b.element);
+    client.root.active = false;
+    expect(focus.holds(client.b.element)).toBe(true);
+    client.overlay.active = true;
+    expect(focus.holds(client.b.element)).toBe(false);
   });
 });

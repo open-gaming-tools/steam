@@ -784,16 +784,25 @@ focus.report(); // { controller: true }
 through the navigation node the client keeps for it: the one the component that drew it keeps or,
 without one, the one a provider above it gives for the nearest focusable element around it. When the
 client's active navigation context cannot reach that node, as on a client that starts cold, the
-node's own context becomes the active one first. The client is told the application asks for the
-focus, or the controller with `by: "controller"`.
+node's own context becomes the active one first, but only while the element's window has the
+system's focus: in a window behind another the focus moves inside the node's tree and the
+navigation stays asleep. With the navigation in another tree, as with the Quick Access or a side
+menu open, the node's tree becomes the active one and the menu closes. In a window without the
+system's focus the element takes the document's focus too, so the window gives the focus back to
+it, not to the element it had, once it gets the system's focus. The client is told the application
+asks for the focus, or the controller with `by: "controller"`.
 
 It answers `{ ok: true }` only when the focus is then on the element: the document's focus is on it
-or inside it and, where the node answers it, the node says it has the focus. Otherwise it says why:
+or inside it, where the node answers it the node says it has the focus, and no other tree of the
+node's navigation context is the active one while the node's is not. Otherwise it says why:
 `detached` (not in its document), `not-focusable` (no node for it or around it), `refused` (the
 client turned the focus down or threw) or `not-held` (the client took the request but the focus is
-elsewhere after it). `holds` makes the same check without moving anything, and `current` gives the
-element with the document's focus or, with the focus on the page itself, the one the navigation
-marked.
+elsewhere after it). `holds` makes the same check without moving anything, so with a side menu open
+no element of the window behind it holds the focus. `current` gives the element with the document's
+focus or, with the focus on the page itself, the one the navigation marked, and null while another
+tree has the controller. The client marks an element only while the controller's input can take a
+focus; at rest no element carries the mark, so with the document's focus on the page itself
+`current` is null.
 
 It is only the mechanism. When to move the focus, to which element, where it was before, and what
 to scroll are the caller's: a library such as `@shelveslabs/ui` keeps that behaviour, and a host can
