@@ -1,7 +1,7 @@
 // Reads of a document's stylesheets: the class names their selectors use and their keyframes. A
-// sheet of another origin keeps its rules to itself and is passed over. Each sheet is gone through
-// once and what it holds is kept for it, so a later read costs no walk of its rules; a sheet the
-// document gets anew, or one whose list of rules grows or shrinks, is gone through again. A sheet
+// sheet of another origin keeps its rules to itself and is passed over. Each sheet is read once and
+// what it holds is kept for it, so a later read of the same sheet costs nothing; a sheet the
+// document gets anew, or one whose list of rules grows or shrinks, is read again. A sheet
 // that swaps rules without changing their count keeps what was read from it.
 
 function rulesOf(sheet: CSSStyleSheet): ArrayLike<CSSRule> {

@@ -18,8 +18,8 @@ interface Options {
   // Whether the component that drew the element keeps its node in a reference hook, rather than a
   // provider above it giving it.
   hook?: boolean;
-  // The active context of the client's controller: the node's own one, or another.
-  active?: "own" | "other" | "other-reaching";
+  // The active context of the client's controller: the node's own one, another, or none.
+  active?: "own" | "other" | "other-reaching" | "none";
 }
 
 // A focusable element as the client draws one, with its navigation node in a tree, a context and
@@ -35,8 +35,7 @@ function focusable(o: Options = {}) {
     BTakeFocus(by: unknown) {
       taken.push(by);
       if (o.answer instanceof Error) throw o.answer;
-      if (o.gives !== false) element.focus();
-      return o.answer ?? true;
+      return !atRest() && give();
     },
   };
   if (o.has) node.BHasFocus = o.has;
@@ -44,15 +43,23 @@ function focusable(o: Options = {}) {
     set: [] as unknown[],
     SetActive: (on: unknown) => {
       own.set.push(on);
-      controller.m_ActiveContext = own;
+      controller.m_ActiveContext = on ? own : undefined;
+      tree.active = on === true;
     },
   };
   const other = {
     m_rgGamepadNavigationTrees:
       o.active === "other-reaching" ? [{ m_Root: { m_rgChildren: [node] } }] : [],
   };
+  const give = () => {
+    if (o.gives !== false) element.focus();
+    return o.answer ?? true;
+  };
+  // A context at rest turns the focus down.
+  const atRest = () => controller.m_ActiveContext === undefined;
+  const actives = { own, other, "other-reaching": other, none: undefined };
   const controller: { m_ActiveContext: unknown } = {
-    m_ActiveContext: o.active === "own" ? own : other,
+    m_ActiveContext: actives[o.active ?? "other"],
   };
   Object.assign(tree, {
     m_context: own,
@@ -116,15 +123,16 @@ describe("the native focus", () => {
     }
   });
 
-  it("leaves the navigation asleep in a window without the system's focus", () => {
+  it("leaves the navigation as it was in a window without the system's focus", () => {
     vi.spyOn(document, "hasFocus").mockReturnValue(false);
-    const { element, own, tree, taken } = focusable({ active: "other", gives: false });
+    const { element, own, tree, taken } = focusable({ active: "none" });
     const focus = createNativeFocus({ global: {} });
     expect(focus.focus(element)).toEqual({ ok: true });
     expect(taken).toEqual([2]);
-    expect(own.set).toEqual([]);
+    expect(own.set).toEqual([true, false]);
     expect(tree.active).toBe(false);
     expect(document.activeElement).toBe(element);
+    expect(focus.holds(element)).toBe(true);
   });
 
   it("says why a move did not take", () => {
@@ -137,7 +145,7 @@ describe("the native focus", () => {
     expect(focus.focus(plain)).toEqual({ ok: false, reason: "not-focusable" });
     expect(focus.focus({} as Element)).toEqual({ ok: false, reason: "not-focusable" });
     for (const answer of [false, new Error("refused")]) {
-      const { element, tree } = focusable({ answer });
+      const { element, tree } = focusable({ answer, active: "own" });
       expect(focus.focus(element)).toEqual({ ok: false, reason: "refused" });
       expect(tree.active).toBe(false);
     }

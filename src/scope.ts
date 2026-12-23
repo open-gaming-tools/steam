@@ -34,25 +34,25 @@ interface Global {
 // while the client has not given them.
 interface Asked {
   info?: SystemInfo;
-  waiting: boolean;
+  asking: boolean;
 }
 
 const SYSTEMS = new WeakMap<object, Asked>();
 
 function ask(global: object, asked: Asked): void {
-  asked.waiting = true;
+  asked.asking = true;
   SYSTEMS.set(global, asked);
   void systemInfoOver({ global })
     .info()
     .then((info) => {
       asked.info = info;
-      asked.waiting = false;
+      asked.asking = false;
     });
 }
 
 function systemOf(global: object): () => SystemInfo | undefined {
-  const known = SYSTEMS.get(global) ?? { waiting: false };
-  if (!known.info && !known.waiting) ask(global, known);
+  const known = SYSTEMS.get(global) ?? { asking: false };
+  if (!known.info && !known.asking) ask(global, known);
   return () => known.info;
 }
 

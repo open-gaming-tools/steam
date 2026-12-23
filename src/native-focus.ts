@@ -54,12 +54,12 @@ export interface NativeFocus {
    * Moves the controller's focus to the element, through the navigation node the client keeps for
    * it or, without one, for the nearest focusable element around it, in whatever document it sits.
    * When the client's active navigation context cannot reach that node (a client that starts cold)
-   * and the element's window has the system's focus, the node's own context becomes the active one
-   * first; in a window without it the navigation is left asleep. With the navigation awake in
-   * another tree, as with a side menu open, the node's tree becomes the active one. In a window
-   * without the system's focus the element takes the document's focus too, which the window gives
-   * back to the navigation once it gets the system's focus. Answers `{ ok: true }` only when the
-   * focus is then on the element.
+   * the node's own context becomes the active one first; in a window without the system's focus
+   * it is made inactive again once the focus has moved, so the navigation is left as it was. With
+   * the navigation awake in another tree, as with a side menu open, the node's tree becomes the
+   * active one. In a window without the system's focus the element takes the document's focus
+   * too, which the window gives back to the navigation once it gets the system's focus. Answers
+   * `{ ok: true }` only when the focus is then on the element.
    */
   focus(element: Element, options?: NativeFocusMoveOptions): NativeFocusMove;
   /** Whether the element has the focus: the document's focus is on it or inside it; where the
@@ -172,10 +172,12 @@ function sleeping(node: object): boolean {
 // Whether the element's window has the system's focus.
 const focused = (element: Element) => tried(() => element.ownerDocument.hasFocus()) === true;
 
-// The node's own context becomes the active one when the active one cannot reach the node, but
-// only in a window the user is in.
-function wake(node: object, element: Element): void {
-  if (sleeping(node) && focused(element)) callOf(contextOf(node), "SetActive", true);
+// The node's own context becomes the active one when the active one cannot reach the node. In a
+// window without the system's focus it stays so only for the move: answers whether to put it back.
+function wake(node: object, element: Element): boolean {
+  if (!sleeping(node)) return false;
+  callOf(contextOf(node), "SetActive", true);
+  return !focused(element);
 }
 
 const isActive = (tree: unknown) => callOf(tree, "BIsActive");
@@ -238,13 +240,20 @@ function settle(element: Element): void {
   tried(() => (element as HTMLElement).focus({ preventScroll: true }));
 }
 
+function moveTo(node: object, element: Element, by: number): boolean {
+  if (!take(node, by)) return false;
+  activateTree(node);
+  settle(element);
+  return true;
+}
+
 function focus(element: Element, options: NativeFocusMoveOptions = {}): NativeFocusMove {
   const node = nodeFor(element);
   if (typeof node === "string") return REFUSED[node];
-  wake(node, element);
-  if (!take(node, BY[options.by ?? "application"])) return REFUSED.refused;
-  activateTree(node);
-  settle(element);
+  const lent = wake(node, element);
+  const took = moveTo(node, element, BY[options.by ?? "application"]);
+  if (lent) callOf(contextOf(node), "SetActive", false);
+  if (!took) return REFUSED.refused;
   return holds(element) ? TOOK : REFUSED["not-held"];
 }
 

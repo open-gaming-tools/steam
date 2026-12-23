@@ -833,9 +833,9 @@ focus.report(); // { controller: true }
 through the navigation node the client keeps for it: the one the component that drew it keeps or,
 without one, the one a provider above it gives for the nearest focusable element around it. When the
 client's active navigation context cannot reach that node, as on a client that starts cold, the
-node's own context becomes the active one first, but only while the element's window has the
-system's focus: in a window behind another the focus moves inside the node's tree and the
-navigation stays asleep. With the navigation in another tree, as with the Quick Access or a side
+node's own context becomes the active one first; in a window without the system's focus, as one
+behind another, it is made inactive again once the focus has moved, so the navigation is left as
+it was. With the navigation in another tree, as with the Quick Access or a side
 menu open, the node's tree becomes the active one and the menu closes. In a window without the
 system's focus the element takes the document's focus too, so the window gives the focus back to
 it, not to the element it had, once it gets the system's focus. The client is told the application
