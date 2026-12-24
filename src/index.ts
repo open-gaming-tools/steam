@@ -113,6 +113,7 @@ export type {
   AppStore,
   AppStoreReport,
 } from "./app-store";
+export type { LibraryTag, LibraryTags } from "./library-tags";
 export type {
   CurrentPlayers,
   CurrentPlayersAnswer,
@@ -405,8 +406,8 @@ export interface AppStoreOptions extends ClientStoreOptions {
 
 /**
  * Makes a reader of the apps the client knows: each app's overview, the names of the store's tags,
- * the signed-in user's achievements in an app and the notice of an overview changing. Each ask
- * reads the client anew and answers a frozen copy.
+ * the tags the library carries, the signed-in user's achievements in an app and the notice of an
+ * overview changing. Each ask reads the client anew and answers a frozen copy.
  *
  * @example
  * ```ts

@@ -599,6 +599,7 @@ const apps = createAppStore({ storeCategories: [28] });
 apps.overview(620); // { appId: 620, name: "Portal 2", installed: true, minutesPlayed: 754, … }
 apps.overviews(); // every app the store lists
 apps.tagName(492); // "Indie"
+apps.libraryTags(); // { tags: [{ id: 492, name: "Indie", apps: 31 }, …], apps: 240, … }
 await apps.achievements(620); // [{ achieved: true, name: "…", unlockedAt: 1734700000, globalPercent: 12.5, … }, …]
 const stop = apps.subscribe(() => console.log("an overview changed"));
 
@@ -615,6 +616,14 @@ app hides it, when it was unlocked (seconds since 1970), the share of Steam's pl
 (0 to 100) and, for one that counts progress, where the user is. The list holds them all, so its
 length is the app's total. A member the answer lacks is left out. Which to show next, the rarest one
 or a bar of them is the caller's.
+
+`libraryTags` gives each of the store's tags the library's apps carry, by ascending id, with its
+name in the client's language and how many apps carry it. Every app the client lists counts, hidden
+ones and tools included. `tagged`, `untagged` and `unread` add up to `apps`: an app in `unread` is
+one the client gave no list for, or one that could not be read, which does not mean it has no tags.
+A tag the client has no name for comes without one, and `unnamed` counts those. The answer is
+undefined while the client lists no app. It reads every app at each ask, so keep the answer while
+you draw from it.
 
 An overview whose client object keeps no list of store features is asked for the ones in
 `storeCategories`, one at a time. `details()` and `descriptions()` give only what the client has

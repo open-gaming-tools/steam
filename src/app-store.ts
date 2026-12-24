@@ -1,7 +1,7 @@
 // The apps the client knows, from its app store: each one's overview as the client keeps it, the
-// names of the store's tags, the notice the scripting object sends when an overview changes and the
-// signed-in user's achievements in an app. Everything is read anew at each ask and handed out as a
-// frozen copy; nothing the client holds is changed.
+// names of the store's tags and the tags the library carries, the notice the scripting object sends
+// when an overview changes and the signed-in user's achievements in an app. Everything is read anew
+// at each ask and handed out as a frozen copy; nothing the client holds is changed.
 import {
   answerOf,
   callOf,
@@ -16,6 +16,7 @@ import {
   registerWith,
   textOf,
 } from "./client-reads";
+import { type LibraryTags, libraryTagsOf } from "./library-tags";
 
 /**
  * One copy of an app the client tracks: this device's or another of the account's devices'.
@@ -205,6 +206,12 @@ export interface AppStore {
   overviews(): readonly AppOverview[];
   /** A store tag's name in the user's language. */
   tagName(tag: number): string | undefined;
+  /**
+   * The store's tags the library's apps carry, read from every app at each ask; undefined while the
+   * client lists no app, since a library it has not loaded yet looks like an empty one.
+   * @since 0.7.0
+   */
+  libraryTags(): LibraryTags | undefined;
   /**
    * The signed-in user's achievements in an app; undefined when the client offers none or does
    * not answer.
@@ -419,6 +426,12 @@ export function achievementsOf(answer: unknown): readonly AppAchievement[] | und
   return Object.freeze(items.map((one) => achievementOf(one, shares)));
 }
 
+const tagNameOf = (store: unknown, tag: number) => textOf(callOf(store, TAG_NAME, tag));
+
+function libraryTags(store: unknown): LibraryTags | undefined {
+  return libraryTagsOf(itemsOf(memberOf(store, LISTED)), (tag) => tagNameOf(store, tag));
+}
+
 const appsOf = (global: object) => memberOf(memberOf(global, SCRIPTING), APPS);
 
 async function achievements(global: object, appId: number) {
@@ -447,8 +460,8 @@ export function appStoreOver(deps: AppStoreDeps): AppStore {
           (raw) => appOverviewOf(raw, storeCategories) ?? [],
         ),
       ),
-    tagName: (tag) =>
-      numberOf(tag) === undefined ? undefined : textOf(callOf(store(), TAG_NAME, tag)),
+    tagName: (tag) => (numberOf(tag) === undefined ? undefined : tagNameOf(store(), tag)),
+    libraryTags: () => libraryTags(store()),
     achievements: (appId) => achievements(global, appId),
     subscribe: notices.subscribe,
     report: () => ({

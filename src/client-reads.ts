@@ -58,6 +58,17 @@ export function listIn(value: unknown): unknown[] | undefined {
   return Array.isArray(value) || offers(value, "values") ? itemsOf(value) : undefined;
 }
 
+/** The members of a list read to its end; undefined when the value is no list or the read fails. */
+export function wholeListOf(value: unknown): unknown[] | undefined {
+  const members = Array.isArray(value) ? value : callOf(value, "values");
+  if (!isHolder(members)) return undefined;
+  try {
+    return [...(members as Iterable<unknown>)];
+  } catch {
+    return undefined;
+  }
+}
+
 /** The members that hold a value, as an object without the others, frozen. */
 export function held<T extends object>(fields: T): T {
   const kept = Object.entries(fields).filter(([, value]) => value !== undefined);

@@ -149,6 +149,7 @@ interface AppStore {
     overview(appId: number): AppOverview | undefined;
     overviews(): readonly AppOverview[];
     tagName(tag: number): string | undefined;
+    libraryTags(): LibraryTags | undefined;
     achievements(appId: number): Promise<readonly AppAchievement[] | undefined>;
     subscribe(listener: () => void, registered?: () => void): () => void;
     report(): AppStoreReport;
@@ -986,6 +987,19 @@ interface KnownAccount {
 }
 declare function knownAccountOf(raw: unknown): KnownAccount | undefined;
 declare function launchApp(global: object, appId: number): AppLaunch;
+interface LibraryTag {
+    readonly id: number;
+    readonly name?: string;
+    readonly apps: number;
+}
+interface LibraryTags {
+    readonly tags: readonly LibraryTag[];
+    readonly apps: number;
+    readonly tagged: number;
+    readonly untagged: number;
+    readonly unread: number;
+    readonly unnamed: number;
+}
 interface Lifetime {
     readonly appId: number;
     readonly running: boolean;
