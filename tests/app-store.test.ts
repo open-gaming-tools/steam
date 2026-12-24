@@ -109,6 +109,35 @@ describe("an app's overview", () => {
       expect(read).not.toHaveProperty(field);
   });
 
+  it("leaves out the store's lists the client gives as another kind or fails to give", () => {
+    const failing = {
+      *values() {
+        yield 5;
+        throw new Error("not yet");
+      },
+    };
+    for (const list of ["19", 19, null, {}, failing]) {
+      const raw = overview({
+        GetStoreTags: () => list,
+        m_setStoreCategories: list,
+        m_setContentDescriptors: list,
+      });
+      const read = appOverviewOf(raw, [2]);
+      for (const field of ["storeTags", "storeCategories", "contentDescriptors"])
+        expect(read).not.toHaveProperty(field);
+    }
+  });
+
+  it("gives the store's lists that are empty as empty", () => {
+    const raw = overview({
+      GetStoreTags: () => [],
+      m_setStoreCategories: new Set(),
+      m_setContentDescriptors: new Map(),
+    });
+    const empty = { storeTags: [], storeCategories: [], contentDescriptors: [] };
+    expect(appOverviewOf(raw)).toMatchObject(empty);
+  });
+
   it("gives none for an entry without an app id", () => {
     for (const raw of [null, undefined, 3, {}, { appid: 0 }, { appid: -1 }, { appid: 1.5 }])
       expect(appOverviewOf(raw)).toBeUndefined();

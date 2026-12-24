@@ -15,6 +15,7 @@ import {
   offers,
   registerWith,
   textOf,
+  wholeListOf,
 } from "./client-reads";
 import { type LibraryTags, libraryTagsOf } from "./library-tags";
 
@@ -121,11 +122,14 @@ export interface AppOverview {
   readonly storeArtTime?: number;
   /** The file name of the app's portrait art among the client's copies. */
   readonly capsuleFile?: string;
-  /** The store's feature ids, absent when the overview keeps no list and none was asked. */
+  /**
+   * The store's feature ids, absent when the overview keeps no list and none was asked, or when the
+   * list it keeps cannot be read.
+   */
   readonly storeCategories?: readonly number[];
-  /** The store's tag ids. */
+  /** The store's tag ids, absent when the client gives no list of them. */
   readonly storeTags?: readonly number[];
-  /** The store's content descriptor ids. */
+  /** The store's content descriptor ids, absent when the client gives no list of them. */
   readonly contentDescriptors?: readonly number[];
   /** The copies the client tracks for this account, this device's among them. */
   readonly copies?: readonly AppCopy[];
@@ -309,8 +313,10 @@ function sizeOf(value: unknown): number | undefined {
   return numberOf(size);
 }
 
-const numbersIn = (list: unknown): readonly number[] =>
-  Object.freeze(itemsOf(list).flatMap((item) => numberOf(item) ?? []));
+function numbersIn(value: unknown): readonly number[] | undefined {
+  const list = wholeListOf(value);
+  return list && Object.freeze(list.flatMap((item) => numberOf(item) ?? []));
+}
 
 function copyOf(raw: unknown): AppCopy {
   const id = memberOf(raw, "clientid");
@@ -339,16 +345,6 @@ function categoriesOf(raw: unknown, asked: readonly number[]): readonly number[]
   }
 }
 
-const tagsOf = (raw: unknown) => {
-  const tags = callOf(raw, "GetStoreTags");
-  return tags === undefined ? undefined : numbersIn(tags);
-};
-
-const listOf = (raw: unknown, name: string) => {
-  const list = memberOf(raw, name);
-  return list === undefined ? undefined : numbersIn(list);
-};
-
 const cloudOf = (raw: unknown) =>
   CLOUD.map((name) => flagOf(memberOf(raw, name))).find((flag) => flag !== undefined);
 
@@ -373,8 +369,8 @@ export function appOverviewOf(
     borrowed: flagOf(callOf(raw, "BIsBorrowed")),
     cacheVersion: versionOf(memberOf(raw, "local_cache_version")),
     storeCategories: categoriesOf(raw, storeCategories),
-    storeTags: tagsOf(raw),
-    contentDescriptors: listOf(raw, "m_setContentDescriptors"),
+    storeTags: numbersIn(callOf(raw, "GetStoreTags")),
+    contentDescriptors: numbersIn(memberOf(raw, "m_setContentDescriptors")),
     copies: copiesOf(raw, "per_client_data"),
     remoteCopies: copiesOf(raw, "remote_per_client_data"),
   });
