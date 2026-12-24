@@ -66,6 +66,7 @@ const STARTS = [
   "createNativeToasts",
   "createOnScreenKeyboard",
   "createQuickAccessSections",
+  "createReducedMotion",
   "createRoamingStorage",
   "createScreenshots",
   "createSideMenus",

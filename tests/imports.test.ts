@@ -86,6 +86,7 @@ describe("importing the package", () => {
       "createQuickAccessSections",
       "createQuickAccessSpace",
       "createQuickAccessTab",
+      "createReducedMotion",
       "createRoamingStorage",
       "createScreenshots",
       "createSideMenus",

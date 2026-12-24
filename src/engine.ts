@@ -247,6 +247,7 @@ export {
   settleRecord,
   shapeOf,
 } from "./resolve";
+export { type ReducedMotionDeps, reducedMotionOver } from "./reduced-motion";
 export { type RoamingStorageDeps, roamingStorageOver } from "./roaming-storage";
 export { type ClientScope, contextScope } from "./scope";
 export { type ScreenshotsDeps, screenshotOf, screenshotsOver } from "./screenshots";

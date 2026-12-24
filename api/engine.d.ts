@@ -1442,6 +1442,21 @@ interface RecordLike {
     readonly memoizedState?: unknown;
 }
 declare function recordOf(node: object): unknown;
+interface ReducedMotion {
+    reduced(): boolean | undefined;
+    subscribe(listener: (reduced: boolean | undefined) => void): () => void;
+    report(): ReducedMotionReport;
+}
+interface ReducedMotionDeps extends ClientReturnDeps {
+}
+declare function reducedMotionOver(deps: ReducedMotionDeps): ReducedMotion;
+interface ReducedMotionReport {
+    readonly client?: boolean;
+    readonly system?: boolean;
+    readonly clientNotice: boolean;
+    readonly systemNotice: boolean;
+    readonly listening: boolean;
+}
 declare const RELIED_PROPS: readonly [
     {
         readonly path: "choice.PickerRow";
@@ -1891,6 +1906,7 @@ export {
   RecordKind,
   RecordLike,
   RecordedClasses,
+  ReducedMotionDeps,
   ReliedKind,
   ReliedMember,
   Resolution,
@@ -2053,6 +2069,7 @@ export {
   readerOver,
   receivedProps,
   recordOf,
+  reducedMotionOver,
   renderPasses,
   renderSlot,
   resolveRecord,

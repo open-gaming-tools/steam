@@ -25,9 +25,10 @@ logo, and opens the client's on-screen keyboard for a field of
 yours. It also reads the client's stores and state: the apps it knows, the user's collections, the
 account, friends and their presence, downloads, screenshots, controllers, the battery, the main
 window and the client's own texts, and reads the client's look so your own pieces can dress like
-it, and whether another party's theme dresses the client. It tells the client's language and the
-system's time zone too. It puts pages of yours on the client's router, frames the client's own pages
-and keeps a component of yours mounted in the client's tree.
+it, and whether another party's theme dresses the client. It tells the client's language, the
+system's time zone and whether the user asked for less motion too. It puts pages of yours on the
+client's router, frames the client's own pages and keeps a component of yours mounted in the
+client's tree.
 
 It replaces no function and adds no global. To confirm a component it runs it once outside the
 client's tree; while that lasts it puts its own dispatcher in React's hooks slot, and gives the slot
@@ -826,6 +827,23 @@ use your own default then. `timeZone()` is the system's, by its IANA name. `subs
 change of either, by the client's notices, when the main window comes back into view and when the
 device wakes. A client that starts its interface again to change the language makes the page anew:
 make the reader again there. `report()` says what the client offers.
+
+### Less motion
+
+```ts
+import { createReducedMotion } from "@open-gaming-tools/steam";
+
+const motion = createReducedMotion();
+motion.reduced(); // false
+const stop = motion.subscribe((reduced) => console.log(reduced));
+```
+
+`reduced()` is `true` when either the client's own setting or the system's preference asks for less
+motion, `false` when neither does, and `undefined` when neither can be read. `subscribe` tells the
+answer each time it changes: with both asking, nothing is told until the last of them stops. It
+hears the client's and the system's notices, and reads again when the main window comes back into
+view and when the device wakes.
+`report()` says which of the two was found and which one asks.
 
 ### The side menus
 

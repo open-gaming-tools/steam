@@ -35,6 +35,7 @@ import { type OnScreenKeyboard, onScreenKeyboardOver } from "./on-screen-keyboar
 import { type QuickAccessSections, sectionsOver } from "./quick-access-sections";
 import { type QuickAccessSpace, followSpace, spaceOver } from "./quick-access-space";
 import { type QuickAccessTab, followDocument, quickAccessTabOver } from "./quick-access-tab";
+import { type ReducedMotion, reducedMotionOver } from "./reduced-motion";
 import { type RoamingStorage, roamingStorageOver } from "./roaming-storage";
 import { contextScope, globalObject, timerAfter } from "./scope";
 import { type Screenshots, screenshotsOver } from "./screenshots";
@@ -185,6 +186,7 @@ export type {
 export type { Screenshot, Screenshots, ScreenshotsReport } from "./screenshots";
 export type { ClientTexts, ClientTextsReport } from "./client-texts";
 export type { ClientLocale, ClientLocaleReport } from "./client-locale";
+export type { ReducedMotion, ReducedMotionReport } from "./reduced-motion";
 export type { ClientAddresses, ClientAddressesReport } from "./client-addresses";
 export type { SystemInfo, SystemInfoReader, SystemInfoReport } from "./system-info";
 export type { ControllerCounts, Controllers, ControllersReport } from "./controllers";
@@ -903,6 +905,24 @@ export function createClientLocale(options: ClientStoreOptions = {}): ClientLoca
     scope: contextScope(),
     timeZone: platformTimeZone,
   });
+}
+
+/**
+ * Makes a reader of whether the user asked for less motion, in the client's settings or in the
+ * system's, and of when that changes. It moves and stops nothing: what you do with it is yours.
+ *
+ * @example
+ * ```ts
+ * const motion = createReducedMotion();
+ * const dress = (reduced = false) => panel.classList.toggle("still", reduced);
+ * dress(motion.reduced());
+ * const stop = motion.subscribe(dress);
+ * stop();
+ * ```
+ * @since 0.7.0
+ */
+export function createReducedMotion(options: ClientStoreOptions = {}): ReducedMotion {
+  return reducedMotionOver({ global: options.global ?? globalObject(), scope: contextScope() });
 }
 
 /**

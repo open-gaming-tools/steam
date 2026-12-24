@@ -547,6 +547,7 @@ declare function createOnScreenKeyboard(options?: ClientStoreOptions): OnScreenK
 declare function createQuickAccessSections(options: QuickAccessSectionsOptions): QuickAccessSections;
 declare function createQuickAccessSpace(options: QuickAccessSpaceOptions): QuickAccessSpace;
 declare function createQuickAccessTab(options: QuickAccessTabOptions): QuickAccessTab;
+declare function createReducedMotion(options?: ClientStoreOptions): ReducedMotion;
 declare function createRoamingStorage(options?: ClientStoreOptions): RoamingStorage;
 declare function createScreenshots(options?: ClientStoreOptions): Screenshots;
 declare function createSideMenus(options?: SideMenusOptions): SideMenus;
@@ -924,6 +925,18 @@ interface QuickAccessTabs {
     anchor(tab: QuickAccessTabName, anchor: QuickAccessAnchor): QuickAccessAnchorPoint | QuickAccessTabMiss;
 }
 type QuickAccessTabState = "off" | "not-found" | "shown" | "key-taken" | "newer-copy";
+interface ReducedMotion {
+    reduced(): boolean | undefined;
+    subscribe(listener: (reduced: boolean | undefined) => void): () => void;
+    report(): ReducedMotionReport;
+}
+interface ReducedMotionReport {
+    readonly client?: boolean;
+    readonly system?: boolean;
+    readonly clientNotice: boolean;
+    readonly systemNotice: boolean;
+    readonly listening: boolean;
+}
 declare const RELIED_PROPS: readonly [
     {
         readonly path: "choice.PickerRow";
@@ -1280,6 +1293,8 @@ export {
   QuickAccessTabRows,
   QuickAccessTabState,
   QuickAccessTabs,
+  ReducedMotion,
+  ReducedMotionReport,
   RoamingStorage,
   RoamingStorageReport,
   RunningApp,
@@ -1336,6 +1351,7 @@ export {
   createQuickAccessSections,
   createQuickAccessSpace,
   createQuickAccessTab,
+  createReducedMotion,
   createRoamingStorage,
   createScreenshots,
   createSideMenus,
