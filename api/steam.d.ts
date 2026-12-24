@@ -537,6 +537,7 @@ declare function createRoamingStorage(options?: ClientStoreOptions): RoamingStor
 declare function createScreenshots(options?: ClientStoreOptions): Screenshots;
 declare function createSideMenus(options?: SideMenusOptions): SideMenus;
 declare function createSystemInfo(options?: ClientStoreOptions): SystemInfoReader;
+declare function createThemePresence(options?: ThemePresenceOptions): ThemePresence;
 interface CurrentPlayers {
     read(appId: number, options?: CurrentPlayersReadOptions): Promise<CurrentPlayersRead>;
     address(appId: number): string | undefined;
@@ -1060,6 +1061,23 @@ interface SystemInfoReport {
     readonly displayNotice: boolean;
     readonly displayRegistered: boolean;
 }
+interface ThemePresence {
+    present(): boolean | undefined;
+    subscribe(listener: (present: boolean | undefined) => void): () => void;
+    report(): ThemePresenceReport;
+}
+interface ThemePresenceOptions extends ClientStoreOptions {
+    readonly document?: Document;
+    readonly later?: (task: () => void) => void;
+}
+interface ThemePresenceReport {
+    readonly clientSheets: number;
+    readonly knownClasses: number;
+    readonly otherSheets: number;
+    readonly restyling: number;
+    readonly unreadable: number;
+    readonly following: boolean;
+}
 type ToastDraw = (frame: ToastFrame) => (() => void) | undefined;
 interface ToastFrame {
     readonly document: Document;
@@ -1264,6 +1282,9 @@ export {
   SystemInfo,
   SystemInfoReader,
   SystemInfoReport,
+  ThemePresence,
+  ThemePresenceOptions,
+  ThemePresenceReport,
   ToastDraw,
   ToastFrame,
   WindowMove,
@@ -1302,4 +1323,5 @@ export {
   createScreenshots,
   createSideMenus,
   createSystemInfo,
+  createThemePresence,
 };

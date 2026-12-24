@@ -69,6 +69,7 @@ const STARTS = [
   "createScreenshots",
   "createSideMenus",
   "createSystemInfo",
+  "createThemePresence",
 ];
 const withExample = (name: string) =>
   exported.some(

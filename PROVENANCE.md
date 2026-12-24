@@ -42,7 +42,8 @@ The pages on the client's router with the frames around its pages, the finding o
 list of routes its props hold, the components kept mounted in the client's tree with the finding of
 the record that draws them, and the boundary around each were written for the package. So was the
 toaster over the native toasts, with its queue, its drawing of a title, a body and a logo in the
-client's look or a close fallback, and its press.
+client's look or a close fallback, and its press. The reading of whether another party's theme is
+on, from what its stylesheets set of the client's, was written for the package too.
 
 To read the Steam client it uses React's public element and component markers, the field names of
 React's own mounted records and hooks, the standard accessibility roles of the elements the client

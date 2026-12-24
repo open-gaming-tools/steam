@@ -39,6 +39,7 @@ import { contextScope, globalObject, timerAfter } from "./scope";
 import { type Screenshots, screenshotsOver } from "./screenshots";
 import { type SideMenus, sideMenusOver } from "./side-menus";
 import { type SystemInfoReader, systemInfoOver } from "./system-info";
+import { type ThemePresence, themePresenceOver } from "./theme-presence";
 import type { NativeToasterClasses } from "./toast-drawing";
 import { TOAST_OPENING, toastWindowOf } from "./toast-window";
 import { rootContainersOf } from "./tree";
@@ -220,6 +221,7 @@ export type {
   ClientNewBadgeLook,
   ClientToggleLook,
 } from "./client-look";
+export type { ThemePresence, ThemePresenceReport } from "./theme-presence";
 export type { RoamingStorage, RoamingStorageReport } from "./roaming-storage";
 export type {
   ClientPage,
@@ -913,6 +915,12 @@ export function createClientClasses(options: ClientClassesOptions = {}): ClientC
   return classesOver({ maps: options.maps, document: contextScope(options).document });
 }
 
+// The document given, or the main window's as it is at each ask.
+function documentGiven(options: ClientStoreOptions & { readonly document?: Document }) {
+  const main = mainWindowOver({ global: options.global ?? globalObject() });
+  return () => options.document ?? main.view()?.document ?? null;
+}
+
 /**
  * What `createClientLook` takes; every option may be left out.
  * @since 0.5.0
@@ -952,11 +960,41 @@ export interface ClientLookOptions extends ClientStoreOptions {
  * @since 0.5.0
  */
 export function createClientLook(options: ClientLookOptions = {}): ClientLookReader {
-  const given = options.document;
-  const main = mainWindowOver({ global: options.global ?? globalObject() });
   return lookOver({
-    document: () => given ?? main.view()?.document ?? null,
+    document: documentGiven(options),
     maps: options.maps,
+    later: contextScope(options).later,
+  });
+}
+
+/**
+ * What `createThemePresence` takes; every option may be left out.
+ * @since 0.7.0
+ */
+export interface ThemePresenceOptions extends ClientStoreOptions {
+  /** The document of the client's window to read; the main window's by default. */
+  readonly document?: Document;
+  /** Calls a task after the current one; a zero timeout by default. */
+  readonly later?: (task: () => void) => void;
+}
+
+/**
+ * Makes a reader of whether another party's visual theme is on in a document of the client's, and
+ * of when that changes with the client running. A theme may dress one window and not another, so
+ * each reader is of one document.
+ *
+ * @example
+ * ```ts
+ * const theme = createThemePresence({ document: panel.ownerDocument });
+ * theme.present(); // false
+ * const stop = theme.subscribe((present) => console.log(present));
+ * stop();
+ * ```
+ * @since 0.7.0
+ */
+export function createThemePresence(options: ThemePresenceOptions = {}): ThemePresence {
+  return themePresenceOver({
+    document: documentGiven(options),
     later: contextScope(options).later,
   });
 }

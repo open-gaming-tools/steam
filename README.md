@@ -25,8 +25,8 @@ logo, and opens the client's on-screen keyboard for a field of
 yours. It also reads the client's stores and state: the apps it knows, the user's collections, the
 account, friends and their presence, downloads, screenshots, controllers, the battery, the main
 window and the client's own texts, and reads the client's look so your own pieces can dress like
-it. It puts pages of yours on the client's router, frames the client's own pages and keeps a
-component of yours mounted in the client's tree.
+it, and whether another party's theme dresses the client. It puts pages of yours on the client's
+router, frames the client's own pages and keeps a component of yours mounted in the client's tree.
 
 It replaces no function and adds no global. To confirm a component it runs it once outside the
 client's tree; while that lasts it puts its own dispatcher in React's hooks slot, and gives the slot
@@ -1092,6 +1092,35 @@ one read before: a `style` or `link` put in or taken out of the head, or as a ch
 or its body, its text or its `media` changing, or a linked sheet loading. Nothing else in the page
 is followed, nothing is read on a timer, and the changes of one task bring one read, in the next.
 The first listener starts following the document and the last one to leave stops.
+
+## A theme over the client's look
+
+A reader tells whether another party's visual theme is on in one of the client's documents, and
+when that changes with the client running:
+
+```ts
+import { createThemePresence } from "@open-gaming-tools/steam";
+
+const theme = createThemePresence({ document: panel.ownerDocument });
+theme.present(); // false
+const stop = theme.subscribe((present) => console.log(present));
+```
+
+A theme is on when a stylesheet that is not the client's sets a custom property the client declares
+at its root, on the page or on elements of the client's, or styles one of the client's classes the
+package records. A stylesheet that only dresses classes of its own, as a plugin's does, is none,
+whatever properties it sets on them. A plugin that styles the client's own classes counts as a
+theme, even when it does so only inside its panel. A theme that styles only classes of the client's
+the package does not record reads as none: one that dresses the bar at the top and nothing else, for
+example.
+
+`present()` is `undefined` without a document and until the client's own stylesheets are in it. It
+is `undefined` too on a client build that renamed the recorded classes, unless a root property tells
+a theme; `report().knownClasses` is then 0. A theme may dress one window and not another, so make a
+reader for each document you draw in; the main window's is the default. `subscribe` tells the answer
+each time it changes, once for the changes made in one task, and follows the document as the look's
+does. `report()` counts the stylesheets: the client's, the others, the ones that restyle the client
+and the ones that cannot be read. It gives no name, address or content of any.
 
 ## Compatibility mark
 

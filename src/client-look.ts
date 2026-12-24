@@ -484,8 +484,8 @@ export function followStylesheets(document: Document, changed: () => void): () =
   };
 }
 
-// Reads once in the next task for every change told before it; nothing after `off`.
-function readAfterChanges(
+/** Reads once in the next task for every change told before it; nothing after `off`. */
+export function readAfterChanges(
   document: Document,
   readAgain: () => void,
   later: (task: () => void) => void,

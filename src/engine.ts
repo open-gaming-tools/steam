@@ -245,6 +245,7 @@ export { type RoamingStorageDeps, roamingStorageOver } from "./roaming-storage";
 export { type ClientScope, contextScope } from "./scope";
 export { type ScreenshotsDeps, screenshotOf, screenshotsOver } from "./screenshots";
 export { type SideMenusDeps, sideMenuDocuments, sideMenusOver } from "./side-menus";
+export { type ThemePresenceDeps, themePresenceOver } from "./theme-presence";
 export { type DispatcherSlot, dispatcherSlotOf, simulateRender } from "./simulate";
 export { type SystemInfoDeps, systemInfoOf, systemInfoOver } from "./system-info";
 export {

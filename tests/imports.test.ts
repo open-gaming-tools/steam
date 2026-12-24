@@ -89,6 +89,7 @@ describe("importing the package", () => {
       "createScreenshots",
       "createSideMenus",
       "createSystemInfo",
+      "createThemePresence",
     ]);
     expect(Object.keys(engine).length).toBeGreaterThan(80);
     expect(read).toEqual([]);

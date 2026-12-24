@@ -216,3 +216,32 @@ export function noticesOver<T>(start: (tell: (value: T) => void) => readonly Reg
     live: () => made?.length ?? 0,
   };
 }
+
+/**
+ * The listeners of a value that is read rather than told. Each source registers with something that
+ * may say the value moved, and is given the check to call then; the value reaches the listeners
+ * only when it differs from the one before. The last listener out ends every source that can be
+ * ended, whatever the client keeps of the others, and the first one back starts from the value as
+ * it is then.
+ */
+export function changesOver<T>(
+  read: () => T,
+  sources: readonly ((check: () => void) => readonly Registration[])[],
+) {
+  const told = sources.map((start) => noticesOver<void>((tell) => start(() => tell())));
+  const notices = noticesOver<T>((tell) => {
+    let last = read();
+    const check = () => {
+      const now = read();
+      if (now === last) return;
+      last = now;
+      tell(now);
+    };
+    return told.map((source) => ({ removable: true, off: source.subscribe(check) }));
+  });
+  return {
+    subscribe: (listener: (value: T) => void) => notices.subscribe(listener),
+    /** Whether someone listens and a source is followed for them. */
+    live: () => notices.live() > 0 && told.some((source) => source.live() > 0),
+  };
+}

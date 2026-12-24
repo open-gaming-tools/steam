@@ -1671,6 +1671,24 @@ declare function tabPlaceIn(list: readonly unknown[], mark: Mark): number;
 declare function tabRowsOf(content: Element): QuickAccessTabRows | null;
 declare function tabsInList(list: readonly unknown[]): QuickAccessTabName[];
 declare function tabsOver(panelRoot: unknown): QuickAccessTabs;
+interface ThemePresence {
+    present(): boolean | undefined;
+    subscribe(listener: (present: boolean | undefined) => void): () => void;
+    report(): ThemePresenceReport;
+}
+interface ThemePresenceDeps {
+    readonly document: () => Document | null;
+    readonly later: (task: () => void) => void;
+}
+declare function themePresenceOver(deps: ThemePresenceDeps): ThemePresence;
+interface ThemePresenceReport {
+    readonly clientSheets: number;
+    readonly knownClasses: number;
+    readonly otherSheets: number;
+    readonly restyling: number;
+    readonly unreadable: number;
+    readonly following: boolean;
+}
 declare const TOAST_FRAME: Readonly<{
     mark: "data-native-toast";
     drawWithinMs: 1000;
@@ -1864,6 +1882,7 @@ export {
   TOAST_OPENING,
   TOAST_PART_MARK,
   TOAST_VIEW,
+  ThemePresenceDeps,
   ToastBox,
   ToastContent,
   ToastRecord,
@@ -2037,6 +2056,7 @@ export {
   tabRowsOf,
   tabsInList,
   tabsOver,
+  themePresenceOver,
   toastBoxOf,
   toastContainerOf,
   toastRecordOf,
