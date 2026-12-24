@@ -43,6 +43,7 @@ const membersOf = (symbol: ts.Symbol): ts.Symbol[] =>
 const STARTS = [
   "createAccountStore",
   "createAppDetailsStore",
+  "createAppLanguages",
   "createAppLifecycle",
   "createAppStore",
   "createBattery",

@@ -98,6 +98,20 @@ interface AppDetailsStore {
     report(): AppDetailsReport;
 }
 declare function appIdOf(value: unknown): number | undefined;
+interface AppLanguages {
+    languages(appId: number): readonly string[] | undefined;
+    support(appId: number, language: string): LanguageSupport;
+    report(): AppLanguagesReport;
+}
+interface AppLanguagesDeps {
+    readonly global: object;
+}
+declare function appLanguagesOf(overview: unknown): readonly string[] | undefined;
+declare function appLanguagesOver(deps: AppLanguagesDeps): AppLanguages;
+interface AppLanguagesReport {
+    readonly store: boolean;
+    readonly lookup: boolean;
+}
 type AppLaunch = {
     readonly ok: true;
 } | {
@@ -903,6 +917,7 @@ interface FriendStoreReport {
     readonly registered: boolean;
 }
 declare function functionMarkers(fn: unknown): string[];
+declare const GAME_LANGUAGES: Readonly<Record<number, string>>;
 declare const GAME_MENU_PROPS: Readonly<{
     overview: "overview";
     appId: "appid";
@@ -1008,6 +1023,7 @@ interface KnownAccount {
     readonly personaName?: string;
 }
 declare function knownAccountOf(raw: unknown): KnownAccount | undefined;
+type LanguageSupport = "supported" | "unsupported" | "unknown";
 declare function launchApp(global: object, appId: number): AppLaunch;
 interface LibraryTag {
     readonly id: number;
@@ -1819,6 +1835,7 @@ export {
   AccountStoreDeps,
   AppArtDeps,
   AppDetailsDeps,
+  AppLanguagesDeps,
   AppStoreDeps,
   BatteryDeps,
   BoundaryProps,
@@ -1861,6 +1878,7 @@ export {
   DrawnToast,
   EvaluationContext,
   FriendStoreDeps,
+  GAME_LANGUAGES,
   GAME_MENU_PROPS,
   GAME_MENU_RECORD,
   GameMenuProps,
@@ -1942,6 +1960,8 @@ export {
   appDetailsOf,
   appDetailsOver,
   appIdOf,
+  appLanguagesOf,
+  appLanguagesOver,
   appOfOverview,
   appOverviewOf,
   appStoreOver,

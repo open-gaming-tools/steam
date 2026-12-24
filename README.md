@@ -22,13 +22,13 @@ suspends, tells whether that screensaver shows, whether the main menu or the Qui
 finds the mark the client draws on game art for how well a game runs on the device. It shows a toast
 of yours in the client's own toast window, or draws one for you there with a title, a body and a
 logo, and opens the client's on-screen keyboard for a field of
-yours. It also reads the client's stores and state: the apps it knows, the user's collections, the
-account, friends and their presence, downloads, screenshots, controllers, the battery, the main
-window and the client's own texts, and reads the client's look so your own pieces can dress like
-it, and whether another party's theme dresses the client. It tells the client's language, the
-system's time zone and whether the user asked for less motion too. It puts pages of yours on the
-client's router, frames the client's own pages and keeps a component of yours mounted in the
-client's tree.
+yours. It also reads the client's stores and state: the apps it knows and the languages they come
+in, the user's collections, the account, friends and their presence, downloads, screenshots,
+controllers, the battery, the main window and the client's own texts, and reads the client's look so
+your own pieces can dress like it, and whether another party's theme dresses the client. It tells the
+client's language, the system's time zone and whether the user asked for less motion too. It puts
+pages of yours on the client's router, frames the client's own pages and keeps a component of yours
+mounted in the client's tree.
 
 It replaces no function and adds no global. To confirm a component it runs it once outside the
 client's tree; while that lasts it puts its own dispatcher in React's hooks slot, and gives the slot
@@ -633,6 +633,21 @@ already loaded: ask it to load first, then read. The art comes as the client nam
 `logo` are file names, which may start with a folder of the client's (`<hash>/library_header.jpg`),
 while the art behind the page comes as a whole address in `heroAddress`, with its blurred form in
 `heroBlurAddress`; `hero` holds a file name only when the client gives one.
+
+```ts
+import { createAppLanguages } from "@open-gaming-tools/steam";
+
+const listed = createAppLanguages();
+listed.languages(620); // ["en", "de", "fr", …, "pt-BR", …]
+listed.support(620, "pt-BR"); // "supported"
+```
+
+`createAppLanguages` tells the languages the library's games come in, from what the client has
+loaded, with no network. The client lists a language when a game has *any* of the interface, the
+audio or the subtitles in it, not which: `"unsupported"` means none of the three. `"unknown"` is
+never a no: it is the answer for a shortcut, for an app outside the library and for a language the
+client itself does not come in. Languages are BCP 47 tags, with `pt-BR` and `pt-PT`, or `es` and
+`es-419`, apart.
 
 ```ts
 import { APP_ART_ORIGINS, createAppArt } from "@open-gaming-tools/steam";

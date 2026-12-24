@@ -58,6 +58,7 @@ describe("importing the package", () => {
       "createAccountStore",
       "createAppArt",
       "createAppDetailsStore",
+      "createAppLanguages",
       "createAppLifecycle",
       "createAppStore",
       "createBattery",

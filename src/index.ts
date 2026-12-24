@@ -1,6 +1,7 @@
 import { type AccountStore, accountStoreOver } from "./account-store";
 import { type AppArtReader, appArtOver } from "./app-art";
 import { type AppDetailsStore, appDetailsOver } from "./app-details";
+import { type AppLanguages, appLanguagesOver } from "./app-languages";
 import { type AppLifecycle, type LifecycleNotice, lifecycleOver } from "./app-lifecycle";
 import { type AppStore, appStoreOver } from "./app-store";
 import { type Battery, batteryOver } from "./battery";
@@ -46,6 +47,8 @@ import type { NativeToasterClasses } from "./toast-drawing";
 import { TOAST_OPENING, toastWindowOf } from "./toast-window";
 import { rootContainersOf } from "./tree";
 
+export type { AppLanguages, AppLanguagesReport } from "./app-languages";
+export type { LanguageSupport } from "./game-languages";
 export type {
   AbsentReason,
   ClientUi,
@@ -496,6 +499,22 @@ export function createCollectionStore(options: ClientStoreOptions = {}): Collect
  */
 export function createAppDetailsStore(options: ClientStoreOptions = {}): AppDetailsStore {
   return appDetailsOver({ global: options.global ?? globalObject() });
+}
+
+/**
+ * Makes a reader of the languages the apps of the library come in, from what the client has
+ * already loaded. It does not tell the interface, the audio and the subtitles apart.
+ *
+ * @example
+ * ```ts
+ * const languages = createAppLanguages();
+ * languages.languages(620); // ["en", "de", "fr", …]
+ * languages.support(620, "pt-BR"); // "supported"
+ * ```
+ * @since 0.7.0
+ */
+export function createAppLanguages(options: ClientStoreOptions = {}): AppLanguages {
+  return appLanguagesOver({ global: options.global ?? globalObject() });
 }
 
 /**

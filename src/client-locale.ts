@@ -92,9 +92,12 @@ export const CLIENT_LANGUAGES: Readonly<Record<number, string>> = Object.freeze(
   22: "pt-BR",
   23: "bg",
   24: "el",
+  25: "ar",
   26: "uk",
   27: "es-419",
   28: "vi",
+  // The Simplified Chinese of Steam China.
+  29: "zh-CN",
   30: "id",
   31: "ms",
 });

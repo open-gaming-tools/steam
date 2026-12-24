@@ -13,6 +13,7 @@ export {
   appDetailsOver,
 } from "./app-details";
 export { appIdOf, isAppId } from "./app-id";
+export { type AppLanguagesDeps, appLanguagesOf, appLanguagesOver } from "./app-languages";
 export { launchApp, offersLaunch } from "./app-launch";
 export { lifetimeOf } from "./app-lifecycle";
 export { type AppStoreDeps, achievementsOf, appOverviewOf, appStoreOver } from "./app-store";
@@ -52,6 +53,7 @@ export {
 } from "./client-pages";
 export { PLACES_READ_ALONE, type PlacesDeps, boxRootOf, placesOver } from "./client-places";
 export { type ClientReactDeps, clientReactOver } from "./client-react";
+export { GAME_LANGUAGES } from "./game-languages";
 export {
   type HeldList,
   type Keeper,

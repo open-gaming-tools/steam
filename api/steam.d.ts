@@ -82,6 +82,15 @@ interface AppDetailsStore {
     requestDescriptions(appId: number): Promise<void>;
     report(): AppDetailsReport;
 }
+interface AppLanguages {
+    languages(appId: number): readonly string[] | undefined;
+    support(appId: number, language: string): LanguageSupport;
+    report(): AppLanguagesReport;
+}
+interface AppLanguagesReport {
+    readonly store: boolean;
+    readonly lookup: boolean;
+}
 type AppLaunch = {
     readonly ok: true;
 } | {
@@ -519,6 +528,7 @@ interface ControllersReport {
 declare function createAccountStore(options?: ClientStoreOptions): AccountStore;
 declare function createAppArt(options?: AppArtOptions): AppArtReader;
 declare function createAppDetailsStore(options?: ClientStoreOptions): AppDetailsStore;
+declare function createAppLanguages(options?: ClientStoreOptions): AppLanguages;
 declare function createAppLifecycle(options?: AppLifecycleOptions): AppLifecycle;
 declare function createAppStore(options?: AppStoreOptions): AppStore;
 declare function createBattery(options?: ClientStoreOptions): Battery;
@@ -661,6 +671,7 @@ interface KnownAccount {
     readonly steamId: string;
     readonly personaName?: string;
 }
+type LanguageSupport = "supported" | "unsupported" | "unknown";
 interface LibraryTag {
     readonly id: number;
     readonly name?: string;
@@ -1136,6 +1147,8 @@ export {
   AppDetails,
   AppDetailsReport,
   AppDetailsStore,
+  AppLanguages,
+  AppLanguagesReport,
   AppLaunch,
   AppLaunchRefusal,
   AppLifecycle,
@@ -1232,6 +1245,7 @@ export {
   KeyboardOpening,
   KeyboardRefusal,
   KnownAccount,
+  LanguageSupport,
   LibraryTag,
   LibraryTags,
   LifecycleNotice,
@@ -1323,6 +1337,7 @@ export {
   createAccountStore,
   createAppArt,
   createAppDetailsStore,
+  createAppLanguages,
   createAppLifecycle,
   createAppStore,
   createBattery,
