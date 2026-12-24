@@ -25,8 +25,9 @@ logo, and opens the client's on-screen keyboard for a field of
 yours. It also reads the client's stores and state: the apps it knows, the user's collections, the
 account, friends and their presence, downloads, screenshots, controllers, the battery, the main
 window and the client's own texts, and reads the client's look so your own pieces can dress like
-it, and whether another party's theme dresses the client. It puts pages of yours on the client's
-router, frames the client's own pages and keeps a component of yours mounted in the client's tree.
+it, and whether another party's theme dresses the client. It tells the client's language and the
+system's time zone too. It puts pages of yours on the client's router, frames the client's own pages
+and keeps a component of yours mounted in the client's tree.
 
 It replaces no function and adds no global. To confirm a component it runs it once outside the
 client's tree; while that lasts it puts its own dispatcher in React's hooks slot, and gives the slot
@@ -807,6 +808,24 @@ A text the client does not know, which it answers with the token itself, is `und
 
 `sideMenu()` gives the client's own number for the open menu; the side menus' reader below gives its
 name.
+
+### The language and the time zone
+
+```ts
+import { createClientLocale } from "@open-gaming-tools/steam";
+
+const locale = createClientLocale();
+locale.language(); // "pt-BR"
+locale.timeZone(); // "Europe/Lisbon"
+const stop = locale.subscribe(() => console.log(locale.language(), locale.timeZone()));
+```
+
+`language()` is the language of the client's own texts, as a BCP 47 tag, whatever the system's or
+the browser's is. It is `undefined` when the client names none, or one the package has no tag for:
+use your own default then. `timeZone()` is the system's, by its IANA name. `subscribe` tells a
+change of either, by the client's notices, when the main window comes back into view and when the
+device wakes. A client that starts its interface again to change the language makes the page anew:
+make the reader again there. `report()` says what the client offers.
 
 ### The side menus
 

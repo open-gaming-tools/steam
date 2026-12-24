@@ -42,8 +42,9 @@ The pages on the client's router with the frames around its pages, the finding o
 list of routes its props hold, the components kept mounted in the client's tree with the finding of
 the record that draws them, and the boundary around each were written for the package. So was the
 toaster over the native toasts, with its queue, its drawing of a title, a body and a logo in the
-client's look or a close fallback, and its press. The reading of whether another party's theme is
-on, from what its stylesheets set of the client's, was written for the package too.
+client's look or a close fallback, and its press. The readings of whether another party's theme is
+on, from what its stylesheets set of the client's, and of the client's language and the system's
+time zone were written for the package too.
 
 To read the Steam client it uses React's public element and component markers, the field names of
 React's own mounted records and hooks, the standard accessibility roles of the elements the client
@@ -58,7 +59,8 @@ of the members it keeps its state under, the names the page keeps React and Reac
 persona states as Valve's public Steamworks API names them, the notification kinds and message
 fields of its notification store, the titles of its menu windows, the members of its keyboard
 manager and the props its keyboard's targets take, the members of the panel's menu manager, the
-calls of its main window and its menus, the keys and class names of its class maps, the names its
-stylesheets give its dialog button and the controller's focus, the custom properties of its root,
-the order and form of the addresses its library gives an app's art, and the address and answer of
-the current players method of Steam's public Web API as Valve documents it.
+calls of its main window and its menus, the keys and class names of its class maps, the client's
+numbers for its languages, the names its stylesheets give its dialog button and the controller's
+focus, the custom properties of its root, the order and form of the addresses its library gives an
+app's art, and the address and answer of the current players method of Steam's public Web API as
+Valve documents it.

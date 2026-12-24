@@ -244,6 +244,7 @@ declare const CLIENT_KEYBOARD: Readonly<{
         valid: "BIsElementValidForInput";
     }>;
 }>;
+declare const CLIENT_LANGUAGES: Readonly<Record<number, string>>;
 declare const CLIENT_MOUNT_MARK = "clientMount";
 declare const CLIENT_PAGE_FRAME_MARK = "clientPageFrame";
 declare const CLIENT_PAGE_MARK = "clientPage";
@@ -288,6 +289,23 @@ interface ClientFocusLook {
     readonly track?: string;
     readonly ring?: string;
     readonly thumbBorder?: string;
+}
+interface ClientLocale {
+    language(): string | undefined;
+    timeZone(): string | undefined;
+    subscribe(listener: () => void): () => void;
+    report(): ClientLocaleReport;
+}
+interface ClientLocaleDeps extends ClientReturnDeps {
+    readonly timeZone: () => unknown;
+}
+declare function clientLocaleOver(deps: ClientLocaleDeps): ClientLocale;
+interface ClientLocaleReport {
+    readonly language: boolean;
+    readonly known: boolean;
+    readonly languageNotice: boolean;
+    readonly timeZoneNotice: boolean;
+    readonly listening: boolean;
 }
 interface ClientLook {
     readonly accent?: string;
@@ -401,6 +419,10 @@ interface ClientReactReport {
     readonly dom: "found" | ClientReactMiss;
     readonly roots: boolean;
     readonly version: string | null;
+}
+interface ClientReturnDeps {
+    readonly global: object;
+    readonly scope: Pick<ClientScope, "now" | "later">;
 }
 interface ClientRoot {
     render(children: unknown): void;
@@ -1291,6 +1313,7 @@ interface PlacesDeps {
     };
 }
 declare function placesOver(deps: PlacesDeps): ClientPlaces;
+declare const platformTimeZone: () => string;
 type PluginRoot = (element: Element) => boolean;
 declare function portalContainerOf(record: unknown): Element | null;
 type PowerSource = keyof IdleTimeouts;
@@ -1788,6 +1811,7 @@ export {
   ButtonName,
   CLASS_GROUPS,
   CLIENT_KEYBOARD,
+  CLIENT_LANGUAGES,
   CLIENT_MOUNT_MARK,
   CLIENT_PAGE_FRAME_MARK,
   CLIENT_PAGE_MARK,
@@ -1796,6 +1820,7 @@ export {
   ClassMap,
   ClassesDeps,
   ClientAddressesDeps,
+  ClientLocaleDeps,
   ClientLookDeps,
   ClientMountsDeps,
   ClientPagesDeps,
@@ -1920,6 +1945,7 @@ export {
   classesOver,
   clientAddressesOver,
   clientBuildOf,
+  clientLocaleOver,
   clientMountsOver,
   clientPagesOver,
   clientReactOver,
@@ -2016,6 +2042,7 @@ export {
   parameterCountOf,
   placeAbove,
   placesOver,
+  platformTimeZone,
   portalContainerOf,
   propsOf,
   prototypesOf,

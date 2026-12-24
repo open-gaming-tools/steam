@@ -217,6 +217,9 @@ export function noticesOver<T>(start: (tell: (value: T) => void) => readonly Reg
   };
 }
 
+/** What a registration left, as a source of `changesOver` answers it. */
+export const madeOf = (made: Registration | undefined): Registration[] => (made ? [made] : []);
+
 /**
  * The listeners of a value that is read rather than told. Each source registers with something that
  * may say the value moved, and is given the check to call then; the value reaches the listeners

@@ -237,6 +237,19 @@ interface ClientFocusLook {
     readonly ring?: string;
     readonly thumbBorder?: string;
 }
+interface ClientLocale {
+    language(): string | undefined;
+    timeZone(): string | undefined;
+    subscribe(listener: () => void): () => void;
+    report(): ClientLocaleReport;
+}
+interface ClientLocaleReport {
+    readonly language: boolean;
+    readonly known: boolean;
+    readonly languageNotice: boolean;
+    readonly timeZoneNotice: boolean;
+    readonly listening: boolean;
+}
 interface ClientLook {
     readonly accent?: string;
     readonly accentImage?: string;
@@ -511,6 +524,7 @@ declare function createAppStore(options?: AppStoreOptions): AppStore;
 declare function createBattery(options?: ClientStoreOptions): Battery;
 declare function createClientAddresses(options?: ClientStoreOptions): ClientAddresses;
 declare function createClientClasses(options?: ClientClassesOptions): ClientClasses;
+declare function createClientLocale(options?: ClientStoreOptions): ClientLocale;
 declare function createClientLook(options?: ClientLookOptions): ClientLookReader;
 declare function createClientMounts(options: ClientTreeOptions): ClientMounts;
 declare function createClientPages(options: ClientTreeOptions): ClientPages;
@@ -1137,6 +1151,8 @@ export {
   ClientClassesReport,
   ClientComponent,
   ClientFocusLook,
+  ClientLocale,
+  ClientLocaleReport,
   ClientLook,
   ClientLookOptions,
   ClientLookReader,
@@ -1297,6 +1313,7 @@ export {
   createBattery,
   createClientAddresses,
   createClientClasses,
+  createClientLocale,
   createClientLook,
   createClientMounts,
   createClientPages,

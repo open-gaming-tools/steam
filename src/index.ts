@@ -6,6 +6,7 @@ import { type AppStore, appStoreOver } from "./app-store";
 import { type Battery, batteryOver } from "./battery";
 import { type ClientAddresses, clientAddressesOver } from "./client-addresses";
 import { type ClientClasses, classesOver } from "./client-classes";
+import { type ClientLocale, clientLocaleOver, platformTimeZone } from "./client-locale";
 import { type ClientLookReader, lookOver } from "./client-look";
 import { type ClientMounts, clientMountsOver } from "./client-mounts";
 import { type ClientPages, type ClientPagesDeps, clientPagesOver } from "./client-pages";
@@ -183,6 +184,7 @@ export type {
 } from "./on-screen-keyboard";
 export type { Screenshot, Screenshots, ScreenshotsReport } from "./screenshots";
 export type { ClientTexts, ClientTextsReport } from "./client-texts";
+export type { ClientLocale, ClientLocaleReport } from "./client-locale";
 export type { ClientAddresses, ClientAddressesReport } from "./client-addresses";
 export type { SystemInfo, SystemInfoReader, SystemInfoReport } from "./system-info";
 export type { ControllerCounts, Controllers, ControllersReport } from "./controllers";
@@ -878,6 +880,28 @@ export function createClientReact(options: ClientReactOptions = {}): ClientReact
   return clientReactOver({
     global: options.global ?? globalObject(),
     document: contextScope(options).document,
+  });
+}
+
+/**
+ * Makes a reader of the language the client's interface is in and of the system's time zone, for
+ * dates and texts of your own that go beside the client's, and of when either changes.
+ *
+ * @example
+ * ```ts
+ * const locale = createClientLocale();
+ * const date = () =>
+ *   new Date().toLocaleDateString(locale.language(), { timeZone: locale.timeZone() });
+ * const stop = locale.subscribe(() => console.log(date()));
+ * stop();
+ * ```
+ * @since 0.7.0
+ */
+export function createClientLocale(options: ClientStoreOptions = {}): ClientLocale {
+  return clientLocaleOver({
+    global: options.global ?? globalObject(),
+    scope: contextScope(),
+    timeZone: platformTimeZone,
   });
 }
 
