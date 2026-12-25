@@ -1227,6 +1227,7 @@ declare function nativeToastsOver(deps: NativeToastsDeps): NativeToasts;
 interface NativeToastsReport {
     readonly window: boolean;
     readonly opening: boolean;
+    readonly unnamedBuild: boolean;
     readonly busy: boolean;
     readonly off: boolean;
 }

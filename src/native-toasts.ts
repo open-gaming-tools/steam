@@ -98,11 +98,21 @@ export type NativeToastSend =
 export interface NativeToastsReport {
   /** Whether the client's notification store, its submit entry and its toast view were found. */
   readonly window: boolean;
-  /** Whether the client's build and device have the opening kind on record. */
+  /** Whether the client is one that shows its toast window: on the Deck, on a build it names. */
   readonly opening: boolean;
+  /**
+   * True when the package has no record of a toast on that build. Toasts are still handed over
+   * while the client's pieces have the form it knows, and the reader turns off when the first one
+   * is not drawn.
+   * @since 0.7.0
+   */
+  readonly unnamedBuild: boolean;
   /** Whether a toast of yours is with the client or holds its frame now. */
   readonly busy: boolean;
-  /** Whether the reader turned off after a toast failed, or three in a row were never shown. */
+  /**
+   * Whether the reader turned off after a toast failed, or three in a row were never shown; on an
+   * unnamed build, after one that was not drawn when none was before it. It stays off.
+   */
   readonly off: boolean;
 }
 
@@ -176,13 +186,22 @@ interface ToastsState {
   off: boolean;
   missed: number;
   sequence: number;
+  // Whether a toast of this reader's was ever drawn.
+  drew: boolean;
 }
 
 const refused = (reason: NativeToastRefusal): NativeToastSend => ({ ok: false, reason });
 
+const identityIn = (scope: ClientScope) => clientIdentityOf(scope.userAgent, scope.system?.());
+
 function hasOpening(scope: ClientScope): boolean {
-  const { build, deck } = clientIdentityOf(scope.userAgent, scope.system?.());
-  return deck && TOAST_OPENING.verified.some((entry) => entry.build === build);
+  const { build, deck } = identityIn(scope);
+  return deck && build !== null;
+}
+
+function onUnnamedBuild(scope: ClientScope): boolean {
+  const { build } = identityIn(scope);
+  return !TOAST_OPENING.verified.some((entry) => entry.build === build);
 }
 
 // Elements in the window's body beside the one holding the view's element and the frame given.
@@ -244,6 +263,7 @@ function drawIn(state: ToastsState, p: Period, box: ToastBox, durationMs: number
     return;
   }
   state.missed = 0;
+  state.drew = true;
   p.cancel();
   const lasts = p.toast.durationMs ?? durationMs;
   p.cancel = lasts === null ? () => undefined : state.deps.after(lasts, () => end(state, p));
@@ -283,11 +303,15 @@ function respond(state: ToastsState, p: Period, record: ToastRecord): void {
   if (box) drawIn(state, p, box, record.durationMs);
 }
 
+// What opens the window has no form to read beforehand: on a build with no record, the first toast
+// tells whether it still does, and one the client names and leaves no room to draw in says no too.
+const isTrial = ({ deps, drew }: ToastsState) => !drew && onUnnamedBuild(deps.scope);
+
 // The second is over and nothing was drawn: the client may still show its notification, later.
 function deadline(state: ToastsState, p: Period): void {
   if (state.period !== p || p.frame) return;
   if (!p.named) state.missed++;
-  if (state.missed >= TOAST_FRAME.missedMax) state.off = true;
+  if (state.missed >= TOAST_FRAME.missedMax || isTrial(state)) state.off = true;
   end(state, p, "unknown");
 }
 
@@ -411,6 +435,7 @@ export function nativeToastsOver(deps: NativeToastsDeps): NativeToasts {
     off: false,
     missed: 0,
     sequence: 0,
+    drew: false,
   };
   let stopListening: (() => void) | null = null;
   return {
@@ -432,6 +457,7 @@ export function nativeToastsOver(deps: NativeToastsDeps): NativeToasts {
     report: () => ({
       window: deps.window() !== null,
       opening: hasOpening(deps.scope),
+      unnamedBuild: onUnnamedBuild(deps.scope),
       busy: state.period !== null,
       off: state.off,
     }),

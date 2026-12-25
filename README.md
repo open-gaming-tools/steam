@@ -145,7 +145,11 @@ report.members;       // per member: found, or the reason, a detail, the reads l
 
 A context another party recreated can have a user agent that names neither the build nor the
 device. The package then asks the client for the system's details once and takes the build and the
-device from them; until the client answers, a read or a toast goes by an unnamed build.
+device from them; until the client answers, a read goes by an unnamed build and a toast is refused.
+
+A build the package has no record of closes nothing by itself: `unnamedBuild` says so, and what is
+read is still handed out only when its form is the known one. The button codes are the exception:
+nothing in the client's tree confirms them, so they stay out until a record names the build.
 
 Reasons: `not-read`, `not-found`, `several-candidates`, `confirmation-failed`, `unverified`,
 `unconfirmed-build`, `not-clients-react`, `no-tree`, `withheld`, `failed`, `not-reached`. A member
@@ -411,13 +415,16 @@ another notification or draws in its toast, or `durationMs` is over; the cleanup
 called then.
 
 `show` answers `{ ok: true }` once the client took the notification, or why nothing was handed over:
-`unsupported` (no toast window that opens this way on this client: only the Deck shows it, on the
-builds the package knows), `busy` (a toast of yours is pending or shows, or the client's toast
+`unsupported` (no toast window that opens this way on this client: only the Deck shows it, and only
+while the client's pieces have the form the package knows), `busy` (a toast of yours is pending or shows, or the client's toast
 window shows a notification or another party's element), `duplicate` (the `key` was taken), `empty`
 or `failed`. The `outcome` is `shown` only once the client named the toast's notification and the
 frame was drawn; `unknown` when that did not happen within a second, since the client may show it
 later or never; `failed` when the window could not be read or `draw` threw. After a failure, or
-three toasts in a row the client did not name, the reader turns off. Nothing is sent again by
+three toasts in a row the client did not name, the reader turns off. A new build of the client does
+not stop the toasts: `report().unnamedBuild` tells that the package has no record of it, and there
+the reader turns off when its first toast is not drawn within the second. It does not turn on again
+by itself: while `report().off` is true, show a notice of your own instead. Nothing is sent again by
 itself, and one toast at a time: `ready()` and `subscribe` tell when the client's window is idle.
 
 The notification has no sound of its own. The client files it in its notification list, where it

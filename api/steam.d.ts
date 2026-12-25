@@ -825,6 +825,7 @@ interface NativeToastsOptions extends ClientStoreOptions {
 interface NativeToastsReport {
     readonly window: boolean;
     readonly opening: boolean;
+    readonly unnamedBuild: boolean;
     readonly busy: boolean;
     readonly off: boolean;
 }
