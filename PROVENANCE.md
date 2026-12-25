@@ -44,7 +44,8 @@ the record that draws them, and the boundary around each were written for the pa
 toaster over the native toasts, with its queue, its drawing of a title, a body and a logo in the
 client's look or a close fallback, and its press. The readings of whether another party's theme is
 on, from what its stylesheets set of the client's, of the client's language and the system's time
-zone, and of whether the user asked for less motion were written for the package too.
+zone, of whether the user asked for less motion, of the languages the library's games come in, and
+of the ones the store lists for a game were written for the package too.
 
 To read the Steam client it uses React's public element and component markers, the field names of
 React's own mounted records and hooks, the standard accessibility roles of the elements the client
@@ -60,7 +61,9 @@ persona states as Valve's public Steamworks API names them, the notification kin
 fields of its notification store, the titles of its menu windows, the members of its keyboard
 manager and the props its keyboard's targets take, the members of the panel's menu manager, the
 calls of its main window and its menus, the keys and class names of its class maps, the client's
-numbers for its languages, the record MobX keeps of its settings store's members, the names its
+numbers for its languages and for the ones only games come in, the languages an app's overview lists,
+the members of its cache of the store's items with the transport and the request it takes, and of an
+item's list of languages, the record MobX keeps of its settings store's members, the names its
 stylesheets give its dialog button and the controller's focus, the custom properties of its root,
 the order and form of the addresses its library gives an app's art, and the address and answer of
 the current players method of Steam's public Web API as Valve documents it.

@@ -1,6 +1,6 @@
 // The languages the store lists for a game, with the interface, the audio and the subtitles apart.
 // The client asks the store for them, and only when the caller sends it to the network.
-import { isAppId } from "./app-id";
+import { appIdOf, isAppId } from "./app-id";
 import {
   answerOf,
   callOf,
@@ -30,8 +30,8 @@ export interface StoreLanguageTable {
   /** When the store gave it, in milliseconds since 1970. */
   readonly at: number;
   /**
-   * Whether every language of the store's list was read. In a table that is not complete, a
-   * language left out is not known to be unsupported.
+   * Whether every language of the store's list was read, and there was one. In a table that is not
+   * complete, a language left out is not known to be unsupported.
    */
   readonly complete: boolean;
   /** The languages of the game's menus and texts. */
@@ -73,7 +73,10 @@ export interface StoreLanguageSupport {
 export interface StoreLanguagesRequestOptions {
   /** Calls it off: apps not asked for yet are left out, unless another call wants them. */
   readonly signal?: AbortSignal;
-  /** Asks again for the apps whose table is from before this time, in milliseconds since 1970. */
+  /**
+   * Asks again for the apps the store last answered for before this time, in milliseconds since
+   * 1970, and for those whose table is from a time still to come.
+   */
   readonly olderThan?: number;
 }
 
@@ -172,6 +175,12 @@ const listedWith = (rows: readonly unknown[], flag: string): readonly string[] =
     ),
   ]);
 
+const languagesIn = (table: Omit<StoreLanguageTable, "at" | "complete">): readonly string[] => [
+  ...table.interface,
+  ...table.audio,
+  ...table.subtitles,
+];
+
 /**
  * The table of one of the client's store items, read at the time given; an item with no languages
  * gives an empty table that is not complete.
@@ -179,13 +188,13 @@ const listedWith = (rows: readonly unknown[], flag: string): readonly string[] =
  */
 export function storeLanguageTableOf(item: unknown, at: number): StoreLanguageTable {
   const rows = wholeListOf(memberOf(item, "m_rgSupportedLanguages")) ?? [];
-  return Object.freeze({
-    at,
-    complete: rows.length > 0 && rows.every(isWhole),
+  const lists = {
     interface: listedWith(rows, KINDS.interface),
     audio: listedWith(rows, KINDS.audio),
     subtitles: listedWith(rows, KINDS.subtitles),
-  });
+  };
+  const complete = languagesIn(lists).length > 0 && rows.every(isWhole);
+  return Object.freeze({ at, complete, ...lists });
 }
 
 const tagsIn = (raw: unknown): readonly string[] | undefined =>
@@ -193,6 +202,7 @@ const tagsIn = (raw: unknown): readonly string[] | undefined =>
     ? Object.freeze([...raw])
     : undefined;
 
+// What was kept says it is complete only as far as the package can tell the same of it.
 function keptTableOf(raw: unknown): StoreLanguageTable | undefined {
   const complete = memberOf(raw, "complete");
   const table = held({
@@ -202,7 +212,11 @@ function keptTableOf(raw: unknown): StoreLanguageTable | undefined {
     audio: tagsIn(memberOf(raw, "audio")),
     subtitles: tagsIn(memberOf(raw, "subtitles")),
   });
-  return Object.keys(table).length === 5 ? (table as StoreLanguageTable) : undefined;
+  if (Object.keys(table).length < 5) return undefined;
+  const kept = table as StoreLanguageTable;
+  const languages = languagesIn(kept);
+  const whole = languages.length > 0 && languages.every(isNamedLanguage);
+  return Object.freeze({ ...kept, complete: kept.complete && whole });
 }
 
 // The tables an earlier reader knew; an entry of another form is left out.
@@ -212,7 +226,7 @@ function keptTables(raw: unknown): Map<number, StoreLanguageTable> {
   return new Map(
     entries.flatMap(([key, one]) => {
       const table = keptTableOf(one);
-      const appId = Number(key);
+      const appId = appIdOf(key);
       return table && isStoreId(appId) ? [[appId, table] as const] : [];
     }),
   );
@@ -262,6 +276,8 @@ function supportIn(table: StoreLanguageTable, language: string): StoreLanguageSu
 export function storeLanguagesOver(deps: StoreLanguagesDeps): StoreLanguages {
   const { global } = deps;
   const tables = keptTables(deps.known);
+  // When the store last answered for an app, also where it gave nothing and the table stayed.
+  const answeredAt = new Map([...tables].map(([appId, { at }]) => [appId, at]));
   let tell: (appIds: readonly number[]) => void = () => {};
   const notices = noticesOver<readonly number[]>((toAll) => {
     tell = toAll;
@@ -279,23 +295,36 @@ export function storeLanguagesOver(deps: StoreLanguagesDeps): StoreLanguages {
     });
   }
 
+  // An answer with no languages does not take the place of a table that has some.
+  function renew(appId: number, table: StoreLanguageTable): boolean {
+    answeredAt.set(appId, table.at);
+    const before = tables.get(appId);
+    if (before && languagesIn(before).length > 0 && languagesIn(table).length === 0) return false;
+    tables.set(appId, table);
+    return true;
+  }
+
   async function ask(group: readonly number[]): Promise<boolean> {
     const cache = ownCache(global);
     const request = { include_supported_languages: true };
     const code = await answered(cache, () => callOf(cache, REQUEST, [...group], request));
     if (code !== DONE) return false;
     const at = deps.time();
-    for (const appId of group)
-      tables.set(appId, storeLanguageTableOf(callOf(cache, "GetApp", appId), at));
-    tell(group);
+    const renewed = group.filter((appId) =>
+      renew(appId, storeLanguageTableOf(callOf(cache, "GetApp", appId), at)),
+    );
+    if (renewed.length > 0) tell(renewed);
     return true;
   }
 
   const asks = groupedAsks({ ask, after: deps.after });
-  const isDue = (appId: number, olderThan = Number.NEGATIVE_INFINITY) => {
-    const table = tables.get(appId);
-    return isStoreId(appId) && (table === undefined || table.at < olderThan);
-  };
+  // A time still to come is of a clock that was wrong, and would never grow old.
+  const isOld = (at: number, olderThan: number) => at < olderThan || at > deps.time();
+  function isDue(appId: number, olderThan?: number): boolean {
+    const at = answeredAt.get(appId);
+    if (at === undefined) return isStoreId(appId);
+    return olderThan !== undefined && isOld(at, olderThan);
+  }
 
   return {
     languages: (appId) => tables.get(appId),

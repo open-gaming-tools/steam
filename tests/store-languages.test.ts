@@ -241,6 +241,19 @@ describe("a request that is called off", () => {
   });
 });
 
+describe("the signal of a request that is over", () => {
+  it("is left with no listener, however the request ended", async () => {
+    const { signal } = new AbortController();
+    const heard = new Set<unknown>();
+    vi.spyOn(signal, "addEventListener").mockImplementation((_, one) => void heard.add(one));
+    vi.spyOn(signal, "removeEventListener").mockImplementation((_, one) => void heard.delete(one));
+    const done = client().reader().requestOverNetwork([1], { signal });
+    expect(heard.size).toBe(1);
+    await done;
+    expect(heard.size).toBe(0);
+  });
+});
+
 describe("a request that fails", () => {
   it.each([
     ["with another code", () => 3],
@@ -281,6 +294,31 @@ describe("a request that fails", () => {
     expect(languages.support(620, "en").audio).toBe("supported");
   });
 
+  it("keeps the table it had when the store gives nothing, and does not insist", async () => {
+    const { groups, items, reader } = client();
+    items.set(620, ITEM);
+    const languages = reader();
+    await languages.requestOverNetwork([620]);
+    const table = languages.languages(620);
+    const heard = vi.fn();
+    languages.subscribe(heard);
+    items.clear();
+    await passing(1000);
+    const olderThan = Date.now();
+    await languages.requestOverNetwork([620], { olderThan });
+    await languages.requestOverNetwork([620], { olderThan });
+    expect(languages.languages(620)).toBe(table);
+    expect(heard).not.toHaveBeenCalled();
+    expect(groups).toHaveLength(2);
+  });
+
+  it("leaves no timer once the answer came", async () => {
+    const languages = client().reader();
+    await languages.requestOverNetwork([620]);
+    await passing(1000);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
   it("asks nothing of a client without a way to ask", async () => {
     const { shared } = client();
     const single = { m_serviceTransport: {}, QueueMultipleAppRequests: vi.fn() };
@@ -297,14 +335,22 @@ describe("a request that fails", () => {
         }
       },
     };
+    const asked = vi.fn();
+    // Takes no transport, and would ask through one of its own.
+    class Deaf {
+      SetServiceTransport() {}
+      QueueMultipleAppRequests = asked;
+    }
+    const deaf = Object.assign(new Deaf(), { m_serviceTransport: {} });
     shared.m_serviceTransport = undefined;
-    for (const cache of [undefined, {}, shared, onlyOne, failing]) {
+    for (const cache of [undefined, {}, shared, onlyOne, failing, deaf]) {
       const languages = createStoreLanguages({ global: { StoreItemCache: cache } });
       await languages.requestOverNetwork([620]);
       expect(languages.languages(620)).toBeUndefined();
     }
     expect(single.QueueMultipleAppRequests).not.toHaveBeenCalled();
     expect(failing.QueueMultipleAppRequests).not.toHaveBeenCalled();
+    expect(asked).not.toHaveBeenCalled();
     expect(createStoreLanguages({ global: {} }).report().request).toBe(false);
   });
 });
@@ -338,6 +384,27 @@ describe("the tables a reader knows", () => {
     expect(Object.keys(reader({ known: { version: 1, apps } }).known().apps)).toEqual(["10"]);
     for (const known of [{ version: 2, apps }, { version: 1 }, "x", null, []])
       expect(reader({ known }).known()).toEqual({ version: 1, apps: {} });
+  });
+
+  it.each([
+    ["no language", []],
+    ["a language the package has no tag for", ["en", "xx-later"]],
+  ])("are not complete with %s, whatever was kept says", (_what, listed) => {
+    const table = { at: 5, complete: true, interface: listed, audio: [], subtitles: [] };
+    const languages = client().reader({ known: { version: 1, apps: { 10: table } } });
+    expect(languages.languages(10)).toEqual({ ...table, complete: false });
+    expect(languages.support(10, "pt-BR").interface).toBe("unknown");
+  });
+
+  it("are asked for again when their time is still to come", async () => {
+    const { groups, reader } = client();
+    const at = Date.now() + 60_000;
+    const table = { at, complete: true, interface: ["en"], audio: [], subtitles: [] };
+    const languages = reader({ known: { version: 1, apps: { 10: table } } });
+    await languages.requestOverNetwork([10]);
+    expect(groups).toEqual([]);
+    await languages.requestOverNetwork([10], { olderThan: 5 });
+    expect(groups).toEqual([[10]]);
   });
 
   it("tell their listeners as they come, until they leave", async () => {

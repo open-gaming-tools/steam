@@ -664,8 +664,9 @@ store.known(); // { version: 1, apps: { … } }, ready for JSON
 of the library. `requestOverNetwork` is the one call that goes to the network: the client asks Steam's
 store, for up to 30 apps at a time and no more than one group a second. Whether the user lets you go
 online is yours to check first. It asks only for apps it has no table for, or whose table is older
-than `olderThan`, and `signal` calls it off. It never rejects; when an ask fails, the apps keep the
-table they had, or none, and read `"unknown"`.
+than `olderThan`, and `signal` calls it off. It never rejects; when an ask fails, or the store
+gives nothing for an app, the app keeps the table it had, and with none reads `"unknown"`. The
+limits are each reader's own: two readers on a page ask at the same time, so make one and share it.
 
 The reader keeps its tables in memory, each with the time it came (`at`). It writes nothing to disk:
 `known()` gives them all as a plain object, about 200 bytes an app, to keep where you like and hand
