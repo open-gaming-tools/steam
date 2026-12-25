@@ -219,7 +219,7 @@ describe("what a toast is refused for", () => {
   });
 
   it("opens the toast window on each build its record names", () => {
-    for (const build of ["1795048523", "1797376590", "1797808375", "1797911173"])
+    for (const build of ["1795048523", "1797376590", "1797808375", "1797911173", "1798075442"])
       expect(
         toastsOver(makeClient(), agentOf(build)).show({ title: "x" }, () => undefined),
       ).toEqual(expect.objectContaining({ ok: true }));

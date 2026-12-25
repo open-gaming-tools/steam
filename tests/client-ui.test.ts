@@ -214,6 +214,7 @@ describe("the reader", () => {
         "1795567705",
         "1797808375",
         "1797911173",
+        "1798075442",
       ]);
     const picker = lineOf(client, "choice.PickerRow");
     expect(picker).toMatchObject({ reason: "unverified", readsLeft: 0, verifiedBuilds: [] });

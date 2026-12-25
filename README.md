@@ -194,9 +194,8 @@ the tab draws anew. It also answers `no-level-control`, or `no-navigation` when 
 rows gives the tab's navigation node. Sections placed by `createQuickAccessSections`, from any copy
 of the package, are not taken for the tab's rows.
 
-`quickAccessTabs` is verified on one client build so far, the one its report line names. `gameMenu`
-is found only by a read made while a game menu shows, and stays found. `ownElement` tells the
-entries you put in a menu's list yourself, so they are not counted. `places.report()` says why a
+`gameMenu` is found only by a read made while a game menu shows, and stays found. `ownElement` tells
+the entries you put in a menu's list yourself, so they are not counted. `places.report()` says why a
 place is absent, by the same reasons, and the client builds its reading was verified on.
 
 ## Quick Access sections

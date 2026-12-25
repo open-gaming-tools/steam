@@ -98,6 +98,8 @@ export const RECORDED_CLASSES: readonly RecordedClasses[] = Object.freeze([
       { build: "1797291921" },
       { build: "1797451042" },
       { build: "1797808375" },
+      { build: "1797911173" },
+      { build: "1798075442" },
     ]),
     groups: Object.freeze({
       libraryItem: Object.freeze({
@@ -135,7 +137,11 @@ export const RECORDED_CLASSES: readonly RecordedClasses[] = Object.freeze([
   }),
   // The client gives these under no key of its own: they keep the keys of its earlier builds.
   Object.freeze({
-    builds: Object.freeze([{ build: "1797451042" }]),
+    builds: Object.freeze([
+      { build: "1797451042" },
+      { build: "1797911173" },
+      { build: "1798075442" },
+    ]),
     groups: Object.freeze({
       settingRow: Object.freeze({
         Field: "kwxrGJQL5-4-",

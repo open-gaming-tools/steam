@@ -94,7 +94,11 @@ export interface QuickAccessTabs {
 export const QUICK_ACCESS_TABS_RECORD = Object.freeze<CriteriaRecord>({
   ...PANEL_ROOT_RECORD,
   capability: "quick-access-tabs",
-  verified: Object.freeze([{ build: "1797035034" }]),
+  verified: Object.freeze([
+    { build: "1797035034" },
+    { build: "1797911173" },
+    { build: "1798075442" },
+  ]),
 });
 
 // How many records below the panel's root are read for the tab contents, and how many below a

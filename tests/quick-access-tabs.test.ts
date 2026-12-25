@@ -54,9 +54,10 @@ describe("the Quick Access tabs", () => {
     mountClient(quickAccessPanel().draw({ mounted: [5] }));
     const published = placesOver({ scope: scopeOver() });
     await published.read();
-    expect(PLACES_READ_ALONE.quickAccessTabs).toEqual([{ build: "1797035034" }]);
+    const builds = ["1797035034", "1797911173", "1798075442"];
+    expect(PLACES_READ_ALONE.quickAccessTabs.map((one) => one.build)).toEqual(builds);
     expect(published.quickAccessTabs).not.toBeNull();
-    expect(tabsLine(published)).toMatchObject({ found: true, verifiedBuilds: ["1797035034"] });
+    expect(tabsLine(published)).toMatchObject({ found: true, verifiedBuilds: builds });
     expect(validateCriteriaRecord(QUICK_ACCESS_TABS_RECORD)).toEqual([]);
 
     const unverified = placesOver({

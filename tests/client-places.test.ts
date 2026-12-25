@@ -142,6 +142,7 @@ describe("the places reader", () => {
       "1795567705",
       "1797808375",
       "1797911173",
+      "1798075442",
     ]);
     expect(lineOf(published, "gameMenu").verifiedBuilds).toEqual(["1795567705"]);
     expect(PLACES_READ_ALONE.gameMenu).toEqual([{ build: "1795567705" }]);
