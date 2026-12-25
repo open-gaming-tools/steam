@@ -5,7 +5,7 @@
 interface Way {
   // The selector with its parentheses taken out.
   text: string;
-  // The lists in its parentheses, less what `:not()` turns away.
+  // The selectors in its parentheses, less what `:not()` turns away.
   readonly choices: (readonly Way[])[];
 }
 
@@ -17,13 +17,25 @@ const NAME = String.raw`(?:\\.|[\w-]|[^\x00-\x7f])+`;
 
 const TOKENS = new RegExp(String.raw`${ATTRIBUTE}|\\.|:[\w-]+\(|[(),]|[^\[\\:(),]+|.`, "g");
 
+// The ones whose parentheses hold no selector, but for what follows the `of` of `:nth-child()`.
+const ARGUMENT = /^:(?:lang|dir|nth-[\w-]+|state|part|highlight|view-transition[\w-]*)\($/;
+const BEFORE_OF = /^[\w+\s-]*?\sof\s/;
+
+function choiceIn(token: string, list: Way[]): Way[] {
+  if (token === ":not(") return [];
+  if (!ARGUMENT.test(token)) return list;
+  const [first, ...others] = list as [Way, ...Way[]];
+  const text = first.text.replace(BEFORE_OF, "");
+  return text === first.text ? [] : [{ ...first, text }, ...others];
+}
+
 function take(ways: Way[], token: string, rest: string[]): void {
   const way = ways.at(-1) as Way;
   if (token === ",") ways.push({ text: "", choices: [] });
   else if (!token.endsWith("(")) way.text += token;
   else {
-    const list = waysIn(rest);
-    if (token !== ":not(") way.choices.push(list);
+    const list = choiceIn(token, waysIn(rest));
+    if (list.length > 0) way.choices.push(list);
   }
 }
 

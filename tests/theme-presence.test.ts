@@ -97,6 +97,10 @@ describe("whether a theme is on", () => {
     "#popup",
     ".mine, body",
     ":is(.mine, body)",
+    ":root:lang(pt-BR)",
+    "body:nth-child(n-1)",
+    "div:nth-child(2n of .row)",
+    ":root:not(:lang(pt-BR))",
   ])("is true with a root property set by %s", (selector) => {
     expect(presentWith(`${selector} { --radius-sm: 9px; }`)).toBe(true);
   });
@@ -108,6 +112,9 @@ describe("whether a theme is on", () => {
     '[class^="mine_"]',
     "#mine",
     "my-panel span",
+    ".mine:lang(pt-BR)",
+    ":nth-child(2n of .mine)",
+    ":nth-last-child(even of .mine, my-panel)",
     ".mine\\:row",
     ".row\\:mine",
     '.mine[title=".row, body"]',
