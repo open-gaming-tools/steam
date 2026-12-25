@@ -256,6 +256,11 @@ export { type ScreenshotsDeps, screenshotOf, screenshotsOver } from "./screensho
 export { type SideMenusDeps, sideMenuDocuments, sideMenusOver } from "./side-menus";
 export { type ThemePresenceDeps, themePresenceOver } from "./theme-presence";
 export { type DispatcherSlot, dispatcherSlotOf, simulateRender } from "./simulate";
+export {
+  type StoreLanguagesDeps,
+  storeLanguagesOver,
+  storeLanguageTableOf,
+} from "./store-languages";
 export { type SystemInfoDeps, systemInfoOf, systemInfoOver } from "./system-info";
 export {
   TOAST_OPENING,

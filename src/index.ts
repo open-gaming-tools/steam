@@ -41,6 +41,7 @@ import { type RoamingStorage, roamingStorageOver } from "./roaming-storage";
 import { contextScope, globalObject, timerAfter } from "./scope";
 import { type Screenshots, screenshotsOver } from "./screenshots";
 import { type SideMenus, sideMenusOver } from "./side-menus";
+import { type StoreLanguages, storeLanguagesOver } from "./store-languages";
 import { type SystemInfoReader, systemInfoOver } from "./system-info";
 import { type ThemePresence, themePresenceOver } from "./theme-presence";
 import type { NativeToasterClasses } from "./toast-drawing";
@@ -49,6 +50,14 @@ import { rootContainersOf } from "./tree";
 
 export type { AppLanguages, AppLanguagesReport } from "./app-languages";
 export type { LanguageSupport } from "./game-languages";
+export type {
+  KnownStoreLanguages,
+  StoreLanguages,
+  StoreLanguagesReport,
+  StoreLanguagesRequestOptions,
+  StoreLanguageSupport,
+  StoreLanguageTable,
+} from "./store-languages";
 export type {
   AbsentReason,
   ClientUi,
@@ -503,7 +512,8 @@ export function createAppDetailsStore(options: ClientStoreOptions = {}): AppDeta
 
 /**
  * Makes a reader of the languages the apps of the library come in, from what the client has
- * already loaded. It does not tell the interface, the audio and the subtitles apart.
+ * already loaded. It does not tell the interface, the audio and the subtitles apart; for that see
+ * {@link createStoreLanguages}.
  *
  * @example
  * ```ts
@@ -515,6 +525,40 @@ export function createAppDetailsStore(options: ClientStoreOptions = {}): AppDeta
  */
 export function createAppLanguages(options: ClientStoreOptions = {}): AppLanguages {
   return appLanguagesOver({ global: options.global ?? globalObject() });
+}
+
+/**
+ * What `createStoreLanguages` takes; every option may be left out.
+ * @since 0.7.0
+ */
+export interface StoreLanguagesOptions extends ClientStoreOptions {
+  /**
+   * What an earlier reader's `known()` gave, read back from where you kept it. Anything of another
+   * form is left out.
+   */
+  readonly known?: unknown;
+}
+
+/**
+ * Makes a reader of the languages Steam's store lists for a game, with the interface, the audio
+ * and the subtitles apart. Only its `requestOverNetwork` goes to the network.
+ *
+ * @example
+ * ```ts
+ * const languages = createStoreLanguages({ known: saved });
+ * if (online) await languages.requestOverNetwork([620]);
+ * languages.support(620, "pt-BR").audio; // "unsupported"
+ * saved = languages.known();
+ * ```
+ * @since 0.7.0
+ */
+export function createStoreLanguages(options: StoreLanguagesOptions = {}): StoreLanguages {
+  return storeLanguagesOver({
+    global: options.global ?? globalObject(),
+    known: options.known,
+    time: Date.now,
+    after: timerAfter,
+  });
 }
 
 /**

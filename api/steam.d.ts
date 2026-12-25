@@ -561,6 +561,7 @@ declare function createReducedMotion(options?: ClientStoreOptions): ReducedMotio
 declare function createRoamingStorage(options?: ClientStoreOptions): RoamingStorage;
 declare function createScreenshots(options?: ClientStoreOptions): Screenshots;
 declare function createSideMenus(options?: SideMenusOptions): SideMenus;
+declare function createStoreLanguages(options?: StoreLanguagesOptions): StoreLanguages;
 declare function createSystemInfo(options?: ClientStoreOptions): SystemInfoReader;
 declare function createThemePresence(options?: ThemePresenceOptions): ThemePresence;
 interface CurrentPlayers {
@@ -670,6 +671,10 @@ interface KindValues {
 interface KnownAccount {
     readonly steamId: string;
     readonly personaName?: string;
+}
+interface KnownStoreLanguages {
+    readonly version: 1;
+    readonly apps: Readonly<Record<string, StoreLanguageTable>>;
 }
 type LanguageSupport = "supported" | "unsupported" | "unknown";
 interface LibraryTag {
@@ -1083,6 +1088,38 @@ type SpaceOpening = {
     readonly reason: SpaceRefusal;
 };
 type SpaceRefusal = "not-found" | "closed" | "taken" | "too-narrow" | "no-writer" | "refused";
+interface StoreLanguages {
+    languages(appId: number): StoreLanguageTable | undefined;
+    support(appId: number, language: string): StoreLanguageSupport;
+    requestOverNetwork(appIds: readonly number[], options?: StoreLanguagesRequestOptions): Promise<void>;
+    subscribe(listener: (appIds: readonly number[]) => void): () => void;
+    known(): KnownStoreLanguages;
+    report(): StoreLanguagesReport;
+}
+interface StoreLanguagesOptions extends ClientStoreOptions {
+    readonly known?: unknown;
+}
+interface StoreLanguagesReport {
+    readonly request: boolean;
+    readonly known: number;
+    readonly asking: number;
+}
+interface StoreLanguagesRequestOptions {
+    readonly signal?: AbortSignal;
+    readonly olderThan?: number;
+}
+interface StoreLanguageSupport {
+    readonly interface: LanguageSupport;
+    readonly audio: LanguageSupport;
+    readonly subtitles: LanguageSupport;
+}
+interface StoreLanguageTable {
+    readonly at: number;
+    readonly complete: boolean;
+    readonly interface: readonly string[];
+    readonly audio: readonly string[];
+    readonly subtitles: readonly string[];
+}
 interface SystemInfo {
     readonly osVariantId?: string;
     readonly steamUiVersion?: string;
@@ -1245,6 +1282,7 @@ export {
   KeyboardOpening,
   KeyboardRefusal,
   KnownAccount,
+  KnownStoreLanguages,
   LanguageSupport,
   LibraryTag,
   LibraryTags,
@@ -1324,6 +1362,12 @@ export {
   SignedInUser,
   SpaceOpening,
   SpaceRefusal,
+  StoreLanguageSupport,
+  StoreLanguageTable,
+  StoreLanguages,
+  StoreLanguagesOptions,
+  StoreLanguagesReport,
+  StoreLanguagesRequestOptions,
   SystemInfo,
   SystemInfoReader,
   SystemInfoReport,
@@ -1370,6 +1414,7 @@ export {
   createRoamingStorage,
   createScreenshots,
   createSideMenus,
+  createStoreLanguages,
   createSystemInfo,
   createThemePresence,
 };

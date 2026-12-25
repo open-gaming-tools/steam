@@ -1023,6 +1023,10 @@ interface KnownAccount {
     readonly personaName?: string;
 }
 declare function knownAccountOf(raw: unknown): KnownAccount | undefined;
+interface KnownStoreLanguages {
+    readonly version: 1;
+    readonly apps: Readonly<Record<string, StoreLanguageTable>>;
+}
 type LanguageSupport = "supported" | "unsupported" | "unknown";
 declare function launchApp(global: object, appId: number): AppLaunch;
 interface LibraryTag {
@@ -1691,6 +1695,43 @@ type SpaceOpening = {
 };
 declare function spaceOver(deps: QuickAccessSpaceDeps): QuickAccessSpace;
 type SpaceRefusal = "not-found" | "closed" | "taken" | "too-narrow" | "no-writer" | "refused";
+interface StoreLanguages {
+    languages(appId: number): StoreLanguageTable | undefined;
+    support(appId: number, language: string): StoreLanguageSupport;
+    requestOverNetwork(appIds: readonly number[], options?: StoreLanguagesRequestOptions): Promise<void>;
+    subscribe(listener: (appIds: readonly number[]) => void): () => void;
+    known(): KnownStoreLanguages;
+    report(): StoreLanguagesReport;
+}
+interface StoreLanguagesDeps {
+    readonly global: object;
+    readonly time: () => number;
+    readonly after: (ms: number, task: () => void) => () => void;
+    readonly known?: unknown;
+}
+declare function storeLanguagesOver(deps: StoreLanguagesDeps): StoreLanguages;
+interface StoreLanguagesReport {
+    readonly request: boolean;
+    readonly known: number;
+    readonly asking: number;
+}
+interface StoreLanguagesRequestOptions {
+    readonly signal?: AbortSignal;
+    readonly olderThan?: number;
+}
+interface StoreLanguageSupport {
+    readonly interface: LanguageSupport;
+    readonly audio: LanguageSupport;
+    readonly subtitles: LanguageSupport;
+}
+interface StoreLanguageTable {
+    readonly at: number;
+    readonly complete: boolean;
+    readonly interface: readonly string[];
+    readonly audio: readonly string[];
+    readonly subtitles: readonly string[];
+}
+declare function storeLanguageTableOf(item: unknown, at: number): StoreLanguageTable;
 declare function submitEntryOf(store: object): {
     slot: string;
     entry: Entry;
@@ -1936,6 +1977,7 @@ export {
   SearchReason,
   SettingsDeps,
   SideMenusDeps,
+  StoreLanguagesDeps,
   SystemInfoDeps,
   TOAST_FRAME,
   TOAST_OPENING,
@@ -2108,6 +2150,8 @@ export {
   simulateRender,
   slideshowScreenshotsOf,
   spaceOver,
+  storeLanguageTableOf,
+  storeLanguagesOver,
   submitEntryOf,
   systemInfoOf,
   systemInfoOver,

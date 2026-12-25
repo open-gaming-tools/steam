@@ -10,6 +10,7 @@ const CLIENT_GLOBALS = [
   "SP_REACTDOM",
   "SteamClient",
   "SteamUIStore",
+  "StoreItemCache",
   "appDetailsStore",
   "appStore",
   "collectionStore",
@@ -91,6 +92,7 @@ describe("importing the package", () => {
       "createRoamingStorage",
       "createScreenshots",
       "createSideMenus",
+      "createStoreLanguages",
       "createSystemInfo",
       "createThemePresence",
     ]);

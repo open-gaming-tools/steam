@@ -39,7 +39,8 @@ to draw the panel wide only while the space beside it is open (as you open it, a
 a menu of the panel's own hides), asks the client to focus its main window only when the panel
 closes over such a menu with the space open, hands the client a notification only when you show a
 toast, shows the client's on-screen keyboard only when you open it for a field, and asks the client
-to load an app's details only when you ask, and draws samples of the client's look out of sight,
+to load an app's details only when you ask, and to ask Steam's store for the languages of games only
+when you call `requestOverNetwork`, and draws samples of the client's look out of sight,
 taking them out in the same task, only when you read it, and asks Steam's public Web API for an
 app's current player count only when you read it. It puts a page or a frame of yours in the
 router's list of routes, and a component of yours in a list of children above it, only while you
@@ -648,6 +649,29 @@ audio or the subtitles in it, not which: `"unsupported"` means none of the three
 never a no: it is the answer for a shortcut, for an app outside the library and for a language the
 client itself does not come in. Languages are BCP 47 tags, with `pt-BR` and `pt-PT`, or `es` and
 `es-419`, apart.
+
+```ts
+import { createStoreLanguages } from "@open-gaming-tools/steam";
+
+const store = createStoreLanguages({ known }); // what known() gave before, if you kept it
+if (online) await store.requestOverNetwork([1145360]);
+store.support(1145360, "pt-BR"); // { interface: "supported", audio: "unsupported", … }
+store.languages(1145360); // { at: 1782000000000, complete: true, audio: ["en"], … }
+store.known(); // { version: 1, apps: { … } }, ready for JSON
+```
+
+`createStoreLanguages` tells the interface, the audio and the subtitles apart, for games in or out
+of the library. `requestOverNetwork` is the one call that goes to the network: the client asks Steam's
+store, for up to 30 apps at a time and no more than one group a second. Whether the user lets you go
+online is yours to check first. It asks only for apps it has no table for, or whose table is older
+than `olderThan`, and `signal` calls it off. It never rejects; when an ask fails, the apps keep the
+table they had, or none, and read `"unknown"`.
+
+The reader keeps its tables in memory, each with the time it came (`at`). It writes nothing to disk:
+`known()` gives them all as a plain object, about 200 bytes an app, to keep where you like and hand
+to the next reader as `known`. `subscribe` tells which apps have a new table. A language the package
+has no tag for keeps Steam's number, as in `und-x-steam-more-56`; that table reads
+`complete: false`, and a language missing from it is `"unknown"`.
 
 ```ts
 import { APP_ART_ORIGINS, createAppArt } from "@open-gaming-tools/steam";

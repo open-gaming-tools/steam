@@ -71,6 +71,7 @@ const STARTS = [
   "createRoamingStorage",
   "createScreenshots",
   "createSideMenus",
+  "createStoreLanguages",
   "createSystemInfo",
   "createThemePresence",
 ];
