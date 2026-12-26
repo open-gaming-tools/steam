@@ -1321,6 +1321,7 @@ interface PlaceReport {
     readonly durationMs: number;
     readonly verifiedBuilds: readonly string[];
     readonly readsLeft: number;
+    readonly canJoin: boolean;
 }
 declare const PLACES_READ_ALONE: Readonly<Record<PlaceName, readonly VerifiedBuild[]>>;
 interface PlacesDeps {
@@ -1332,6 +1333,7 @@ interface PlacesDeps {
         readonly gameMenu: CriteriaRecord;
         readonly quickAccessTabs?: CriteriaRecord;
     };
+    readonly after?: (ms: number, task: () => void) => () => void;
 }
 declare function placesOver(deps: PlacesDeps): ClientPlaces;
 declare const platformTimeZone: () => string;

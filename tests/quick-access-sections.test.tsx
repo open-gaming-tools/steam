@@ -81,7 +81,7 @@ function placesOver(w: World): ClientPlaces {
   };
   const report = () =>
     ({
-      places: [{ name: "quickAccessTabs", found: w.found, readsLeft: 3, ...w.line }],
+      places: [{ name: "quickAccessTabs", found: w.found, readsLeft: 3, canJoin: true, ...w.line }],
     }) as unknown as ClientPlacesReport;
   return {
     get quickAccess() {
@@ -171,7 +171,7 @@ describe("the Quick Access sections", () => {
     expect(sections.offer("quick-settings", "top")).toBe("not-read");
     c.line = { reason: "unverified" };
     expect(sections.offer("quick-settings", "end")).toBe("unverified");
-    c.line = { reason: "not-found", readsLeft: 0 };
+    c.line = { reason: "not-found", readsLeft: 0, canJoin: false };
     expect(sections.offer("quick-settings", "end")).toBe("not-found");
   });
 

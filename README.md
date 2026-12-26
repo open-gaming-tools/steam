@@ -185,8 +185,11 @@ menu?.topLevelOf(output); // the top-level list in what the menu's class drew, a
 ```
 
 `quickAccess` and `quickAccessTabs` follow the panel's root and read null once the client remounts
-it; `read()` again finds the new one. A tab's rows are drawn only once the tab was shown, so
-`rows(tab)` answers why it has none: `not-in-strip`, `not-mounted`, `no-rows` or `gone`.
+it; `read()` again finds the new one, however often that happens. `canJoin` in a place's report line
+says whether a later read may still bring it, which stays true for one found before. A read may take
+a moment to answer, so ask as something happens, your content showing or the panel opening, and
+never in a loop. A tab's rows are drawn only once the tab was shown, so `rows(tab)` answers why it
+has none: `not-in-strip`, `not-mounted`, `no-rows` or `gone`.
 
 `anchor(tab, anchor)` takes `top`, before the tab's first row that holds anything, `end`, after its
 last, `before-overlay-level`, right before the level control's row, or `after-overlay-level`, right

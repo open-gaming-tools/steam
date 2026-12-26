@@ -203,6 +203,67 @@ describe("the places reader", () => {
     expect(scope.scheduled()).toBe(before);
   });
 
+  it("finds the panel again however often the client makes it anew", async () => {
+    const mounted = mountClient(quickAccessPanel().draw());
+    const scope = scopeOver();
+    const places = reader({ scope });
+    await places.read();
+    for (let turn = 0; turn < 12; turn++) {
+      mounted.render(null);
+      await places.read();
+      expect(places.quickAccessTabs).toBeNull();
+      mounted.render(quickAccessPanel().draw());
+      const { reads } = places.report();
+      await places.read();
+      expect(places.quickAccess).not.toBeNull();
+      expect(places.quickAccessTabs).not.toBeNull();
+      expect(places.report().reads).toBe(reads + 1);
+    }
+    const before = scope.scheduled();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(scope.scheduled()).toBe(before);
+  });
+
+  it("still looks for a panel that stays away, later once no read is left", async () => {
+    let now = 0;
+    const waits: { ms: number; task: () => void }[] = [];
+    const after = (ms: number, task: () => void) => {
+      waits.push({ ms, task });
+      return () => {};
+    };
+    const mounted = mountClient([quickAccessPanel().draw(), gameMenu().draw()]);
+    const places = reader({ scope: scopeOver(undefined, () => now), after });
+    await places.read();
+    mounted.render(null);
+    for (let asked = 0; asked < 9; asked++) await places.read();
+    const { reads } = places.report();
+    expect(lineOf(places, "quickAccess")).toMatchObject({ readsLeft: 0, canJoin: true });
+    expect(waits).toEqual([]);
+
+    // Back within the rest: the one ask made then is the one that finds it.
+    now += 500;
+    mounted.render(quickAccessPanel().draw());
+    const asked = Array.from({ length: 50 }, () => places.read());
+    expect(waits.map(({ ms }) => ms)).toEqual([1_500]);
+    expect(places.report().reads).toBe(reads);
+    now += 1_500;
+    waits[0]?.task();
+    await Promise.all(asked);
+    expect(places.report().reads).toBe(reads + 1);
+    expect(places.quickAccess).not.toBeNull();
+    expect(places.quickAccessTabs).not.toBeNull();
+  });
+
+  it("says when a place can no longer join", async () => {
+    mountClient(null);
+    const places = reader();
+    for (let asked = 0; asked < 9; asked++) await places.read();
+    expect(lineOf(places, "quickAccess")).toMatchObject({ readsLeft: 0, canJoin: false });
+    const { reads } = places.report();
+    await places.read();
+    expect(places.report().reads).toBe(reads);
+  });
+
   it("reports counts and kinds on a named and an unnamed build", async () => {
     mountClient([
       quickAccessPanel().draw(),

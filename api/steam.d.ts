@@ -851,6 +851,7 @@ interface PlaceReport {
     readonly durationMs: number;
     readonly verifiedBuilds: readonly string[];
     readonly readsLeft: number;
+    readonly canJoin: boolean;
 }
 type PluginRoot = (element: Element) => boolean;
 type PowerSource = keyof IdleTimeouts;

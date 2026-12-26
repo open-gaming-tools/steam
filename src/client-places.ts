@@ -44,8 +44,9 @@ import {
   tabsInList,
   tabsOver,
 } from "./quick-access-tabs";
-import { RETRIES, type Resolution, listRecords, listTypes, settling } from "./resolve";
-import type { ClientScope } from "./scope";
+import { type Resolution, listRecords, listTypes, settling } from "./resolve";
+import { type ClientScope, timerAfter } from "./scope";
+import { SEARCHES, inTurn, restOf, searchesLeft } from "./searches";
 import { hookStates } from "./tree";
 import { type Work, perform, timerOf } from "./work";
 
@@ -80,8 +81,14 @@ export interface PlaceReport {
   readonly durationMs: number;
   /** The client builds this place's reading is verified on. */
   readonly verifiedBuilds: readonly string[];
-  /** How many more reads will look for this place. */
+  /** How many more reads look for this place without delay; `canJoin` says whether any may. */
   readonly readsLeft: number;
+  /**
+   * Whether a read asked for later may still hand the place out. A place found before always
+   * may, so ask as something happens (your content shows, the panel opens), never in a loop.
+   * @since 0.7.0
+   */
+  readonly canJoin: boolean;
 }
 
 /** What the reader found, and why each absent place is absent. */
@@ -152,7 +159,8 @@ export interface ClientPlaces {
   readonly quickAccessTabs: QuickAccessTabs | null;
   /**
    * Looks for the places still absent in what the client has mounted by now. Call it when your
-   * own content mounts or shows, and while a game menu shows; it never throws.
+   * own content mounts or shows, and while a game menu shows; it never throws, and may take a
+   * moment to answer.
    */
   read(): Promise<ClientPlacesReport>;
   /** What the reads so far found, without reading again. */
@@ -181,6 +189,8 @@ export interface PlacesDeps {
     readonly gameMenu: CriteriaRecord;
     readonly quickAccessTabs?: CriteriaRecord;
   };
+  /** Calls a task once the milliseconds given have passed; a timeout by default. */
+  readonly after?: (ms: number, task: () => void) => () => void;
 }
 
 const BOX_BUILDS: readonly VerifiedBuild[] = Object.freeze([
@@ -205,8 +215,6 @@ export const PLACES_READ_ALONE: Readonly<Record<PlaceName, readonly VerifiedBuil
     quickAccessTabs: QUICK_ACCESS_TABS_RECORD.verified,
   });
 
-const SEARCHES = 1 + RETRIES;
-
 const OPEN: ReadonlySet<PlaceReason> = new Set([
   "not-read",
   "not-found",
@@ -226,7 +234,11 @@ interface Place {
   reason: PlaceReason;
   detail: string | undefined;
   durationMs: number;
+  // The searches since the reader was made or the place was last found, and when the last one began.
   searches: number;
+  searchedAt: number;
+  // Whether it was ever found: the client may take the panel away and make it anew at any time.
+  known: boolean;
 }
 
 // The panel's root each box was made over, for the space beside the panel.
@@ -299,6 +311,8 @@ const placeOf = (name: PlaceName, record: CriteriaRecord): Place => ({
   detail: undefined,
   durationMs: 0,
   searches: 0,
+  searchedAt: 0,
+  known: false,
 });
 
 const placesIn = (state: PlacesState): Place[] => [state.quick, state.menu, state.tabs];
@@ -329,10 +343,14 @@ function hold(
   at.held = held;
   at.value = value;
   at.found = true;
+  at.known = true;
+  at.searches = 0;
   at.detail = notes.join("; ") || undefined;
 }
 
-const wanted = (at: Place): boolean => !at.found && OPEN.has(at.reason) && at.searches < SEARCHES;
+const isOpen = (at: Place): boolean => !at.found && OPEN.has(at.reason);
+
+const canJoin = (at: Place): boolean => isOpen(at) && (at.searches < SEARCHES || at.known);
 
 // The box and the tabs are found only while the panel's root is in the committed tree.
 const staleIn = (state: PlacesState): Place[] =>
@@ -468,6 +486,7 @@ function* search(state: PlacesState, at: Place, reading: Reading): Work<boolean>
   const { index } = reading;
   const began = scope.now();
   at.searches++;
+  at.searchedAt = began;
   const listed = at === state.menu ? listTypes(index) : listRecords(index);
   const pool = yield* listed;
   const resolution = yield* settling(at.record, pool, reading.ctx, { describe: false });
@@ -497,7 +516,7 @@ function dropStale(state: PlacesState): boolean {
 // One read, which began at `started`.
 function* readOnce(state: PlacesState, started: number): Work<boolean> {
   let changed = dropStale(state);
-  const open = placesIn(state).filter(wanted);
+  const open = placesIn(state).filter(canJoin);
   const roots = rootsOf(state.scope);
   if (roots.length === 0) {
     for (const at of open) leave(at, "no-tree");
@@ -510,6 +529,9 @@ function* readOnce(state: PlacesState, started: number): Work<boolean> {
   return changed;
 }
 
+const restIn = (state: PlacesState): number | undefined =>
+  staleIn(state).length > 0 ? 0 : restOf(placesIn(state).filter(canJoin), state.scope.now());
+
 function placeLine(at: Place): PlaceReport {
   return {
     name: at.name,
@@ -518,7 +540,8 @@ function placeLine(at: Place): PlaceReport {
     ...(at.detail === undefined ? {} : { detail: at.detail }),
     durationMs: at.durationMs,
     verifiedBuilds: buildsOf(at.record.verified),
-    readsLeft: wanted(at) ? SEARCHES - at.searches : 0,
+    readsLeft: isOpen(at) ? searchesLeft(at) : 0,
+    canJoin: canJoin(at),
   };
 }
 
@@ -591,9 +614,9 @@ export function placesOver(deps: PlacesDeps): ClientPlaces {
     },
     read: () => {
       if (nextReport) return nextReport;
-      if (!placesIn(state).some(wanted) && staleIn(state).length === 0)
-        return Promise.resolve(reportOf(state));
-      nextReport = read().finally(() => {
+      const rest = restIn(state);
+      if (rest === undefined) return Promise.resolve(reportOf(state));
+      nextReport = inTurn(rest, deps.after ?? timerAfter, read).finally(() => {
         nextReport = null;
       });
       return nextReport;

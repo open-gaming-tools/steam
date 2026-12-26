@@ -160,7 +160,7 @@ function tell(s: State): void {
 function placeMiss(places: ClientPlaces): QuickAccessSectionMiss {
   const read = places.report().places.find((place) => place.name === "quickAccessTabs");
   if (read?.reason === "unverified") return "unverified";
-  return read?.readsLeft === 0 ? "not-found" : "not-read";
+  return read?.canJoin === false ? "not-found" : "not-read";
 }
 
 // The level control, once found, stays offered until a read of a mounted performance tab finds
