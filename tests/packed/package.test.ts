@@ -1,4 +1,4 @@
-import { copyFileSync, readFileSync, readdirSync } from "node:fs";
+import { copyFileSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import ts from "typescript";
 import { describe, expect, it, vi } from "vitest";
@@ -69,6 +69,43 @@ function compileConsumer(): { problems: string[]; files: string[] } {
   return { problems, files };
 }
 
+const NAMES = join(import.meta.dirname, "readme-names.d.ts");
+
+// Each example of the README as a file of its own, named by its line there.
+function readmeExamples(): string[] {
+  const dir = join(folder, "readme");
+  mkdirSync(dir, { recursive: true });
+  const readme = readFileSync(join(installed, "README.md"), "utf8");
+  const files = Array.from(readme.matchAll(/^```tsx?\n([\s\S]*?)^```/gm), (block) => {
+    const line = readme.slice(0, block.index).split("\n").length + 1;
+    const file = join(dir, `line-${line}.tsx`);
+    writeFileSync(file, `${block[1]}export {};\n`);
+    return file;
+  });
+  const names = join(dir, "readme-names.d.ts");
+  copyFileSync(NAMES, names);
+  return [names, ...files];
+}
+
+function problemsIn(files: readonly string[]): string[] {
+  const program = ts.createProgram(files, {
+    strict: true,
+    noEmit: true,
+    jsx: ts.JsxEmit.React,
+    target: ts.ScriptTarget.ESNext,
+    module: ts.ModuleKind.ESNext,
+    moduleResolution: ts.ModuleResolutionKind.Bundler,
+    allowUmdGlobalAccess: true,
+    lib: ["lib.esnext.d.ts", "lib.dom.d.ts", "lib.dom.iterable.d.ts"],
+    types: ["react"],
+    typeRoots: [join(folder, "node_modules", "@types")],
+  });
+  return ts.getPreEmitDiagnostics(program).map((problem) => {
+    const file = problem.file ? relative(folder, problem.file.fileName) : "";
+    return `${file}: ${ts.flattenDiagnosticMessageText(problem.messageText, "\n")}`;
+  });
+}
+
 describe("the packed package", () => {
   it("reads nothing of the client and leaves no global, listener or timer as it is first imported", async () => {
     const globals = Object.getOwnPropertyNames(globalThis).sort();
@@ -125,5 +162,11 @@ describe("the packed package", () => {
     expect(problems).toEqual([]);
     expect(files).toContain("node_modules/@open-gaming-tools/steam/dist/index.d.ts");
     expect(castsIn(source)).toEqual([]);
+  });
+
+  it("compiles every example of its README", () => {
+    const files = readmeExamples();
+    expect(files.length).toBeGreaterThan(30);
+    expect(problemsIn(files)).toEqual([]);
   });
 });

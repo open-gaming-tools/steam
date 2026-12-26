@@ -251,7 +251,9 @@ const listen = (listener: () => void) => {
 };
 function Portals() {
   React.useSyncExternalStore(listen, () => version);
-  return [...drawn].map(([element, node], at) => dom?.createPortal(node, element, String(at)));
+  return [...drawn].map(([element, node], at) => (
+    <React.Fragment key={at}>{dom?.createPortal(node, element) as React.ReactNode}</React.Fragment>
+  ));
 }
 const mounts = createClientMounts({ react: React });
 mounts.keep("my-plugin.sections", () => <Portals />);
@@ -332,6 +334,8 @@ or goes leaves the others of the block in their order, and a tab in the strip is
 entry another party puts there later sits between the performance tab and the block.
 
 ```tsx
+import { createQuickAccessTab } from "@open-gaming-tools/steam";
+
 createQuickAccessTab({ places, id: "first", order: 10 }); // first in the block
 createQuickAccessTab({ places, id: "second", order: 20 }); // below it, whichever shows first
 ```
@@ -435,9 +439,9 @@ called then.
 
 `show` answers `{ ok: true }` once the client took the notification, or why nothing was handed over:
 `unsupported` (no toast window that opens this way on this client: only the Deck shows it, and only
-while the client's pieces have the form the package knows), `busy` (a toast of yours is pending or shows, or the client's toast
-window shows a notification or another party's element), `duplicate` (the `key` was taken), `empty`
-or `failed`. The `outcome` is `shown` only once the client named the toast's notification and the
+while the client's pieces have the form the package knows), `busy` (a toast of yours is pending or
+shows, or the client's toast window shows a notification or another party's element), `duplicate`
+(the `key` was taken), `empty` or `failed`. The `outcome` is `shown` only once the client named the toast's notification and the
 frame was drawn; `unknown` when that did not happen within a second, since the client may show it
 later or never; `failed` when the window could not be read or `draw` threw. After a failure, or
 three toasts in a row the client did not name, the reader turns off. A new build of the client does
@@ -559,6 +563,8 @@ never registered. Its events then come only as another notice infers them: a wak
 sleep the clocks showed and still reads the running list again.
 
 ```ts
+import { createAppLifecycle } from "@open-gaming-tools/steam";
+
 const apps = createAppLifecycle({ notices: ["lifetime", "suspend", "resume"] });
 ```
 
@@ -779,6 +785,8 @@ device's.
 ### Presence
 
 ```ts
+import { createFriendStore } from "@open-gaming-tools/steam";
+
 const friends = createFriendStore();
 friends.friends()?.filter((friend) => friend.state === "online").length;
 friends.self(); // { steamId, name: "Me", state: "away", avatarUrl: "https://…" }
@@ -1240,8 +1248,10 @@ const marks = createCompatibilityMark({
 marks.subscribe(() => redraw());
 void marks.read();
 
-const Mark = marks.component;
-return Mark ? <Mark category={3} className="my-mark" /> : <MyMark verdict="verified" />;
+function Badge() {
+  const Mark = marks.component;
+  return Mark ? <Mark category={3} className="my-mark" /> : <MyMark verdict="verified" />;
+}
 ```
 
 The client mounts the mark only where it shows game art, as its recents row and its library do, so

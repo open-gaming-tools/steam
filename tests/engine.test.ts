@@ -507,7 +507,7 @@ describe("the engine", () => {
         return h("b", null, this.props.label);
       }
     }
-    const deps = { now, renderLimit: 5, slot };
+    const deps = { now: () => 0, renderLimit: 5, slot };
     const holder = (slot as { holder: Record<string, unknown>; key: string }).holder;
     const key = (slot as { key: string }).key;
     const before = holder[key];
@@ -537,7 +537,10 @@ describe("the engine", () => {
       for (;;) React.useState(0);
     };
     const start = now();
-    expect(simulateRender(looping, {}, deps)).toMatchObject({ ok: false, overran: true });
+    expect(simulateRender(looping, {}, { ...deps, now })).toMatchObject({
+      ok: false,
+      overran: true,
+    });
     expect(now() - start).toBeLessThan(500);
     expect(holder[key]).toBe(before);
     expect(simulateRender(Hooked, { label: "x" }, { ...deps, slot: null }).ok).toBe(false);

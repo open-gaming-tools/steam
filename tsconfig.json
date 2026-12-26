@@ -17,6 +17,6 @@
     "noUnusedParameters": true
   },
   "include": ["src/**/*", "tests/**/*"],
-  // Compiled against the packed package by its own test.
-  "exclude": ["tests/packed/consumer.tsx"]
+  // Compiled against the packed package by their own tests.
+  "exclude": ["tests/packed/consumer.tsx", "tests/packed/readme-names.d.ts"]
 }
