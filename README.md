@@ -493,11 +493,10 @@ toast element is an empty, clear box whose class paints nothing, so without `cla
 a toast yourself instead; `onClick` still works.
 
 With `onClick`, the frame takes presses: a pointer press, or Enter or Space when it has the focus.
-The first press calls `onClick` once and ends the toast. The toaster does not take the focus, and
-whether the client's toast window lets a press reach the frame at all, by touch, pointer or the
-gamepad, is not known until it is tried on the device: `report().clicks` stays `unconfirmed` until a
-press reaches a toast, and turns `reached` once one does, so treat a press as a shortcut and keep
-the action reachable in your own page too.
+The first press calls `onClick` once and ends the toast. A touch on a Steam Deck reaches the frame;
+the toaster does not take the focus, so the gamepad's buttons do not. `report().clicks` is
+`unconfirmed` until a press reaches a toast and `reached` from then on. Treat a press as a shortcut
+and keep the action reachable in your own page too.
 
 ## The on-screen keyboard
 
