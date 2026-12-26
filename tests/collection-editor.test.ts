@@ -121,6 +121,20 @@ describe("the collection editor", () => {
     expect(calls).toEqual([]);
   });
 
+  it("changes collections through the package's entry on a recorded build alone", async () => {
+    expect(engine.COLLECTION_EDITOR_BUILDS).toEqual([{ build: BUILD, system: "macos" }]);
+    const answerOn = async (userAgent: string) => {
+      vi.stubGlobal("navigator", { userAgent });
+      const { global } = collectionClient({ collections: everyKind(), apps: APPS });
+      const answer = await answered(createCollectionEditor({ global }).add("uc-rain", [50]));
+      vi.unstubAllGlobals();
+      return answer;
+    };
+    expect(await answerOn(agent(BUILD))).toEqual(done("uc-rain"));
+    expect(await answerOn(agent("1"))).toEqual(no("unconfirmed-build"));
+    expect(await answerOn(agent(BUILD, "X11"))).toEqual(no("unconfirmed-build"));
+  });
+
   it("offers its pieces from the engine entry", () => {
     expect(engine.collectionEditorOver).toBeTypeOf("function");
     expect(Object.isFrozen(engine.COLLECTION_EDITOR_BUILDS)).toBe(true);

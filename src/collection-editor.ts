@@ -145,7 +145,9 @@ export type CollectionKind = "static" | "dynamic" | "clients" | "partners";
  * The client builds the package's editor changes collections on.
  * @category Collections
  */
-export const COLLECTION_EDITOR_BUILDS: readonly CollectionEditorBuild[] = Object.freeze([]);
+export const COLLECTION_EDITOR_BUILDS: readonly CollectionEditorBuild[] = Object.freeze([
+  { build: "1797911173", system: "macos" },
+]);
 
 const STORE = "collectionStore";
 const APPS = "appStore";
