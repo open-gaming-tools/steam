@@ -500,6 +500,7 @@ interface ClientUiMap {
     readonly focus?: {
         readonly FocusTarget?: Component<"focus.FocusTarget">;
         readonly buttonCodes?: ButtonCodes;
+        readonly unconfirmedCodes?: ButtonCodes;
     };
     readonly choice?: {
         readonly PickerRow?: unknown;
@@ -528,7 +529,10 @@ interface ClientUiReport {
     readonly durationMs: number;
     readonly members: readonly MemberReport[];
 }
-declare const CODES_BUILDS: readonly VerifiedBuild[];
+declare const CODES_BUILDS: readonly CodesBuild[];
+interface CodesBuild extends VerifiedBuild {
+    readonly unconfirmed?: readonly ButtonName[];
+}
 interface Collection {
     readonly id: string;
     readonly name?: string;
@@ -1093,6 +1097,7 @@ interface MemberReport {
     readonly durationMs: number;
     readonly verifiedBuilds: readonly string[];
     readonly readsLeft: number;
+    readonly canJoin: boolean;
 }
 declare function memoizedListOf(record: unknown, inputs: number, ctx: Pick<EvaluationContext, "hookStates">): unknown[] | null;
 interface MenuList {
@@ -1437,7 +1442,8 @@ interface ReaderDeps {
     readonly pluginRoot?: PluginRoot;
     readonly records?: readonly CriteriaRecord[];
     readonly relied?: readonly ReliedMember[];
-    readonly codesBuilds?: readonly VerifiedBuild[];
+    readonly codesBuilds?: readonly CodesBuild[];
+    readonly after?: (ms: number, task: () => void) => () => void;
 }
 declare function readerOver(deps: ReaderDeps): ClientUi;
 declare function readPanel(host: Element, panel: Document | null): PanelRead | string;
@@ -1903,6 +1909,7 @@ export {
   ClientReactDeps,
   ClientScope,
   ClientTextsDeps,
+  CodesBuild,
   CollectionStoreDeps,
   Confirmation,
   ConfirmationContext,

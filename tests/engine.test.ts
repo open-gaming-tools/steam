@@ -1,7 +1,14 @@
 import * as React from "react";
 import { describe, expect, it, vi } from "vitest";
 import { clientBuildOf, clientIdentityOf } from "../src/build";
-import { RECORDED_CODES, buttonCodesFrom } from "../src/button-codes";
+import {
+  RECORDED_CODES,
+  buttonCodesFrom,
+  codesOn,
+  codesTied,
+  contradicts,
+  describedCodesOf,
+} from "../src/button-codes";
 import type { ConfirmationContext, ReliedMember } from "../src/confirm";
 import type { CriteriaRecord, Criterion } from "../src/criteria";
 import { type Candidate, elementsIn, outputCarries } from "../src/criteria-evaluation";
@@ -618,5 +625,39 @@ describe("the engine", () => {
     const computed = Object.defineProperty({ 1: "OK" }, "OK", { get: () => 1 });
     expect(buttonCodesFrom(computed)).toBeUndefined();
     expect(buttonCodesFrom(Object.create(whole))).toBeUndefined();
+  });
+
+  it("ties a control to the one code its description stands under", () => {
+    const target = (props: object, map: unknown) => ({
+      memoizedProps: props,
+      child: { memoizedProps: { value: { m_Properties: { actionDescriptionMap: map } } } },
+    });
+    const props = { onOKActionDescription: "Play", onMenuActionDescription: "Menu" };
+    expect(describedCodesOf(target(props, { 1: "Play", 14: "Menu" }))).toEqual([
+      ["OK", 1],
+      ["START", 14],
+    ]);
+    const alike = { onOKActionDescription: "Open", onOptionsActionDescription: "Open" };
+    expect(describedCodesOf(target(alike, { 1: "Open", 4: "Open" }))).toEqual([]);
+    expect(describedCodesOf(target(props, { 1: "Other" }))).toEqual([]);
+    for (const odd of [undefined, null, {}, target(props, null), { memoizedProps: props }])
+      expect(describedCodesOf(odd)).toEqual([]);
+  });
+
+  it("sorts every code as confirmed or not, never both", () => {
+    const some = codesTied(new Set(["OK", "CANCEL"]));
+    expect(some.confirmed).toEqual({ OK: 1, CANCEL: 2 });
+    expect(some.unconfirmed).toMatchObject({ SECONDARY: 3, DIR_UP: 9, START: 14 });
+    expect({ ...some.confirmed, ...some.unconfirmed }).toEqual(RECORDED_CODES);
+    expect(some.unconfirmed).not.toHaveProperty("CANCEL");
+    expect(codesTied(new Set()).confirmed).toEqual({});
+    expect(codesOn({ build: "1", unconfirmed: ["SELECT"] }).unconfirmed).toEqual({ SELECT: 13 });
+    expect(codesOn({ build: "1" }).unconfirmed).toEqual({});
+    expect(
+      contradicts([
+        ["OK", 1],
+        ["CANCEL", 13],
+      ]),
+    ).toBe(true);
   });
 });

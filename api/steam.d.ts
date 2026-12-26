@@ -426,6 +426,7 @@ interface ClientUiMap {
     readonly focus?: {
         readonly FocusTarget?: Component<"focus.FocusTarget">;
         readonly buttonCodes?: ButtonCodes;
+        readonly unconfirmedCodes?: ButtonCodes;
     };
     readonly choice?: {
         readonly PickerRow?: unknown;
@@ -726,6 +727,7 @@ interface MemberReport {
     readonly durationMs: number;
     readonly verifiedBuilds: readonly string[];
     readonly readsLeft: number;
+    readonly canJoin: boolean;
 }
 interface MenuList {
     readonly list: readonly unknown[];

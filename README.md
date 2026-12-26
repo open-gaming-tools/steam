@@ -107,7 +107,7 @@ times each, and never by itself.
 | Member | Found |
 |---|---|
 | `focus.FocusTarget` | at the first read |
-| `focus.buttonCodes` | on a client build its record names, under the client's names (`OK`, `CANCEL`, `DIR_UP`…) |
+| `focus.buttonCodes` | at the first read on a client build with a record; on any other, each as a hint of the client's confirms it. Under the client's names (`OK`, `CANCEL`, `DIR_UP`…) |
 | `controls.ToggleRow`, `controls.SliderRow`, `controls.ActionButton`, `controls.TextInput` | once the client has drawn one, as in the Quick Access panel's tabs |
 | `choice.PickerRow`, `text.RichText` | searched once a page that draws one has shown; not handed out yet |
 | `page.ControlGroup` | not on the builds read so far |
@@ -148,8 +148,24 @@ device. The package then asks the client for the system's details once and takes
 device from them; until the client answers, a read goes by an unnamed build and a toast is refused.
 
 A build the package has no record of closes nothing by itself: `unnamedBuild` says so, and what is
-read is still handed out only when its form is the known one. The button codes are the exception:
-nothing in the client's tree confirms them, so they stay out until a record names the build.
+read is still handed out only when its form is the known one. The button codes come in two fields,
+and a control is only ever in one of them:
+
+- `map.focus?.buttonCodes` holds the codes confirmed on this client build. On a build with no record
+  a code is confirmed when a hint of the client's own, such as "B Back", ties it to its control, so
+  `CANCEL` may join after the others or never;
+- `map.focus?.unconfirmedCodes` holds the others, as the package knows them. On a newer client
+  another control may have taken one, so use a code from here only where being without it is worse,
+  as for the way back out of a page of yours: `buttonCodes?.CANCEL ?? unconfirmedCodes?.CANCEL`.
+
+When a hint confirms a code it moves to `buttonCodes`, and `subscribe` tells. One hint under another
+code takes every code back, from both fields, at the next read of each reader of the page, and none
+comes again until the client restarts. Neither field is there before the client has told its build.
+While none is confirmed the codes' line in `members` reads `unconfirmed-build`.
+
+Ask again as something happens, such as your content showing, never in a loop: `canJoin` in a line
+of `members` says whether a later read may still bring something. A read may take a moment to
+answer.
 
 Reasons: `not-read`, `not-found`, `several-candidates`, `confirmation-failed`, `unverified`,
 `unconfirmed-build`, `not-clients-react`, `no-tree`, `withheld`, `failed`, `not-reached`. A member

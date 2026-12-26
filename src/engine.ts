@@ -22,6 +22,7 @@ export { clientBuildOf } from "./build";
 export {
   type ButtonCodes,
   type ButtonName,
+  type CodesBuild,
   RECORDED_CODES,
   buttonCodesFrom,
 } from "./button-codes";

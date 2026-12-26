@@ -3,7 +3,17 @@
 // write there is React's hooks dispatcher slot while a simulated render confirms a component, given
 // back as found.
 import { clientIdentityOf } from "./build";
-import { type ButtonCodes, RECORDED_CODES } from "./button-codes";
+import {
+  type ButtonCodes,
+  type ButtonName,
+  type CodesBuild,
+  type SortedCodes,
+  codesOn,
+  codesTied,
+  contradicts,
+  describedCodesOf,
+  tiedOf,
+} from "./button-codes";
 import { type ConfirmationContext, type ReliedMember, clientsReact } from "./confirm";
 import type { CriteriaRecord, VerifiedBuild } from "./criteria";
 import type { Candidate, Outcome } from "./criteria-evaluation";
@@ -12,11 +22,12 @@ import { isElementNode, readProperty } from "./inspect";
 import type { ClientComponent, MemberProps } from "./member-types";
 import { CODES_BUILDS, MEMBER_RECORDS, READ_ALONE, RELIED_PROPS } from "./members";
 import { type MountedIndex, dataProvidedAbove, indexing } from "./mounted";
-import { RETRIES, listTypes, settling } from "./resolve";
-import type { ClientScope } from "./scope";
+import { listTypes, settling } from "./resolve";
+import { type ClientScope, timerAfter } from "./scope";
+import { inTurn, restOf, searchesLeft } from "./searches";
 import { type DispatcherSlot, dispatcherSlotOf, simulateRender } from "./simulate";
 import { hookStates, rootContainersOf } from "./tree";
-import { type Work, perform, timerOf } from "./work";
+import { type Work, mapChecked, perform, timerOf } from "./work";
 
 /**
  * Why a member is not on the map. A next read may still find one left `not-read`, `not-found`,
@@ -50,8 +61,14 @@ export interface MemberReport {
   readonly durationMs: number;
   /** The client builds the member's record was verified on. */
   readonly verifiedBuilds: readonly string[];
-  /** How many more reads will look for this member. */
+  /** How many more reads look for this member without delay; `canJoin` says whether any may. */
   readonly readsLeft: number;
+  /**
+   * Whether a read asked for later may still find the member or, for the button codes, tie more of
+   * them. Ask as something happens, such as your content showing, never in a loop.
+   * @since 0.7.0
+   */
+  readonly canJoin: boolean;
 }
 
 /** What the reader found, and why each absent member is absent. */
@@ -85,7 +102,16 @@ export interface ClientUiMap {
   /** The focus target and the button codes. */
   readonly focus?: {
     readonly FocusTarget?: Component<"focus.FocusTarget">;
+    /** The codes confirmed on this client build, by the client's names for its controls. */
     readonly buttonCodes?: ButtonCodes;
+    /**
+     * The codes of the other controls as the package knows them, not confirmed on this client
+     * build: on a newer one another control may have taken a code. Use one only where being without
+     * it is worse, as for a way back. A control is never here and in `buttonCodes`; it moves there,
+     * and the listeners are told, once its code is confirmed.
+     * @since 0.7.0
+     */
+    readonly unconfirmedCodes?: ButtonCodes;
   };
   /** The picker row, once the reader hands it out. */
   readonly choice?: { readonly PickerRow?: unknown };
@@ -144,13 +170,14 @@ export interface ReaderDeps {
   /** The member table, each member's path and relied props; the package's own by default. */
   readonly relied?: readonly ReliedMember[];
   /** The client builds the button codes are verified on; the package's own by default. */
-  readonly codesBuilds?: readonly VerifiedBuild[];
+  readonly codesBuilds?: readonly CodesBuild[];
+  /** Calls a task once the milliseconds given have passed; a timeout by default. */
+  readonly after?: (ms: number, task: () => void) => () => void;
 }
 
 export const RECORDS_LIMIT = 10_000;
 export const TOTAL_LIMIT = 2_000;
 const RENDER_LIMIT = 5;
-const SEARCHES = 1 + RETRIES;
 // A failure report keeps one short line of its detail.
 const DETAIL_LIMIT = 120;
 const CODES = "focus.buttonCodes";
@@ -163,6 +190,8 @@ const OPEN: ReadonlySet<AbsentReason> = new Set([
   "confirmation-failed",
   "no-tree",
   "not-reached",
+  // The system may name the build after a read, and the client mount a target that ties the codes.
+  "unconfirmed-build",
 ]);
 
 interface Member {
@@ -175,6 +204,7 @@ interface Member {
   detail: string | undefined;
   durationMs: number;
   searches: number;
+  searchedAt: number;
 }
 
 // The package's records as it holds them: each verified only on the builds `READ_ALONE` names
@@ -206,6 +236,7 @@ const absent = (path: string, record: CriteriaRecord | null): Member => ({
   detail: undefined,
   durationMs: 0,
   searches: 0,
+  searchedAt: 0,
 });
 
 // What keeps a host's record from being searched, as a report's detail; nothing for a valid one.
@@ -236,7 +267,7 @@ interface ReadState {
   readonly scope: ClientScope;
   readonly members: readonly Member[];
   readonly relied: readonly ReliedMember[];
-  readonly codesBuilds: readonly VerifiedBuild[];
+  readonly codesBuilds: readonly CodesBuild[];
   readonly outsidePlugins: (record: unknown) => boolean;
   reads: number;
   indexed: number;
@@ -244,7 +275,9 @@ interface ReadState {
   // Whether the React given passed as the client's, and the dispatcher slot found in it then.
   clients: boolean;
   slot: DispatcherSlot | null;
-  codes: ButtonCodes | null;
+  // The controls the client's hints tied so far, and what they allow to hand out.
+  readonly tied: Set<ButtonName>;
+  codes: SortedCodes | null;
 }
 
 // One read's index of the tree, the context its criteria are judged in and when it began.
@@ -307,7 +340,7 @@ function leave(member: Member, reason: AbsentReason, detail?: string): void {
 }
 
 function leaveAll(members: readonly Member[], reason: AbsentReason, detail?: string): void {
-  for (const member of members) leave(member, reason, detail);
+  for (const member of members) if (!member.found) leave(member, reason, detail);
 }
 
 function refuseInvalid(member: Member, relied: readonly ReliedMember[]): void {
@@ -330,8 +363,27 @@ function hold(member: Member, value: unknown, notes: readonly string[]): void {
   member.detail = notes.join("; ") || undefined;
 }
 
-const wanted = (member: Member): boolean =>
-  !member.found && OPEN.has(member.reason) && member.searches < SEARCHES;
+// The pages where a hint told another code than the recorded one: no reader gives codes there.
+const CONTRADICTED = new WeakSet<Document>();
+const isContradicted = ({ document }: ClientScope): boolean =>
+  document !== null && CONTRADICTED.has(document);
+
+const recordFor = ({ codesBuilds }: ReadState, build: string | null): CodesBuild | undefined =>
+  codesBuilds.find((known) => known.build === build);
+
+function codesCanJoin(state: ReadState, member: Member): boolean {
+  // One more read takes back the codes given before another reader met the contradiction.
+  if (isContradicted(state.scope)) return state.codes !== null || member.reason === "not-read";
+  if (state.codes?.settled) return false;
+  return member.found || OPEN.has(member.reason);
+}
+
+const canJoin =
+  (state: ReadState) =>
+  (member: Member): boolean =>
+    member.record === null
+      ? codesCanJoin(state, member)
+      : !member.found && OPEN.has(member.reason) && searchesLeft(member) > 0;
 
 // The first line of a failure's detail, cut short; nothing when the detail is no text.
 function firstLine(detail: unknown): string {
@@ -341,12 +393,14 @@ function firstLine(detail: unknown): string {
 
 // The members found, as a frozen object per family. A value read from the client takes its type
 // here and nowhere else: its record confirmed the props that type names.
-function familiesOf(members: readonly Member[]): Omit<ClientUiMap, "reportFailure"> {
+function familiesOf({ members, codes }: ReadState): Omit<ClientUiMap, "reportFailure"> {
   const families: Record<string, Record<string, unknown>> = {};
   for (const member of members.filter((held) => held.found)) {
     const [family, name] = member.path.split(".") as [string, string];
     (families[family] ??= {})[name] = member.value;
   }
+  if (codes && Object.keys(codes.unconfirmed).length > 0)
+    (families.focus ??= {}).unconfirmedCodes = codes.unconfirmed;
   for (const family of Object.values(families)) Object.freeze(family);
   return families as Omit<ClientUiMap, "reportFailure">;
 }
@@ -394,17 +448,46 @@ function contextOver(
   };
 }
 
-// The recorded codes, on a build whose enumeration was read holding them.
-function readCodes(state: ReadState, member: Member): boolean {
-  const build = buildOf(state.scope);
-  if (!state.codesBuilds.some((verified) => verified.build === build)) {
-    leave(member, "unconfirmed-build");
-    return false;
-  }
-  state.codes ??= Object.freeze({ ...RECORDED_CODES });
-  member.found = true;
-  member.value = state.codes;
+const textOfCodes = (codes: SortedCodes | null) => JSON.stringify(codes);
+
+// The member stands for the confirmed codes: with none it stays absent, whatever is known beside.
+function giveCodes(state: ReadState, member: Member, next: SortedCodes): boolean {
+  if (textOfCodes(state.codes) === textOfCodes(next)) return false;
+  state.codes = next;
+  if (Object.keys(next.confirmed).length === 0)
+    leave(member, "unconfirmed-build", tiedOf(state.tied));
+  else hold(member, next.confirmed, next.settled ? [] : [tiedOf(state.tied)]);
   return true;
+}
+
+// Once a hint tells another code none is given, confirmed or not, and the ones given before go.
+function refuseCodes(state: ReadState, member: Member): boolean {
+  const { document } = state.scope;
+  if (document) CONTRADICTED.add(document);
+  const had = state.codes !== null;
+  state.codes = null;
+  leave(member, "unconfirmed-build", "a control is tied to another code");
+  return had;
+}
+
+// The codes on a build with no record, by the ties of this read and of the ones before. A client
+// that has not told its build yet is not such a build: it gets none.
+function* tieCodes(state: ReadState, member: Member, reading: MembersReading): Work<boolean> {
+  member.searches++;
+  member.searchedAt = reading.started;
+  const tied = (yield* mapChecked(reading.index.records, describedCodesOf)).flat();
+  if (contradicts(tied)) return refuseCodes(state, member);
+  for (const [name] of tied) state.tied.add(name);
+  if (buildOf(state.scope) !== null) return giveCodes(state, member, codesTied(state.tied));
+  leave(member, "unconfirmed-build", "the client has not told its build");
+  return false;
+}
+
+function* readCodes(state: ReadState, member: Member, reading: MembersReading): Work<boolean> {
+  if (isContradicted(state.scope)) return refuseCodes(state, member);
+  const record = recordFor(state, buildOf(state.scope));
+  if (record) return giveCodes(state, member, codesOn(record));
+  return yield* tieCodes(state, member, reading);
 }
 
 function* search(
@@ -435,7 +518,7 @@ function* search(
 
 function* readMember(state: ReadState, member: Member, reading: MembersReading): Work<boolean> {
   const record = member.record;
-  if (record === null) return readCodes(state, member);
+  if (record === null) return yield* readCodes(state, member, reading);
   if (record.withheld !== undefined) leave(member, "withheld", record.withheld);
   else if (state.scope.now() - reading.started > TOTAL_LIMIT) leave(member, "not-reached");
   else {
@@ -459,7 +542,7 @@ function* refusedReact(state: ReadState, roots: readonly unknown[]): Work<string
 
 // One read, which began at `started`.
 function* readOnce(state: ReadState, started: number): Work<boolean> {
-  const open = state.members.filter(wanted);
+  const open = state.members.filter(canJoin(state));
   const roots = rootsOf(state.scope);
   if (roots.length === 0) {
     leaveAll(open, "no-tree");
@@ -479,8 +562,9 @@ function* readOnce(state: ReadState, started: number): Work<boolean> {
   return changed;
 }
 
-function memberLine(member: Member, codesBuilds: readonly VerifiedBuild[]): MemberReport {
-  const verified = member.record === null ? codesBuilds : member.record.verified;
+function memberLine(state: ReadState, member: Member): MemberReport {
+  const verified = member.record === null ? state.codesBuilds : member.record.verified;
+  const open = canJoin(state)(member);
   return {
     path: member.path,
     found: member.found,
@@ -488,7 +572,8 @@ function memberLine(member: Member, codesBuilds: readonly VerifiedBuild[]): Memb
     ...(member.detail === undefined ? {} : { detail: member.detail }),
     durationMs: member.durationMs,
     verifiedBuilds: buildsOf(verified),
-    readsLeft: wanted(member) ? SEARCHES - member.searches : 0,
+    readsLeft: open ? searchesLeft(member) : 0,
+    canJoin: open,
   };
 }
 
@@ -501,7 +586,7 @@ function reactVersionOf(react: unknown): string | null {
 function reportOf(state: ReadState): ClientUiReport {
   const build = buildOf(state.scope);
   const reactVersion = reactVersionOf(state.react);
-  const lines = state.members.map((member) => memberLine(member, state.codesBuilds));
+  const lines = state.members.map((member) => memberLine(state, member));
   return {
     build,
     unnamedBuild: isUnnamedBuild(build, lines),
@@ -532,6 +617,7 @@ export function readerOver(deps: ReaderDeps): ClientUi {
     lastDuration: 0,
     clients: false,
     slot: null,
+    tied: new Set(),
     codes: null,
   };
   const listeners = new Set<() => void>();
@@ -543,7 +629,7 @@ export function readerOver(deps: ReaderDeps): ClientUi {
     leave(member, "failed", firstLine(detail));
     publish();
   };
-  const mapOf = (): ClientUiMap => Object.freeze({ ...familiesOf(state.members), reportFailure });
+  const mapOf = (): ClientUiMap => Object.freeze({ ...familiesOf(state), reportFailure });
   let map = mapOf();
 
   function publish(): void {
@@ -573,8 +659,9 @@ export function readerOver(deps: ReaderDeps): ClientUi {
     },
     read: () => {
       if (nextReport) return nextReport;
-      if (!state.members.some(wanted)) return Promise.resolve(reportOf(state));
-      nextReport = read().finally(() => {
+      const rest = restOf(state.members.filter(canJoin(state)), state.scope.now());
+      if (rest === undefined) return Promise.resolve(reportOf(state));
+      nextReport = inTurn(rest, deps.after ?? timerAfter, read).finally(() => {
         nextReport = null;
       });
       return nextReport;

@@ -359,7 +359,7 @@ describe("the reader", () => {
     });
   });
 
-  it("hands the recorded button codes out only on a build its record names", async () => {
+  it("confirms the button codes on a build with a record, and none on another by itself", async () => {
     mountClient(null);
     const named = reader();
     await named.read();
@@ -373,8 +373,13 @@ describe("the reader", () => {
       expect(lineOf(other, "focus.buttonCodes")).toMatchObject({
         found: false,
         reason: "unconfirmed-build",
-        readsLeft: 0,
+        detail: build
+          ? "0 of the 5 controls with a hint tied"
+          : "the client has not told its build",
+        readsLeft: 8,
+        canJoin: true,
       });
+      expect(other.map.focus?.buttonCodes).toBeUndefined();
       expect(report).toMatchObject({ build, unnamedBuild: true });
       // The components are read on a build no record names.
       expect(other.map.focus?.FocusTarget).toBe(FocusTarget);

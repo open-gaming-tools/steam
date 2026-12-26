@@ -2,6 +2,7 @@
 // path, as data; the ones found among the mounted types and for the others why none is searched. A
 // searched record carries the fingerprint it was verified with, so one that changes is verified
 // again.
+import type { CodesBuild } from "./button-codes";
 import type { ReliedMember } from "./confirm";
 import type { CriteriaGroup, CriteriaRecord, Criterion, VerifiedBuild } from "./criteria";
 
@@ -357,10 +358,12 @@ export const READ_ALONE: Readonly<Record<string, readonly VerifiedBuild[]>> = Ob
 });
 
 /**
- * The builds whose button enumeration holds the recorded codes.
+ * The builds with the button codes on record, each with the controls not confirmed on it.
  * @category Member table
  */
-export const CODES_BUILDS: readonly VerifiedBuild[] = Object.freeze([
+export const CODES_BUILDS: readonly CodesBuild[] = Object.freeze<CodesBuild[]>([
   ES_BUILD,
   { build: "1797291921" },
+  { build: "1797911173" },
+  { build: "1798075442", unconfirmed: ["TRIGGER_LEFT", "TRIGGER_RIGHT"] },
 ]);
