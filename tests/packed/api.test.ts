@@ -55,6 +55,7 @@ const STARTS = [
   "createClientSettings",
   "createClientTexts",
   "createClientUi",
+  "createCollectionEditor",
   "createCollectionStore",
   "createCompatibilityMark",
   "createControllers",

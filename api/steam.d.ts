@@ -469,6 +469,38 @@ interface Collection {
     readonly appIds?: readonly number[];
     readonly visibleAppIds?: readonly number[];
 }
+type CollectionChange = {
+    readonly ok: true;
+    readonly result: "done" | "no-effect";
+    readonly id: string;
+} | {
+    readonly ok: true;
+    readonly result: "partial";
+    readonly id: string;
+    readonly left: readonly number[];
+} | {
+    readonly ok: false;
+    readonly reason: CollectionRefusal;
+};
+interface CollectionEditor {
+    create(name: string, appIds?: readonly number[]): Promise<CollectionChange>;
+    rename(id: string, name: string): Promise<CollectionChange>;
+    add(id: string, appIds: readonly number[]): Promise<CollectionChange>;
+    remove(id: string, appIds: readonly number[]): Promise<CollectionChange>;
+    delete(id: string): Promise<CollectionChange>;
+    report(): CollectionEditorReport;
+}
+interface CollectionEditorReport {
+    readonly store: boolean;
+    readonly ready: boolean;
+    readonly confirmed?: boolean;
+    readonly create: boolean;
+    readonly rename: boolean;
+    readonly add: boolean;
+    readonly remove: boolean;
+    readonly delete: boolean;
+}
+type CollectionRefusal = "unconfirmed-build" | "account-changed" | "not-offered" | "not-ready" | "not-found" | "clients" | "partners" | "dynamic" | "not-editable" | "bad-name" | "name-taken" | "bad-apps" | "failed";
 interface CollectionStore {
     ready(): boolean;
     collections(): readonly Collection[];
@@ -544,6 +576,7 @@ declare function createClientReact(options?: ClientReactOptions): ClientReact;
 declare function createClientSettings(options?: ClientSettingsOptions): ClientSettings;
 declare function createClientTexts(options?: ClientStoreOptions): ClientTexts;
 declare function createClientUi(options: ClientUiOptions): ClientUi;
+declare function createCollectionEditor(options?: ClientStoreOptions): CollectionEditor;
 declare function createCollectionStore(options?: ClientStoreOptions): CollectionStore;
 declare function createCompatibilityMark(options?: CompatibilityMarkOptions): CompatibilityMark;
 declare function createControllers(options?: ClientStoreOptions): Controllers;
@@ -1255,6 +1288,10 @@ export {
   ClientUiOptions,
   ClientUiReport,
   Collection,
+  CollectionChange,
+  CollectionEditor,
+  CollectionEditorReport,
+  CollectionRefusal,
   CollectionStore,
   CollectionStoreReport,
   CompatibilityMark,
@@ -1400,6 +1437,7 @@ export {
   createClientSettings,
   createClientTexts,
   createClientUi,
+  createCollectionEditor,
   createCollectionStore,
   createCompatibilityMark,
   createControllers,

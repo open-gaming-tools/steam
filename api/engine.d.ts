@@ -540,8 +540,54 @@ interface Collection {
     readonly appIds?: readonly number[];
     readonly visibleAppIds?: readonly number[];
 }
+declare const COLLECTION_EDITOR_BUILDS: readonly CollectionEditorBuild[];
 declare function collectionAppIdsOf(list: unknown): readonly number[] | undefined;
+type CollectionChange = {
+    readonly ok: true;
+    readonly result: "done" | "no-effect";
+    readonly id: string;
+} | {
+    readonly ok: true;
+    readonly result: "partial";
+    readonly id: string;
+    readonly left: readonly number[];
+} | {
+    readonly ok: false;
+    readonly reason: CollectionRefusal;
+};
+interface CollectionEditor {
+    create(name: string, appIds?: readonly number[]): Promise<CollectionChange>;
+    rename(id: string, name: string): Promise<CollectionChange>;
+    add(id: string, appIds: readonly number[]): Promise<CollectionChange>;
+    remove(id: string, appIds: readonly number[]): Promise<CollectionChange>;
+    delete(id: string): Promise<CollectionChange>;
+    report(): CollectionEditorReport;
+}
+interface CollectionEditorBuild extends VerifiedBuild {
+    readonly system: "deck" | "macos";
+}
+interface CollectionEditorDeps {
+    readonly global: object;
+    readonly userAgent: string;
+    readonly builds: readonly CollectionEditorBuild[];
+    now(): number;
+    after(ms: number, task: () => void): () => void;
+}
+declare function collectionEditorOver(deps: CollectionEditorDeps): CollectionEditor;
+interface CollectionEditorReport {
+    readonly store: boolean;
+    readonly ready: boolean;
+    readonly confirmed?: boolean;
+    readonly create: boolean;
+    readonly rename: boolean;
+    readonly add: boolean;
+    readonly remove: boolean;
+    readonly delete: boolean;
+}
+type CollectionKind = "static" | "dynamic" | "clients" | "partners";
+declare function collectionKindOf(store: unknown, id: string): CollectionKind | undefined;
 declare function collectionOf(raw: unknown): Collection | undefined;
+type CollectionRefusal = "unconfirmed-build" | "account-changed" | "not-offered" | "not-ready" | "not-found" | "clients" | "partners" | "dynamic" | "not-editable" | "bad-name" | "name-taken" | "bad-apps" | "failed";
 interface CollectionStore {
     ready(): boolean;
     collections(): readonly Collection[];
@@ -1898,6 +1944,7 @@ export {
   CLIENT_PAGE_FRAME_MARK,
   CLIENT_PAGE_MARK,
   CODES_BUILDS,
+  COLLECTION_EDITOR_BUILDS,
   Candidate,
   ClassMap,
   ClassesDeps,
@@ -1910,6 +1957,9 @@ export {
   ClientScope,
   ClientTextsDeps,
   CodesBuild,
+  CollectionEditorBuild,
+  CollectionEditorDeps,
+  CollectionKind,
   CollectionStoreDeps,
   Confirmation,
   ConfirmationContext,
@@ -2041,6 +2091,8 @@ export {
   clientTextsOver,
   clientsReact,
   collectionAppIdsOf,
+  collectionEditorOver,
+  collectionKindOf,
   collectionOf,
   collectionStoreOver,
   committedRoot,

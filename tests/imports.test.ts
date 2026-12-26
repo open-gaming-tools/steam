@@ -74,6 +74,7 @@ describe("importing the package", () => {
       "createClientSettings",
       "createClientTexts",
       "createClientUi",
+      "createCollectionEditor",
       "createCollectionStore",
       "createCompatibilityMark",
       "createControllers",

@@ -91,7 +91,7 @@ export interface CollectionStoreDeps {
 
 const STORE = "collectionStore";
 const ALL = ["allAppsCollection", "allGamesCollection"];
-const STORED = "m_mapCollectionsFromStorage";
+export const STORED = "m_mapCollectionsFromStorage";
 const LOCAL = "localGamesCollection";
 const LOOKUP = "GetCollection";
 const HIDDEN = "BIsHidden";
@@ -126,7 +126,7 @@ export function collectionOf(raw: unknown): Collection | undefined {
   });
 }
 
-function isReady(store: unknown): boolean {
+export function isReady(store: unknown): boolean {
   const all = ALL.map((name) => memberOf(store, name)).find((one) => one !== undefined);
   return memberOf(all, "apps") !== undefined;
 }

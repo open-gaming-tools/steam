@@ -17,6 +17,11 @@ import { documentIn } from "./client-router";
 import { type ClientSettings, settingsOver } from "./client-settings";
 import { type ClientTexts, clientTextsOver } from "./client-texts";
 import { type ClientUi, type PluginRoot, readerOver } from "./client-ui";
+import {
+  COLLECTION_EDITOR_BUILDS,
+  type CollectionEditor,
+  collectionEditorOver,
+} from "./collection-editor";
 import { type CollectionStore, collectionStoreOver } from "./collection-store";
 import { type CompatibilityMark, compatibilityMarkOver } from "./compatibility-mark";
 import { type Controllers, controllersOver } from "./controllers";
@@ -145,6 +150,12 @@ export type {
   SignedInUser,
 } from "./account-store";
 export type { Battery, BatteryReport, BatteryStateReport } from "./battery";
+export type {
+  CollectionChange,
+  CollectionEditor,
+  CollectionEditorReport,
+  CollectionRefusal,
+} from "./collection-editor";
 export type {
   Collection,
   CollectionStore,
@@ -492,6 +503,32 @@ export function createBattery(options: ClientStoreOptions = {}): Battery {
  */
 export function createCollectionStore(options: ClientStoreOptions = {}): CollectionStore {
   return collectionStoreOver({ global: options.global ?? globalObject() });
+}
+
+/**
+ * Makes an editor of the static collections the user made: it makes one, renames it, puts apps in,
+ * takes them out and deletes it, each only when asked. The client syncs collections with the
+ * account, so a change reaches every device of the user's: ask the user before each. On a client
+ * build the package has no record of, every change answers `unconfirmed-build`.
+ *
+ * @example
+ * ```ts
+ * const editor = createCollectionEditor();
+ * const made = await editor.create("Rainy days", [620, 400]);
+ * if (made.ok) await editor.remove(made.id, [400]);
+ * else console.log(made.reason); // "name-taken", "unconfirmed-build", …
+ * ```
+ * @since 0.7.0
+ */
+export function createCollectionEditor(options: ClientStoreOptions = {}): CollectionEditor {
+  const { userAgent, now } = contextScope();
+  return collectionEditorOver({
+    global: options.global ?? globalObject(),
+    userAgent,
+    builds: COLLECTION_EDITOR_BUILDS,
+    now,
+    after: timerAfter,
+  });
 }
 
 /**

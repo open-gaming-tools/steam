@@ -75,6 +75,14 @@ export {
 export { type ClientTextsDeps, clientTextOf, clientTextsOver } from "./client-texts";
 export { type PluginRoot, type ReaderDeps, outsideRoots, readerOver } from "./client-ui";
 export {
+  COLLECTION_EDITOR_BUILDS,
+  type CollectionEditorBuild,
+  type CollectionEditorDeps,
+  type CollectionKind,
+  collectionEditorOver,
+  collectionKindOf,
+} from "./collection-editor";
+export {
   type CollectionStoreDeps,
   collectionAppIdsOf,
   collectionOf,

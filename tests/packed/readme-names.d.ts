@@ -24,15 +24,18 @@ declare global {
   const element: HTMLElement;
   const field: HTMLInputElement;
   const panel: HTMLElement;
+  const appIds: readonly number[];
   const known: unknown;
   const online: boolean;
   const output: unknown;
   function isMyEntry(element: unknown): boolean;
+  function confirmWithUser(question: string): Promise<boolean>;
   function openMyPage(): void;
   function redraw(): void;
   function send(): void;
   function setText(change: (text: string) => string): void;
   function setTyping(typing: boolean): void;
+  function tell(text: string): void;
 
   const client: ClientUi;
   const lifecycle: AppLifecycle;

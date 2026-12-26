@@ -756,6 +756,42 @@ empty until `ready()`. `appIds` holds every app of a collection, `visibleAppIds`
 builds offer none: the listener is then never called, and `report()` says `notices: false` and
 `registered: false`. Read the collections again when you need them.
 
+#### Changing a collection
+
+```ts
+import { createCollectionEditor } from "@open-gaming-tools/steam";
+
+const editor = createCollectionEditor();
+const name = "Backlog";
+
+// Ask the user first: the change reaches every device of the account.
+if (await confirmWithUser(`Make the collection "${name}"?`)) {
+  const made = await editor.create(name, appIds);
+  if (!made.ok) tell(made.reason); // "name-taken", "unconfirmed-build", …
+  else if (made.result === "partial") tell(`${made.left.length} games were left out`);
+}
+```
+
+The editor changes the static collections the user made: `create(name, appIds?)`,
+`rename(id, name)`, `add(id, appIds)`, `remove(id, appIds)` and `delete(id)`, with the ids
+`createCollectionStore` gives. Each is made only when you ask, one after the other, and its answer
+is read back from what the client keeps: `done`; `no-effect` when it was kept already; `partial`
+with the apps `left` out, such as ones the client does not know; or a reason. The promise never
+rejects. `failed` comes when nothing asked was read back within two seconds, which does not prove
+that nothing changed: read the collection again before you ask again. The client's own object may
+show an app it did not save, and saves it with the collection's next change.
+
+Favorites, hidden games, the client's other collections, a partner's and the dynamic ones are
+refused before anything is called. So is a name another collection has, in any case and by any
+language's rules for it: the client deletes the older of two collections made under one name. When
+the collections or their names cannot all be read, nothing is made (`not-ready`). The editor asks
+for no confirmation and undoes nothing; both are yours.
+
+The client keeps a non-Steam game's place in a collection on this device alone, and does so for
+every one the collection holds when it saves the collection. For those, `done` is what the client
+holds for this device. `report()` says whether the package has a record of this client build on this
+system and which of the five changes the client offers.
+
 ### The account, friends and downloads
 
 ```ts
