@@ -757,9 +757,10 @@ collections.subscribe(() => console.log("the collections changed"));
 
 `collections()` lists the user's own collections, then the one of the apps installed here, and is
 empty until `ready()`. `appIds` holds every app of a collection, `visibleAppIds` the ones it shows.
-`subscribe` tells only when the store offers its notice of a change, and the client's current
-builds offer none: the listener is then never called, and `report()` says `notices: false` and
-`registered: false`. Read the collections again when you need them.
+`subscribe` tells as the client takes in a change of the user's collections, made here or on another
+device; one change may tell more than once, so wait a moment before you read them all. What is
+installed here changes with no notice of this one: the app store's `subscribe` tells that. Where the
+client offers no notice, `report()` says `notices: false`.
 
 #### Changing a collection
 

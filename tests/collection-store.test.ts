@@ -181,6 +181,34 @@ describe("the collection reader", () => {
     expect(told).toBe(0);
   });
 
+  it("tells each change of the client's own list, and stops listening with the last", () => {
+    const { global, store } = standIn();
+    Object.assign(store, { on: undefined, off: undefined });
+    const heard = new Set<() => void>();
+    Object.assign(store.m_mapCollectionsFromStorage, {
+      observe_: (listener: () => void) => {
+        heard.add(listener);
+        return () => void heard.delete(listener);
+      },
+    });
+    const collections = createCollectionStore({ global });
+    expect(collections.report()).toMatchObject({ notices: true, registered: false });
+    const seen: number[] = [];
+    const stop = collections.subscribe(() => seen.push(collections.collections().length));
+    const other = collections.subscribe(() => {
+      throw new Error("a listener's own");
+    });
+    expect(heard.size).toBe(1);
+    expect(collections.report().registered).toBe(true);
+
+    store.m_mapCollectionsFromStorage.set("new", collection("uc-1"));
+    for (const listener of heard) listener();
+    expect(seen).toEqual([3]);
+    stop();
+    other();
+    expect(heard.size).toBe(0);
+  });
+
   it("subscribes on a store that cannot be listened to or stopped", () => {
     const { store } = standIn();
     const fail = () => {
