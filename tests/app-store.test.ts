@@ -219,6 +219,7 @@ describe("the app store reader", () => {
       tagNames: false,
       notices: false,
       achievements: false,
+      privateApps: false,
     });
   });
 
@@ -262,6 +263,77 @@ describe("the app store reader", () => {
     heard[0]?.();
     expect(heard).toHaveLength(1);
     expect(told).toBe(1);
+  });
+
+  describe("which apps are private", () => {
+    // The client's list as it holds it: nothing until it came, then a set, told to its listeners.
+    function privateList(listens = true) {
+      const listeners = new Set<() => void>();
+      const state = { data: undefined as unknown, marked: new Set<number>() };
+      const list = {
+        getCurrentResult: () => ({ data: state.data }),
+        hasListeners: () => listens,
+        subscribe: (listener: () => void) => {
+          listeners.add(listener);
+          return () => void listeners.delete(listener);
+        },
+      };
+      const global = standIn();
+      Object.assign(global.appStore, {
+        m_privateAppsObserver: list,
+        BIsAppPrivate: (appId: number) => state.marked.has(appId),
+      });
+      const come = (...appIds: number[]) => {
+        state.data = new Set(appIds);
+        for (const listener of listeners) listener();
+      };
+      return { apps: createAppStore({ global }), state, listeners, come, global };
+    }
+
+    it("is not known before the client has the list", () => {
+      const { apps, come } = privateList();
+      expect(apps.isPrivate(620)).toBeUndefined();
+      expect(apps.report().privateApps).toBe(false);
+      come(400);
+      expect(apps.isPrivate(620)).toBe(false);
+      expect(apps.isPrivate(400)).toBe(true);
+      expect(apps.report().privateApps).toBe(true);
+    });
+
+    it("says so when the client's list and its answer differ", () => {
+      const { apps, state, come } = privateList();
+      come();
+      state.marked.add(620);
+      expect(apps.isPrivate(620)).toBe(true);
+    });
+
+    it("is not known for an odd id, or where the client says nothing", () => {
+      const { apps, come, global } = privateList();
+      come(400);
+      for (const appId of [0, -1, 1.5, Number.NaN]) expect(apps.isPrivate(appId)).toBeUndefined();
+      Object.assign(global.appStore, { BIsAppPrivate: () => "no" });
+      expect(apps.isPrivate(620)).toBeUndefined();
+      expect(createAppStore({ global: {} }).isPrivate(620)).toBeUndefined();
+    });
+
+    it("tells when the list comes or changes, and not when it says the same", () => {
+      const { apps, listeners, come } = privateList();
+      let told = 0;
+      const stop = apps.subscribe(() => told++);
+      come();
+      come();
+      expect(told).toBe(1);
+      come(620);
+      expect(told).toBe(2);
+      stop();
+      expect(listeners.size).toBe(0);
+    });
+
+    it("listens to no list the client does not listen to itself", () => {
+      const { apps, listeners } = privateList(false);
+      apps.subscribe(() => {});
+      expect(listeners.size).toBe(0);
+    });
   });
 
   it("subscribes without a notice to register for", () => {

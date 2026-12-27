@@ -634,6 +634,7 @@ apps.overviews(); // every app the store lists
 apps.tagName(492); // "Indie"
 apps.libraryTags(); // { tags: [{ id: 492, name: "Indie", apps: 31 }, …], apps: 240, … }
 await apps.achievements(620); // [{ achieved: true, name: "…", unlockedAt: 1734700000, globalPercent: 12.5, … }, …]
+apps.isPrivate(620); // false, true, or undefined while the client does not know
 const stop = apps.subscribe(() => console.log("an overview changed"));
 
 const details = createAppDetailsStore();
@@ -657,6 +658,10 @@ one the client gave no list for, or one that could not be read, which does not m
 A tag the client has no name for comes without one, and `unnamed` counts those. The answer is
 undefined while the client lists no app. It reads every app at each ask, so keep the answer while
 you draw from it.
+
+`isPrivate` tells whether the user marked an app as private. It is `undefined` until the client has
+the account's list, as right after a start or with no network, and that is not a no: leave such an
+app out wherever someone else could see it. `subscribe` tells when the list comes or changes.
 
 An overview whose client object keeps no list of store features is asked for the ones in
 `storeCategories`, one at a time. `details()` and `descriptions()` give only what the client has

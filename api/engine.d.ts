@@ -165,6 +165,7 @@ interface AppStore {
     tagName(tag: number): string | undefined;
     libraryTags(): LibraryTags | undefined;
     achievements(appId: number): Promise<readonly AppAchievement[] | undefined>;
+    isPrivate(appId: number): boolean | undefined;
     subscribe(listener: () => void, registered?: () => void): () => void;
     report(): AppStoreReport;
 }
@@ -180,6 +181,7 @@ interface AppStoreReport {
     readonly tagNames: boolean;
     readonly notices: boolean;
     readonly achievements: boolean;
+    readonly privateApps: boolean;
 }
 declare function arrayInElements(props: unknown, test: (array: unknown[]) => boolean, limit: number): unknown[] | null;
 declare function arraysIn(props: unknown): unknown[][];

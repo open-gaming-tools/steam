@@ -9,10 +9,14 @@ import {
   held,
   idOf,
   itemsOf,
+  listIn,
+  listenWith,
+  madeOf,
   memberOf,
   noticesOver,
   numberOf,
   offers,
+  type Registration,
   registerWith,
   textOf,
   wholeListOf,
@@ -197,6 +201,11 @@ export interface AppStoreReport {
   readonly notices: boolean;
   /** Whether the scripting object offers the user's achievements in an app. */
   readonly achievements: boolean;
+  /**
+   * Whether the client has the account's list of private apps, without which none is known to be.
+   * @since 0.7.0
+   */
+  readonly privateApps: boolean;
 }
 
 /**
@@ -222,8 +231,15 @@ export interface AppStore {
    */
   achievements(appId: number): Promise<readonly AppAchievement[] | undefined>;
   /**
-   * Tells each time the client says an overview changed. The first listener registers with the
-   * client, the last one to leave takes the registration off where the client lets it. The client
+   * Whether the user marked an app as private; undefined while the client does not have the
+   * account's list of them, which is not a no: treat such an app as private wherever others see it.
+   * @since 0.7.0
+   */
+  isPrivate(appId: number): boolean | undefined;
+  /**
+   * Tells each time the client says an overview changed, or its list of private apps did. The first
+   * listener registers with the client, the last one to leave takes the registration off where the
+   * client lets it. The client
    * tells once as it registers; `registered` is called when this call made a new registration,
    * and never for a registration the client kept from before.
    */
@@ -251,6 +267,8 @@ const SCRIPTING = "SteamClient";
 const APPS = "Apps";
 const NOTICE = "RegisterForAppOverviewChanges";
 const ACHIEVEMENTS = "GetMyAchievementsForApp";
+const PRIVATE = "BIsAppPrivate";
+const PRIVATE_LIST = "m_privateAppsObserver";
 // The client has kept whether its cloud holds the app's saves under each of these names.
 const CLOUD = ["bCloudAvailable", "cloud_available", "b_cloud_available"];
 
@@ -435,6 +453,35 @@ async function achievements(global: object, appId: number) {
   return achievementsOf(await answerOf(() => callOf(appsOf(global), ACHIEVEMENTS, String(appId))));
 }
 
+// The account's list of private apps as the client got it; undefined until it did, while the
+// client's own lookup says no of every app.
+const privateListOf = (store: unknown): readonly unknown[] | undefined =>
+  listIn(memberOf(callOf(memberOf(store, PRIVATE_LIST), "getCurrentResult"), "data"));
+
+// Private when either the list or the lookup says so: one may be ahead of the other.
+function isPrivate(store: unknown, appId: number): boolean | undefined {
+  const list = privateListOf(store);
+  const answer = flagOf(callOf(store, PRIVATE, appId));
+  if (idOf(appId) === undefined || list === undefined || answer === undefined) return undefined;
+  return answer || list.includes(appId);
+}
+
+// The list tells only an object the client itself listens to already: the first listener of one
+// would make it ask for the list.
+function followPrivate(store: unknown, tell: () => void): Registration[] {
+  const list = memberOf(store, PRIVATE_LIST);
+  if (callOf(list, "hasListeners") !== true) return [];
+  let last = privateListOf(store)?.join();
+  return madeOf(
+    listenWith(list, "subscribe", () => {
+      const now = privateListOf(store)?.join();
+      if (now === last) return;
+      last = now;
+      tell();
+    }),
+  );
+}
+
 /**
  * The reader of the apps the client knows, over the object given rather than the global one.
  * @category App store
@@ -445,6 +492,7 @@ export function appStoreOver(deps: AppStoreDeps): AppStore {
   const notices = noticesOver<void>((tell) =>
     [registerWith(appsOf(global), NOTICE, () => tell())].flatMap((made) => made ?? []),
   );
+  const privacy = noticesOver<void>((tell) => followPrivate(store(), () => tell()));
   return {
     overview: (appId) =>
       idOf(appId) === undefined
@@ -459,7 +507,15 @@ export function appStoreOver(deps: AppStoreDeps): AppStore {
     tagName: (tag) => (numberOf(tag) === undefined ? undefined : tagNameOf(store(), tag)),
     libraryTags: () => libraryTags(store()),
     achievements: (appId) => achievements(global, appId),
-    subscribe: notices.subscribe,
+    isPrivate: (appId) => isPrivate(store(), appId),
+    subscribe: (listener, registered) => {
+      const leave = notices.subscribe(listener, registered);
+      const leavePrivacy = privacy.subscribe(listener);
+      return () => {
+        leave();
+        leavePrivacy();
+      };
+    },
     report: () => ({
       store: memberOf(global, STORE) !== undefined,
       listed: itemsOf(memberOf(store(), LISTED)).length,
@@ -467,6 +523,7 @@ export function appStoreOver(deps: AppStoreDeps): AppStore {
       tagNames: offers(store(), TAG_NAME),
       notices: offers(appsOf(global), NOTICE),
       achievements: offers(appsOf(global), ACHIEVEMENTS),
+      privateApps: offers(store(), PRIVATE) && privateListOf(store()) !== undefined,
     }),
   };
 }
