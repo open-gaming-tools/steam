@@ -131,16 +131,22 @@ describe("the collection editor", () => {
 
   it("changes collections through the package's entry on a recorded build alone", async () => {
     expect(engine.COLLECTION_EDITOR_BUILDS).toEqual([{ build: BUILD, system: "macos" }]);
+    expect(engine.DYNAMIC_COLLECTION_BUILDS).toEqual([{ build: BUILD, system: "macos" }]);
     const answerOn = async (userAgent: string) => {
       vi.stubGlobal("navigator", { userAgent });
       const { global } = collectionClient({ collections: everyKind(), apps: APPS });
-      const answer = await answered(createCollectionEditor({ global }).add("uc-rain", [50]));
+      const editor = createCollectionEditor({ global });
+      const answers = [
+        await answered(editor.add("uc-rain", [50])),
+        await answered(editor.createDynamic("New", { tags: { all: [19] } })),
+      ];
       vi.unstubAllGlobals();
-      return answer;
+      return answers;
     };
-    expect(await answerOn(agent(BUILD))).toEqual(done("uc-rain"));
-    expect(await answerOn(agent("1"))).toEqual(no("unconfirmed-build"));
-    expect(await answerOn(agent(BUILD, "X11"))).toEqual(no("unconfirmed-build"));
+    const none = [no("unconfirmed-build"), no("unconfirmed-build")];
+    expect(await answerOn(agent(BUILD))).toEqual([done("uc-rain"), done("uc-new1")]);
+    expect(await answerOn(agent("1"))).toEqual(none);
+    expect(await answerOn(agent(BUILD, "X11"))).toEqual(none);
   });
 
   it("offers its pieces from the engine entry", () => {

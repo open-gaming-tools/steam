@@ -173,7 +173,9 @@ export const COLLECTION_EDITOR_BUILDS: readonly CollectionEditorBuild[] = Object
  * The client builds the package's editor makes dynamic collections on.
  * @category Collections
  */
-export const DYNAMIC_COLLECTION_BUILDS: readonly CollectionEditorBuild[] = Object.freeze([]);
+export const DYNAMIC_COLLECTION_BUILDS: readonly CollectionEditorBuild[] = Object.freeze([
+  { build: "1797911173", system: "macos" },
+]);
 
 const STORE = "collectionStore";
 const APPS = "appStore";
