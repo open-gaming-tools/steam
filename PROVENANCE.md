@@ -46,7 +46,7 @@ client's look or a close fallback, and its press. The readings of whether anothe
 on, from what its stylesheets set of the client's, of the client's language and the system's time
 zone, of whether the user asked for less motion, of the languages the library's games come in, and
 of the ones the store lists for a game were written for the package too, and so was the editor of
-the user's static collections.
+the user's collections, with the filter it makes a dynamic one with.
 
 To read the Steam client it uses React's public element and component markers, the field names of
 React's own mounted records and hooks, the standard accessibility roles of the elements the client

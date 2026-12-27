@@ -7,6 +7,11 @@ export interface StoredForm {
   removed: number[];
 }
 
+class Filter {
+  constructor(readonly form: unknown) {}
+  static FromStorageFormat = (form: unknown) => new Filter(form);
+}
+
 type App = { readonly appid: number; readonly shortcut?: boolean };
 
 const KINDS = { favorite: "clients", "recent-july": "clients", "partner-x": "partners" } as const;
@@ -14,6 +19,7 @@ const KINDS = { favorite: "clients", "recent-july": "clients", "partner-x": "par
 export class CollectionStandIn {
   readonly apps = new Set<number>();
   bIsDynamic = false;
+  filterSpec: unknown;
   bIsEditable = true;
   bIsDeletable = true;
 
@@ -38,6 +44,7 @@ export class CollectionStandIn {
         name: this.displayName,
         added: ids.filter((id) => !this.isShortcut(id)),
         removed: [],
+        ...(this.filterSpec ? { filterSpec: this.filterSpec } : {}),
       } as StoredForm,
       localData: { id: this.id, added: ids.filter((id) => this.isShortcut(id)), removed: [] },
     };
@@ -122,10 +129,11 @@ export function collectionClient(options: ClientOptions = {}) {
     BIsSystemCollectionId: (id: string) => kindOf(id) === "clients",
     BIsSystemCollectionName: (name: string) => name === "Hidden",
     BIsPartnerCollectionId: (id: string) => kindOf(id) === "partners",
-    NewUnsavedCollection: (name: string, _filter: unknown, list: readonly App[]) => {
+    NewUnsavedCollection: (name: string, filter: Filter | undefined, list: readonly App[]) => {
       made += 1;
       const ids = manner.takes(list.map((app) => app.appid));
-      return new CollectionStandIn(`uc-new${made}`, name, ids, isShortcut);
+      const one = new CollectionStandIn(`uc-new${made}`, name, ids, isShortcut);
+      return Object.assign(one, { bIsDynamic: filter !== undefined, filterSpec: filter?.form });
     },
     SaveCollection: (one: CollectionStandIn) =>
       write(
@@ -156,6 +164,7 @@ export function collectionClient(options: ClientOptions = {}) {
     collectionStore: store,
     appStore: { GetAppOverviewByAppID: (id: number) => apps.get(id) ?? null },
     App: { m_CurrentUser: user },
+    uiStore: { m_currentAppFilter: new Filter({}) },
   };
   return { global, store, live, kept, local, calls, manner, user, apps };
 }

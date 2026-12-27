@@ -1,10 +1,17 @@
 // Changes to the static collections the user made: one is made, renamed, filled, emptied of some
 // apps or deleted when the caller asks, and the answer is read from the client after. The client's
-// own collections, a partner's and the dynamic ones are refused before anything is called.
+// own collections, a partner's and the dynamic ones are refused before anything is called; a
+// dynamic one can only be made.
 import { accountStoreOver } from "./account-store";
 import { clientIdentityOf } from "./build";
 import { callOf, held, idOf, memberOf, offers, quietly, textOf, wholeListOf } from "./client-reads";
 import { STORED, isReady } from "./collection-store";
+import {
+  type CollectionFilter,
+  type CollectionFilterForm,
+  type CollectionFilterRefusal,
+  collectionFilterFormOf,
+} from "./collection-filter";
 import type { VerifiedBuild } from "./criteria";
 import { type SystemInfo, systemInfoOver } from "./system-info";
 
@@ -20,7 +27,8 @@ import { type SystemInfo, systemInfoOver } from "./system-info";
  * included; `partners`, one that comes with a subscription; `dynamic`, one a filter fills;
  * `not-editable`, one the client lets nobody change; `bad-name`, an empty name; `name-taken`,
  * another collection has the name, in any case; `bad-apps`, an empty list or one with something
- * that is no app id.
+ * that is no app id; `bad-filter`, a filter that asks for nothing or is not in its form;
+ * `not-exact`, a filter that asks for something the client's own is not known to choose exactly.
  *
  * After it: `failed`, nothing asked was read back within two seconds, which does not prove that
  * nothing changed: read the collection again before asking again; `account-changed`, another
@@ -40,6 +48,7 @@ export type CollectionRefusal =
   | "bad-name"
   | "name-taken"
   | "bad-apps"
+  | CollectionFilterRefusal
   | "failed";
 
 /**
@@ -72,8 +81,12 @@ export interface CollectionEditorReport {
    * change answers `unconfirmed-build`; left out until the client told its build.
    */
   readonly confirmed?: boolean;
+  /** The same for `createDynamic`, which has a record of its own. */
+  readonly confirmedDynamic?: boolean;
   /** Whether the client offers what `create` calls. */
   readonly create: boolean;
+  /** Whether the client offers what `createDynamic` calls. */
+  readonly createDynamic: boolean;
   /** Whether the client offers what `rename` calls. */
   readonly rename: boolean;
   /** Whether the client offers what `add` calls. */
@@ -96,6 +109,11 @@ export interface CollectionEditor {
    * another collection has is refused, whatever its case.
    */
   create(name: string, appIds?: readonly number[]): Promise<CollectionChange>;
+  /**
+   * Makes a collection the client keeps filled by a filter, on every device of the account, and
+   * answers its id. The other changes refuse it as `dynamic`.
+   */
+  createDynamic(name: string, filter: CollectionFilter): Promise<CollectionChange>;
   /** Changes a collection's name and nothing else. */
   rename(id: string, name: string): Promise<CollectionChange>;
   /** Puts apps in a collection, beside the ones it holds. */
@@ -128,6 +146,8 @@ export interface CollectionEditorDeps {
   readonly userAgent: string;
   /** The client builds the editor changes collections on, each on its system. */
   readonly builds: readonly CollectionEditorBuild[];
+  /** The client builds the editor makes dynamic collections on, each on its system. */
+  readonly dynamicBuilds: readonly CollectionEditorBuild[];
   /** A clock in milliseconds. */
   now(): number;
   /** Calls `task` after `ms` milliseconds; answers the call that cancels it. */
@@ -149,10 +169,17 @@ export const COLLECTION_EDITOR_BUILDS: readonly CollectionEditorBuild[] = Object
   { build: "1797911173", system: "macos" },
 ]);
 
+/**
+ * The client builds the package's editor makes dynamic collections on.
+ * @category Collections
+ */
+export const DYNAMIC_COLLECTION_BUILDS: readonly CollectionEditorBuild[] = Object.freeze([]);
+
 const STORE = "collectionStore";
 const APPS = "appStore";
 const FIND = "GetCollection";
 const NEW = "NewUnsavedCollection";
+const READ_FILTER = "FromStorageFormat";
 const SAVE = "SaveCollection";
 const DELETE = "DeleteCollection";
 const PUT_OR_TAKE = "AddOrRemoveApp";
@@ -174,6 +201,7 @@ type Operation = Exclude<keyof CollectionEditor, "report">;
 
 const CALLS: Readonly<Record<Operation, readonly string[]>> = {
   create: [NEW, SAVE, CLIENTS_NAME, BY_NAME],
+  createDynamic: [NEW, SAVE, CLIENTS_NAME, BY_NAME],
   rename: [SAVE, CLIENTS_NAME, BY_NAME],
   add: [PUT_OR_TAKE],
   remove: [PUT_OR_TAKE],
@@ -326,9 +354,26 @@ const overviewOf = (global: object, appId: number): unknown =>
 const knownIn = (global: object, appIds: readonly number[]) =>
   appIds.filter((appId) => overviewOf(global, appId) !== undefined);
 
+// A collection the client made, not saved yet, with what was asked of it.
+interface Made {
+  readonly made: unknown;
+  readonly name: string;
+  readonly isDynamic: boolean;
+  readonly appIds: readonly number[];
+  /** The apps asked for that the client knows. */
+  readonly known: readonly number[];
+  /** Whether what the account keeps has the filter asked for. */
+  keepsFilter(): boolean;
+}
+
 // Whether the collection the client made is the one asked for, and is no other of the store's.
-function isNewOwn(store: unknown, made: unknown, id: string, name: string): boolean {
-  const expected = { displayName: name, bIsDynamic: false, bIsEditable: true, bIsDeletable: true };
+function isNewOwn(store: unknown, { made, name, isDynamic }: Made, id: string): boolean {
+  const expected = {
+    displayName: name,
+    bIsDynamic: isDynamic,
+    bIsEditable: true,
+    bIsDeletable: true,
+  };
   return (
     Object.entries(expected).every(([member, value]) => memberOf(made, member) === value) &&
     [CLIENTS, PARTNERS].every((check) => callOf(store, check, id) === false) &&
@@ -349,35 +394,54 @@ function creation(global: object, name: string, appIds: readonly number[] | unde
   if (refusal) return refused(refusal);
   const known = knownIn(global, appIds);
   if (known.length === 0 && appIds.length > 0) return refused("failed");
-  return saving(store, name, appIds, known, () =>
-    callOf(
-      store,
-      NEW,
-      name,
-      undefined,
-      known.map((appId) => overviewOf(global, appId)),
-    ),
-  );
+  const overviews = known.map((appId) => overviewOf(global, appId));
+  const made = callOf(store, NEW, name, undefined, overviews);
+  return saving(store, { made, name, isDynamic: false, appIds, known, keepsFilter: () => true });
+}
+
+// The client's kind of filter, taken from the one its library page holds.
+const filtersIn = (global: object) =>
+  memberOf(memberOf(memberOf(global, "uiStore"), "m_currentAppFilter"), "constructor");
+
+// All that a filter asks for, as a text to compare: its options, its text and its suggestions.
+const askedOf = (form: unknown) =>
+  JSON.stringify([
+    memberOf(form, "strSearchText"),
+    Object.keys(Object(memberOf(form, "setSuggestions"))),
+    wholeListOf(memberOf(form, "filterGroups"))?.map((group) => [
+      memberOf(group, "rgOptions"),
+      memberOf(group, "bAcceptUnion"),
+    ]),
+  ]);
+
+function dynamicCreation(
+  global: object,
+  name: string,
+  form: CollectionFilterForm | CollectionFilterRefusal,
+): Planned {
+  const store = memberOf(global, STORE);
+  if (typeof form === "string") return refused(form);
+  const refusal = nameRefusalOf(store, name);
+  if (refusal) return refused(refusal);
+  const wanted = askedOf(form);
+  const made = callOf(store, NEW, name, callOf(filtersIn(global), READ_FILTER, form), []);
+  const id = textOf(memberOf(made, "id"));
+  const kept = () => parsed(callOf(memberOf(store, KEPT), "get", id));
+  const keepsFilter = () => askedOf(memberOf(kept(), "filterSpec")) === wanted;
+  return saving(store, { made, name, isDynamic: true, appIds: [], known: [], keepsFilter });
 }
 
 // The save of a new collection, once it is told to be the one asked for.
-function saving(
-  store: unknown,
-  name: string,
-  appIds: readonly number[],
-  known: readonly number[],
-  make: () => unknown,
-): Planned {
-  const made = make();
-  const id = textOf(memberOf(made, "id"));
-  if (id === undefined || !isNewOwn(store, made, id, name)) return refused("failed");
-  const holds = () => isNamed(store, id, name);
+function saving(store: unknown, asked: Made): Planned {
+  const id = textOf(memberOf(asked.made, "id"));
+  if (id === undefined || !isNewOwn(store, asked, id)) return refused("failed");
+  const holds = () => isNamed(store, id, asked.name) && asked.keepsFilter();
   return {
     id,
-    isWhole: () => holds() && notAsAsked(store, id, known, true).length === 0,
+    isWhole: () => holds() && notAsAsked(store, id, asked.known, true).length === 0,
     holds,
-    left: () => notAsAsked(store, id, appIds, true),
-    call: () => method(store, SAVE)(made),
+    left: () => notAsAsked(store, id, asked.appIds, true),
+    call: () => method(store, SAVE)(asked.made),
   };
 }
 
@@ -466,9 +530,13 @@ const offersAll = (global: object, operation: Operation): boolean => {
   return (
     calls.every((name) => offers(store, name)) &&
     ["get", "has"].every((name) => offers(memberOf(store, KEPT), name)) &&
-    offers(memberOf(global, APPS), OVERVIEW)
+    offers(memberOf(global, APPS), OVERVIEW) &&
+    (operation !== "createDynamic" || offers(filtersIn(global), READ_FILTER))
   );
 };
+
+const buildsFor = (deps: CollectionEditorDeps, operation: Operation) =>
+  operation === "createDynamic" ? deps.dynamicBuilds : deps.builds;
 
 const isLoaded = (store: unknown): boolean =>
   isReady(store) && wholeListOf(memberOf(store, STORED)) !== undefined;
@@ -529,7 +597,7 @@ const isRecorded = (
 ): boolean => builds.some((one) => one.build === client?.build && one.system === client.system);
 
 /**
- * The editor of the user's static collections, over the object, the builds and the clock given.
+ * The editor of the user's collections, over the object, the builds and the clock given.
  * @category Collections
  */
 export function collectionEditorOver(deps: CollectionEditorDeps): CollectionEditor {
@@ -550,7 +618,7 @@ export function collectionEditorOver(deps: CollectionEditorDeps): CollectionEdit
     plan: () => Planned,
   ): Promise<CollectionChange> => {
     await readClient();
-    const isConfirmed = isRecorded(deps.builds, client);
+    const isConfirmed = isRecorded(buildsFor(deps, operation), client);
     const refusal = refusalBefore(global, operation, isConfirmed, isSameAccount());
     const planned = refusal ? refused(refusal) : plan();
     return "ok" in planned ? planned : answerTo(deps, planned, isSameAccount);
@@ -571,6 +639,10 @@ export function collectionEditorOver(deps: CollectionEditorDeps): CollectionEdit
       const wanted = askedIn(appIds);
       return inOrder("create", () => creation(global, nameIn(name), wanted));
     },
+    createDynamic: (name, filter) => {
+      const form = collectionFilterFormOf(filter);
+      return inOrder("createDynamic", () => dynamicCreation(global, nameIn(name), form));
+    },
     rename: (id, name) => inOrder("rename", () => renaming(global, id, nameIn(name))),
     add: (id, appIds) => {
       const wanted = filledIn(appIds);
@@ -588,7 +660,9 @@ export function collectionEditorOver(deps: CollectionEditorDeps): CollectionEdit
         store: store !== undefined,
         ready: isLoaded(store),
         confirmed: client && isRecorded(deps.builds, client),
+        confirmedDynamic: client && isRecorded(deps.dynamicBuilds, client),
         create: offersAll(global, "create"),
+        createDynamic: offersAll(global, "createDynamic"),
         rename: offersAll(global, "rename"),
         add: offersAll(global, "add"),
         remove: offersAll(global, "remove"),

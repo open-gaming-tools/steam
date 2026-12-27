@@ -21,6 +21,7 @@ import {
   COLLECTION_EDITOR_BUILDS,
   type CollectionEditor,
   collectionEditorOver,
+  DYNAMIC_COLLECTION_BUILDS,
 } from "./collection-editor";
 import { type CollectionStore, collectionStoreOver } from "./collection-store";
 import { type CompatibilityMark, compatibilityMarkOver } from "./compatibility-mark";
@@ -156,6 +157,12 @@ export type {
   CollectionEditorReport,
   CollectionRefusal,
 } from "./collection-editor";
+export type {
+  CollectionChoice,
+  CollectionFeature,
+  CollectionFilter,
+  CollectionState,
+} from "./collection-filter";
 export type {
   Collection,
   CollectionStore,
@@ -507,9 +514,9 @@ export function createCollectionStore(options: ClientStoreOptions = {}): Collect
 
 /**
  * Makes an editor of the static collections the user made: it makes one, renames it, puts apps in,
- * takes them out and deletes it, each only when asked. The client syncs collections with the
- * account, so a change reaches every device of the user's: ask the user before each. On a client
- * build the package has no record of, every change answers `unconfirmed-build`.
+ * takes them out and deletes it, each only when asked; and it makes dynamic ones. The client syncs
+ * collections with the account, so a change reaches every device of the user's: ask the user before
+ * each. On a client build the package has no record of, every change answers `unconfirmed-build`.
  *
  * @example
  * ```ts
@@ -526,6 +533,7 @@ export function createCollectionEditor(options: ClientStoreOptions = {}): Collec
     global: options.global ?? globalObject(),
     userAgent,
     builds: COLLECTION_EDITOR_BUILDS,
+    dynamicBuilds: DYNAMIC_COLLECTION_BUILDS,
     now,
     after: timerAfter,
   });

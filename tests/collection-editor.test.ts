@@ -6,6 +6,7 @@ import {
   CollectionStandIn as Collection,
   collectionClient,
 } from "./collection-stand-in";
+import { throwingOn } from "./throwing";
 
 const BUILD = "1797911173";
 const agent = (build: string, system = "Macintosh") =>
@@ -26,12 +27,18 @@ const APPS = Array.from({ length: 600 }, (_, at) => ({ appid: (at + 1) * 10 }));
 
 const RECORD: readonly engine.CollectionEditorBuild[] = [{ build: BUILD, system: "macos" }];
 
-function editing(options: ClientOptions = {}, builds = RECORD, userAgent = agent(BUILD)) {
+function editing(
+  options: ClientOptions = {},
+  builds = RECORD,
+  userAgent = agent(BUILD),
+  dynamicBuilds = RECORD,
+) {
   const client = collectionClient({ collections: everyKind(), apps: APPS, ...options });
   const editor = engine.collectionEditorOver({
     global: client.global,
     userAgent,
     builds,
+    dynamicBuilds,
     now: () => Date.now(),
     after: (ms, task) => {
       const timer = setTimeout(task, ms);
@@ -105,6 +112,7 @@ describe("the collection editor", () => {
       global,
       userAgent: "Macintosh Valve Steam Client Safari",
       builds: RECORD,
+      dynamicBuilds: [],
       now: () => Date.now(),
       after: () => () => undefined,
     });
@@ -582,6 +590,81 @@ describe("the client build", () => {
   });
 });
 
+describe("a dynamic collection", () => {
+  const filter = { features: { all: ["deck-verified"] }, tags: { any: [19, 492, 19] } } as const;
+
+  it("is made with the filter asked, and kept", async () => {
+    const { editor, live, kept, calls, manner } = editing();
+    manner.keptAfter = 100;
+    expect(await answered(editor.createDynamic(" Deck ", filter))).toEqual(done("uc-new1"));
+    expect(live.get("uc-new1")).toMatchObject({ displayName: "Deck", bIsDynamic: true });
+    const { filterSpec } = JSON.parse(kept.get("uc-new1") ?? "");
+    expect(filterSpec.filterGroups[2]).toEqual({ rgOptions: [12], bAcceptUnion: false });
+    expect(filterSpec.filterGroups[4]).toEqual({ rgOptions: [19, 492], bAcceptUnion: true });
+    expect(calls).toEqual([["save", "uc-new1", "Deck"]]);
+    expect(await answered(editor.delete("uc-new1"))).toEqual(no("dynamic"));
+  });
+
+  it("has the filter as it was when asked for", async () => {
+    const { editor, kept } = editing();
+    const tags = [19];
+    const asked: Record<string, unknown> = { tags: { all: tags } };
+    void editor.add("uc-rain", [50]);
+    const made = editor.createDynamic("New", asked);
+    tags.push(492);
+    asked.states = { all: ["installed"] };
+    expect(await answered(made)).toEqual(done("uc-new1"));
+    const { filterGroups } = JSON.parse(kept.get("uc-new1") ?? "").filterSpec;
+    expect(filterGroups[4].rgOptions).toEqual([19]);
+    expect(filterGroups[1].rgOptions).toEqual([]);
+  });
+
+  it("is refused, not thrown, when its filter cannot be read", async () => {
+    const { editor } = editing();
+    const unread = throwingOn({}, "tags");
+    Object.defineProperty(unread, "tags", { enumerable: true });
+    expect(await answered(editor.createDynamic("New", unread))).toEqual(no("bad-filter"));
+  });
+
+  it("is not done when it is kept with a text or suggestions besides", async () => {
+    for (const extra of [{ strSearchText: "a" }, { setSuggestions: { 620: true } }]) {
+      const { editor, store } = editing();
+      const make = store.NewUnsavedCollection as (...args: unknown[]) => Collection;
+      store.NewUnsavedCollection = (...args: unknown[]) => {
+        const one = make(...args);
+        return flagged(one, { filterSpec: { ...(one.filterSpec as object), ...extra } });
+      };
+      expect(await answered(editor.createDynamic("New", filter))).toEqual(no("failed"));
+    }
+  });
+
+  it("is refused by its filter, its name or the client build", async () => {
+    const { editor, calls } = editing();
+    const vr = { features: { all: ["vr"] } } as never;
+    expect(await answered(editor.createDynamic("New", vr))).toEqual(no("not-exact"));
+    expect(await answered(editor.createDynamic("New", {}))).toEqual(no("bad-filter"));
+    expect(await answered(editor.createDynamic("by RULES", filter))).toEqual(no("name-taken"));
+    const other = editing({}, RECORD, agent(BUILD), []);
+    expect(await answered(other.editor.createDynamic("New", filter))).toEqual(
+      no("unconfirmed-build"),
+    );
+    expect(await answered(other.editor.create("New"))).toEqual(done("uc-new1"));
+    expect(calls).toEqual([]);
+  });
+
+  it("is not saved when the client would make a static one, or keeps another filter", async () => {
+    const { editor, store, calls } = editing();
+    const make = store.NewUnsavedCollection as (...args: unknown[]) => Collection;
+    store.NewUnsavedCollection = (...args: unknown[]) =>
+      flagged(make(...args), { bIsDynamic: false });
+    expect(await answered(editor.createDynamic("New", filter))).toEqual(no("failed"));
+    expect(calls).toEqual([]);
+    store.NewUnsavedCollection = (...args: unknown[]) =>
+      flagged(make(...args), { filterSpec: { filterGroups: [] } });
+    expect(await answered(editor.createDynamic("New", filter))).toEqual(no("failed"));
+  });
+});
+
 describe("the account", () => {
   it("that changes meanwhile ends the change and the ones after it", async () => {
     const { editor, calls, manner, user } = editing();
@@ -610,8 +693,23 @@ describe("the account", () => {
 describe("the report", () => {
   it("says which changes the client offers", async () => {
     const { editor, store, global, calls } = editing();
-    const all = { create: true, rename: true, add: true, remove: true, delete: true };
-    expect(editor.report()).toEqual({ store: true, ready: true, confirmed: true, ...all });
+    const all = {
+      create: true,
+      createDynamic: true,
+      rename: true,
+      add: true,
+      remove: true,
+      delete: true,
+    };
+    const known = { store: true, ready: true, confirmed: true, confirmedDynamic: true };
+    expect(editor.report()).toEqual({ ...known, ...all });
+
+    const page = global.uiStore;
+    global.uiStore = undefined;
+    expect(editor.report()).toMatchObject({ ...all, createDynamic: false });
+    const filter = { tags: { all: [19] } };
+    expect(await answered(editor.createDynamic("New", filter))).toEqual(no("not-offered"));
+    global.uiStore = page;
 
     const lacking = (holder: Record<string, unknown>, name: string) => {
       const was = holder[name];
@@ -629,7 +727,7 @@ describe("the report", () => {
       expect(lacking(store, name), name).toEqual({ add: true, create: false });
 
     store.NewUnsavedCollection = undefined;
-    expect(editor.report()).toMatchObject({ ...all, create: false });
+    expect(editor.report()).toMatchObject({ ...all, create: false, createDynamic: false });
     expect(await answered(editor.create("New"))).toEqual(no("not-offered"));
     store.AddOrRemoveApp = undefined;
     expect(editor.report()).toMatchObject({ rename: true, add: false, remove: false });

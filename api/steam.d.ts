@@ -482,8 +482,14 @@ type CollectionChange = {
     readonly ok: false;
     readonly reason: CollectionRefusal;
 };
+type CollectionChoice<T> = {
+    readonly all: readonly T[];
+} | {
+    readonly any: readonly T[];
+};
 interface CollectionEditor {
     create(name: string, appIds?: readonly number[]): Promise<CollectionChange>;
+    createDynamic(name: string, filter: CollectionFilter): Promise<CollectionChange>;
     rename(id: string, name: string): Promise<CollectionChange>;
     add(id: string, appIds: readonly number[]): Promise<CollectionChange>;
     remove(id: string, appIds: readonly number[]): Promise<CollectionChange>;
@@ -494,13 +500,25 @@ interface CollectionEditorReport {
     readonly store: boolean;
     readonly ready: boolean;
     readonly confirmed?: boolean;
+    readonly confirmedDynamic?: boolean;
     readonly create: boolean;
+    readonly createDynamic: boolean;
     readonly rename: boolean;
     readonly add: boolean;
     readonly remove: boolean;
     readonly delete: boolean;
 }
-type CollectionRefusal = "unconfirmed-build" | "account-changed" | "not-offered" | "not-ready" | "not-found" | "clients" | "partners" | "dynamic" | "not-editable" | "bad-name" | "name-taken" | "bad-apps" | "failed";
+type CollectionFeature = "controller" | "local-multiplayer" | "deck-verified" | "deck-playable" | "deck-not-unsupported" | "steamos-compatible" | "steamos-not-unsupported" | "machine-verified" | "machine-playable" | "machine-not-unsupported" | "frame-verified" | "frame-playable" | "frame-not-unsupported";
+interface CollectionFilter {
+    readonly states?: CollectionChoice<CollectionState>;
+    readonly features?: CollectionChoice<CollectionFeature>;
+    readonly tags?: CollectionChoice<number>;
+    readonly languages?: CollectionChoice<string>;
+    readonly categories?: CollectionChoice<number>;
+}
+type CollectionFilterRefusal = "bad-filter" | "not-exact";
+type CollectionRefusal = "unconfirmed-build" | "account-changed" | "not-offered" | "not-ready" | "not-found" | "clients" | "partners" | "dynamic" | "not-editable" | "bad-name" | "name-taken" | "bad-apps" | CollectionFilterRefusal | "failed";
+type CollectionState = "installed" | "ready" | "played" | "never-played";
 interface CollectionStore {
     ready(): boolean;
     collections(): readonly Collection[];
@@ -1289,9 +1307,13 @@ export {
   ClientUiReport,
   Collection,
   CollectionChange,
+  CollectionChoice,
   CollectionEditor,
   CollectionEditorReport,
+  CollectionFeature,
+  CollectionFilter,
   CollectionRefusal,
+  CollectionState,
   CollectionStore,
   CollectionStoreReport,
   CompatibilityMark,

@@ -555,8 +555,14 @@ type CollectionChange = {
     readonly ok: false;
     readonly reason: CollectionRefusal;
 };
+type CollectionChoice<T> = {
+    readonly all: readonly T[];
+} | {
+    readonly any: readonly T[];
+};
 interface CollectionEditor {
     create(name: string, appIds?: readonly number[]): Promise<CollectionChange>;
+    createDynamic(name: string, filter: CollectionFilter): Promise<CollectionChange>;
     rename(id: string, name: string): Promise<CollectionChange>;
     add(id: string, appIds: readonly number[]): Promise<CollectionChange>;
     remove(id: string, appIds: readonly number[]): Promise<CollectionChange>;
@@ -570,6 +576,7 @@ interface CollectionEditorDeps {
     readonly global: object;
     readonly userAgent: string;
     readonly builds: readonly CollectionEditorBuild[];
+    readonly dynamicBuilds: readonly CollectionEditorBuild[];
     now(): number;
     after(ms: number, task: () => void): () => void;
 }
@@ -578,16 +585,38 @@ interface CollectionEditorReport {
     readonly store: boolean;
     readonly ready: boolean;
     readonly confirmed?: boolean;
+    readonly confirmedDynamic?: boolean;
     readonly create: boolean;
+    readonly createDynamic: boolean;
     readonly rename: boolean;
     readonly add: boolean;
     readonly remove: boolean;
     readonly delete: boolean;
 }
+type CollectionFeature = "controller" | "local-multiplayer" | "deck-verified" | "deck-playable" | "deck-not-unsupported" | "steamos-compatible" | "steamos-not-unsupported" | "machine-verified" | "machine-playable" | "machine-not-unsupported" | "frame-verified" | "frame-playable" | "frame-not-unsupported";
+interface CollectionFilter {
+    readonly states?: CollectionChoice<CollectionState>;
+    readonly features?: CollectionChoice<CollectionFeature>;
+    readonly tags?: CollectionChoice<number>;
+    readonly languages?: CollectionChoice<string>;
+    readonly categories?: CollectionChoice<number>;
+}
+interface CollectionFilterForm {
+    readonly nFormatVersion: 2;
+    readonly strSearchText: "";
+    readonly filterGroups: readonly {
+        readonly rgOptions: readonly number[];
+        readonly bAcceptUnion: boolean;
+    }[];
+    readonly setSuggestions: Readonly<Record<string, never>>;
+}
+declare function collectionFilterFormOf(filter: unknown): CollectionFilterForm | CollectionFilterRefusal;
+type CollectionFilterRefusal = "bad-filter" | "not-exact";
 type CollectionKind = "static" | "dynamic" | "clients" | "partners";
 declare function collectionKindOf(store: unknown, id: string): CollectionKind | undefined;
 declare function collectionOf(raw: unknown): Collection | undefined;
-type CollectionRefusal = "unconfirmed-build" | "account-changed" | "not-offered" | "not-ready" | "not-found" | "clients" | "partners" | "dynamic" | "not-editable" | "bad-name" | "name-taken" | "bad-apps" | "failed";
+type CollectionRefusal = "unconfirmed-build" | "account-changed" | "not-offered" | "not-ready" | "not-found" | "clients" | "partners" | "dynamic" | "not-editable" | "bad-name" | "name-taken" | "bad-apps" | CollectionFilterRefusal | "failed";
+type CollectionState = "installed" | "ready" | "played" | "never-played";
 interface CollectionStore {
     ready(): boolean;
     collections(): readonly Collection[];
@@ -887,6 +916,7 @@ interface DrawnToast {
     readonly cleanup: () => void;
 }
 declare function drawToast(frame: ToastFrame, content: ToastContent, classes?: NativeToasterClasses): DrawnToast;
+declare const DYNAMIC_COLLECTION_BUILDS: readonly CollectionEditorBuild[];
 interface ElementLike {
     readonly type?: unknown;
     readonly key?: unknown;
@@ -1959,6 +1989,8 @@ export {
   CodesBuild,
   CollectionEditorBuild,
   CollectionEditorDeps,
+  CollectionFilterForm,
+  CollectionFilterRefusal,
   CollectionKind,
   CollectionStoreDeps,
   Confirmation,
@@ -1972,6 +2004,7 @@ export {
   CustomConfirmation,
   CustomCriterion,
   CustomCriterionKeys,
+  DYNAMIC_COLLECTION_BUILDS,
   DescriptorShape,
   DispatcherSlot,
   DownloadQueueDeps,
@@ -2092,6 +2125,7 @@ export {
   clientsReact,
   collectionAppIdsOf,
   collectionEditorOver,
+  collectionFilterFormOf,
   collectionKindOf,
   collectionOf,
   collectionStoreOver,

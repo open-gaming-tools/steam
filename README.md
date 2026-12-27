@@ -779,7 +779,25 @@ is read back from what the client keeps: `done`; `no-effect` when it was kept al
 with the apps `left` out, such as ones the client does not know; or a reason. The promise never
 rejects. `failed` comes when nothing asked was read back within two seconds, which does not prove
 that nothing changed: read the collection again before you ask again. The client's own object may
-show an app it did not save, and saves it with the collection's next change.
+show an app or a name it did not save, and saves it with the collection's next change.
+
+`createDynamic(name, filter)` makes a collection the client keeps filled by itself, on every device:
+
+```ts
+await editor.createDynamic("Great on the Deck", {
+  features: { all: ["deck-verified"] },
+  tags: { any: [492, 19] }, // the store's tag ids
+  states: { all: ["never-played"] },
+});
+```
+
+An app must pass every part given: `states`, `features`, `tags`, `languages` and `categories` (the
+store's ids), each with `all` or `any` of its options. The filter takes only what the client's own
+chooses exactly; anything else, such as a name, VR support or a kind of app, is `not-exact` and
+nothing is made. It looks at every app the client lists in the library, so tools, videos and
+non-Steam games that pass are in the collection too. A tag or a category no app has makes an empty
+one. `installed` and `ready` are those of the device that shows it. The other
+changes refuse a dynamic collection.
 
 Favorites, hidden games, the client's other collections, a partner's and the dynamic ones are
 refused before anything is called. So is a name another collection has, in any case and by any
@@ -790,7 +808,7 @@ for no confirmation and undoes nothing; both are yours.
 The client keeps a non-Steam game's place in a collection on this device alone, and does so for
 every one the collection holds when it saves the collection. For those, `done` is what the client
 holds for this device. `report()` says whether the package has a record of this client build on this
-system and which of the five changes the client offers.
+system, one for `createDynamic` and one for the others, and which of the changes the client offers.
 
 ### The account, friends and downloads
 

@@ -81,7 +81,13 @@ export {
   type CollectionKind,
   collectionEditorOver,
   collectionKindOf,
+  DYNAMIC_COLLECTION_BUILDS,
 } from "./collection-editor";
+export {
+  type CollectionFilterForm,
+  type CollectionFilterRefusal,
+  collectionFilterFormOf,
+} from "./collection-filter";
 export {
   type CollectionStoreDeps,
   collectionAppIdsOf,

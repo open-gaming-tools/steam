@@ -4,6 +4,7 @@ import type {
   AppLifecycle,
   ClientPlaces,
   ClientUi,
+  CollectionEditor,
   QuickAccessSections,
   QuickAccessTab,
 } from "@open-gaming-tools/steam";
@@ -38,6 +39,7 @@ declare global {
   function tell(text: string): void;
 
   const client: ClientUi;
+  const editor: CollectionEditor;
   const lifecycle: AppLifecycle;
   const places: ClientPlaces;
   const sections: QuickAccessSections;
