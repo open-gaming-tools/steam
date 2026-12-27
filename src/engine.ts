@@ -159,6 +159,19 @@ export {
   topLevelListOf,
 } from "./game-menu";
 export {
+  HOME_PATH,
+  HOME_PLACES,
+  HOME_SECTION_MARK,
+  type HomeColumn,
+  homeBlocksOf,
+  homeColumnAt,
+  homeColumnIn,
+  homePointOf,
+  homeStopNear,
+  orderStops,
+} from "./home-column";
+export { type HomeSectionsDeps, homeSectionsOver } from "./home-sections";
+export {
   type DescriptorShape,
   type ValueKind,
   arrayInElements,

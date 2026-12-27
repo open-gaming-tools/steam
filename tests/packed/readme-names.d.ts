@@ -18,6 +18,7 @@ declare global {
   const MyOverlay: FC;
   const MyPage: FC;
   const MyPanel: FC;
+  const MyRow: FC;
   const MyRows: FC;
   const OtherPanel: FC;
 
@@ -25,6 +26,7 @@ declare global {
   const element: HTMLElement;
   const field: HTMLInputElement;
   const panel: HTMLElement;
+  const row: HTMLElement;
   const appIds: readonly number[];
   const known: unknown;
   const online: boolean;
@@ -33,6 +35,7 @@ declare global {
   function confirmWithUser(question: string): Promise<boolean>;
   function openMyPage(): void;
   function redraw(): void;
+  function root(element: Element): unknown;
   function send(): void;
   function setText(change: (text: string) => string): void;
   function setTyping(typing: boolean): void;

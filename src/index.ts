@@ -29,6 +29,7 @@ import { type Controllers, controllersOver } from "./controllers";
 import { type DownloadQueue, downloadQueueOver } from "./download-queue";
 import { type FriendStore, friendStoreOver } from "./friend-store";
 import type { OwnElement } from "./game-menu";
+import { type HomeSections, homeSectionsOver } from "./home-sections";
 import { type MainWindow, focusAppRoot, mainWindowOver } from "./main-window";
 import { type NativeFocus, nativeFocusOver } from "./native-focus";
 import {
@@ -117,6 +118,8 @@ export type {
   SpaceRefusal,
 } from "./quick-access-space";
 export type { MenuList, OwnElement } from "./game-menu";
+export type { HomeBlocks, HomePlace } from "./home-column";
+export type { HomeSectionMiss, HomeSectionOptions, HomeSections } from "./home-sections";
 export type {
   AppLifecycle,
   AppLifecycleEvent,
@@ -1204,6 +1207,50 @@ export function createQuickAccessSections(
   options: QuickAccessSectionsOptions,
 ): QuickAccessSections {
   return sectionsOver(options);
+}
+
+/**
+ * What `createHomeSections` takes.
+ * @since 0.7.0
+ */
+export interface HomeSectionsOptions extends ClientStoreOptions {
+  /** The client's React: the nodes are drawn inside a provider of the Home's navigation. */
+  readonly react: unknown;
+  /** Makes a React root of the client's in an element: an object with `render` and `unmount`. */
+  readonly root: (element: Element) => unknown;
+}
+
+/**
+ * Places nodes of your own in the column of the client's gamepad Home: at its top, right before or
+ * right after the recent games, or after its last block. A node shows while the Home is on screen,
+ * inside its gamepad navigation, and the client's blocks are neither changed nor mounted again.
+ * While another page shows only the main window's moves are heard, and nothing at all while no node
+ * is drawn and nobody listens. Nothing is read until the first call. Nodes that plugins draw at the
+ * same place, each with its own copy of the package, keep one order: a lower `order` first, then
+ * the one drawn earlier.
+ *
+ * @example
+ * ```tsx
+ * const home = createHomeSections({ react: React, root: (element) => portalRoot(element) });
+ * const stop = home.subscribe(() => console.log(home.offer("after-recents"))); // true
+ * home.draw("after-recents", <MyRow />);
+ * const stopAbove = home.stopNear(row, "above"); // where the focus goes before the row leaves
+ * home.draw("after-recents", null);
+ * stop();
+ * ```
+ * @since 0.7.0
+ */
+export function createHomeSections(options: HomeSectionsOptions): HomeSections {
+  const global = options.global ?? globalObject();
+  const scope = contextScope({ document: documentIn(global) });
+  return homeSectionsOver({
+    react: options.react,
+    root: options.root,
+    document: scope.document,
+    main: mainWindowOver({ global }),
+    after: timerAfter,
+    now: scope.now,
+  });
 }
 
 /**

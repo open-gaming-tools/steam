@@ -46,7 +46,9 @@ client's look or a close fallback, and its press. The readings of whether anothe
 on, from what its stylesheets set of the client's, of the client's language and the system's time
 zone, of whether the user asked for less motion, of the languages the library's games come in, and
 of the ones the store lists for a game were written for the package too, and so was the editor of
-the user's collections, with the filter it makes a dynamic one with.
+the user's collections, with the filter it makes a dynamic one with. So were the reading of the
+Home's column with its blocks, the placing of a caller's nodes among them and the finding of the
+controller's stop nearest to an element.
 
 To read the Steam client it uses React's public element and component markers, the field names of
 React's own mounted records and hooks, the standard accessibility roles of the elements the client
@@ -67,4 +69,5 @@ the members of its cache of the store's items with the transport and the request
 item's list of languages, the record MobX keeps of its settings store's members, the names its
 stylesheets give its dialog button and the controller's focus, the custom properties of its root,
 the order and form of the addresses its library gives an app's art, and the address and answer of
-the current players method of Steam's public Web API as Valve documents it.
+the current players method of Steam's public Web API as Valve documents it. It tells the row of the
+Home's recent games by the names of its two props.

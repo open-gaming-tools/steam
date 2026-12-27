@@ -603,6 +603,7 @@ declare function createControllers(options?: ClientStoreOptions): Controllers;
 declare function createCurrentPlayers(options?: CurrentPlayersOptions): CurrentPlayers;
 declare function createDownloadQueue(options?: ClientStoreOptions): DownloadQueue;
 declare function createFriendStore(options?: ClientStoreOptions): FriendStore;
+declare function createHomeSections(options: HomeSectionsOptions): HomeSections;
 declare function createMainWindow(options?: ClientStoreOptions): MainWindow;
 declare function createNativeFocus(options?: ClientStoreOptions): NativeFocus;
 declare function createNativeToaster(options?: NativeToasterOptions): NativeToaster;
@@ -696,6 +697,27 @@ interface GameMenu {
     readonly entry: unknown;
     readonly submenu: unknown;
     topLevelOf(output: unknown): MenuList | null;
+}
+interface HomeBlocks {
+    readonly recents: Element | null;
+    readonly tabs: Element | null;
+}
+type HomePlace = "top" | "before-recents" | "after-recents" | "end";
+type HomeSectionMiss = "pending" | "unsupported" | "not-found";
+interface HomeSectionOptions {
+    readonly order?: number;
+}
+interface HomeSections {
+    offer(place: HomePlace): true | HomeSectionMiss;
+    subscribe(listener: () => void): () => void;
+    draw(place: HomePlace, node: unknown, options?: HomeSectionOptions): void;
+    blocks(): HomeBlocks;
+    stopNear(element: Element, side: "above" | "below"): Element | null;
+    stop(): void;
+}
+interface HomeSectionsOptions extends ClientStoreOptions {
+    readonly react: unknown;
+    readonly root: (element: Element) => unknown;
 }
 interface IdleTimeouts {
     readonly onPower?: number;
@@ -1342,6 +1364,12 @@ export {
   FriendStore,
   FriendStoreReport,
   GameMenu,
+  HomeBlocks,
+  HomePlace,
+  HomeSectionMiss,
+  HomeSectionOptions,
+  HomeSections,
+  HomeSectionsOptions,
   IdleTimeouts,
   KeyboardInput,
   KeyboardOpening,
@@ -1468,6 +1496,7 @@ export {
   createCurrentPlayers,
   createDownloadQueue,
   createFriendStore,
+  createHomeSections,
   createMainWindow,
   createNativeFocus,
   createNativeToaster,

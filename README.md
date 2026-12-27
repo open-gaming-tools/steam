@@ -27,8 +27,8 @@ in, the user's collections, the account, friends and their presence, downloads, 
 controllers, the battery, the main window and the client's own texts, and reads the client's look so
 your own pieces can dress like it, and whether another party's theme dresses the client. It tells the
 client's language, the system's time zone and whether the user asked for less motion too. It puts
-pages of yours on the client's router, frames the client's own pages and keeps a component of yours
-mounted in the client's tree.
+pages of yours on the client's router, frames the client's own pages, keeps a component of yours
+mounted in the client's tree and puts nodes of yours between the blocks of the client's Home.
 
 It replaces no function and adds no global. To confirm a component it runs it once outside the
 client's tree; while that lasts it puts its own dispatcher in React's hooks slot, and gives the slot
@@ -44,7 +44,8 @@ when you call `requestOverNetwork`, and draws samples of the client's look out o
 taking them out in the same task, only when you read it, and asks Steam's public Web API for an
 app's current player count only when you read it. It puts a page or a frame of yours in the
 router's list of routes, and a component of yours in a list of children above it, only while you
-keep them, and asks those records to render again. Apart from that it only reads.
+keep them, and asks those records to render again. It puts elements of yours in the client's Home
+and in its Quick Access tabs only while you draw there. Apart from that it only reads.
 
 A component it cannot tie to the client is left out, with the reason, and you draw your own piece in
 its place.
@@ -294,6 +295,47 @@ earlier. A node with no `order` counts as 0, and drawing another node keeps its 
 ```tsx
 sections.draw("quick-settings", "top", <MyRows />, { order: -1 }); // before the others
 ```
+
+## Sections on the Home
+
+`createHomeSections` puts nodes of your own in the column of the client's gamepad Home, between its
+blocks. It takes the client's React and a root maker, the same one the Quick Access sections take:
+
+```tsx
+import { createHomeSections, createNativeFocus } from "@open-gaming-tools/steam";
+
+const home = createHomeSections({ react: React, root });
+const stop = home.subscribe(() => console.log(home.offer("after-recents"))); // true, or why not
+home.draw("after-recents", <MyRow />);
+
+const above = home.stopNear(row, "above"); // the controller's stop to give the focus back to
+if (above) createNativeFocus().focus(above);
+home.draw("after-recents", null); // takes it away
+stop();
+```
+
+The places are `top`, before everything in the column, `before-recents` and `after-recents`, right
+beside the recent games, and `end`, below the client's tabs. A node is drawn in an element of its
+own inside the Home's gamepad navigation, mounted anew each time the Home is, and kept at its place
+when the client draws its blocks again. The client's blocks are neither changed nor mounted again.
+The column starts under the client's header, which lies over the first pixels of a node at `top`.
+Back on the Home from another page, the client gives the focus back to the stop that had it, one of
+yours included, when your node draws the same stops again.
+
+`offer` answers true, `pending` (the Home was not read yet), `unsupported` (the Home is on screen
+and its column was not found, or the React given makes no elements) or `not-found` (the column has
+no recent games to go beside). The answer stays while another page shows. `subscribe` hears when one
+changes: a place found, or gone and not only drawn again. A node drawn at a place that is gone is
+kept and shows once the place is back.
+
+While another page shows only the main window's moves between pages are heard, and nothing is while
+no node is drawn and nobody listens. Nodes of several plugins at one place keep the order the Quick
+Access sections keep: a lower `order` first, then the one drawn earlier.
+
+`blocks()` gives the client's own blocks on screen, `recents` and `tabs`, each null when it is not
+there. `stopNear(element, side)` gives the controller's stop nearest to an element of the column,
+`"above"` or `"below"`; it moves nothing, so move the focus with the native focus before you take
+away a node that holds it.
 
 ## A Quick Access tab of your own
 

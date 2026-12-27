@@ -1028,6 +1028,44 @@ interface HeldList {
     readonly again: () => void;
 }
 declare const holdsKeys: (map: ClassMap, keys: readonly string[]) => boolean;
+declare const HOME_PATH = "/library/home";
+declare const HOME_PLACES: readonly HomePlace[];
+declare const HOME_SECTION_MARK = "data-home-section";
+interface HomeBlocks {
+    readonly recents: Element | null;
+    readonly tabs: Element | null;
+}
+declare function homeBlocksOf(column: Element): HomeBlocks;
+interface HomeColumn {
+    readonly column: Element;
+    readonly navigation: QuickAccessNavigation;
+}
+declare function homeColumnAt(column: Element): HomeColumn | null;
+declare function homeColumnIn(router: HeldList): HomeColumn | null;
+type HomePlace = "top" | "before-recents" | "after-recents" | "end";
+declare function homePointOf(home: HomeColumn, place: HomePlace): SectionPoint | null;
+type HomeSectionMiss = "pending" | "unsupported" | "not-found";
+interface HomeSectionOptions {
+    readonly order?: number;
+}
+interface HomeSections {
+    offer(place: HomePlace): true | HomeSectionMiss;
+    subscribe(listener: () => void): () => void;
+    draw(place: HomePlace, node: unknown, options?: HomeSectionOptions): void;
+    blocks(): HomeBlocks;
+    stopNear(element: Element, side: "above" | "below"): Element | null;
+    stop(): void;
+}
+interface HomeSectionsDeps {
+    readonly react: unknown;
+    readonly root: (element: Element) => unknown;
+    readonly document: Document | null;
+    readonly main: Pick<MainWindow, "view" | "path" | "subscribe">;
+    readonly after: (ms: number, task: () => void) => () => void;
+    readonly now: () => number;
+}
+declare function homeSectionsOver(deps: HomeSectionsDeps): HomeSections;
+declare function homeStopNear(home: HomeColumn, element: Element, side: "above" | "below"): Element | null;
 declare function hookStates(record: unknown): unknown[];
 interface IdleTimeouts {
     readonly onPower?: number;
@@ -1332,6 +1370,7 @@ interface OnScreenKeyboardReport {
     readonly open: boolean;
 }
 declare function openingMessage(description: string): Uint8Array;
+declare function orderStops(home: HomeColumn): void;
 type Outcome<R extends string = SearchReason> = {
     readonly state: "found" | "degraded";
     readonly candidate: Candidate;
@@ -1714,6 +1753,14 @@ interface ScreenshotsReport {
     readonly range: boolean;
 }
 type SearchReason = "not-found" | "several-candidates" | "confirmation-failed" | "unverified";
+interface SectionPoint {
+    readonly holder: Element;
+    readonly before: Element | null;
+    readonly navigation: {
+        readonly context: object;
+        readonly value: object;
+    };
+}
 interface SettingsDeps {
     readonly global: object;
 }
@@ -2019,7 +2066,12 @@ export {
   GAME_MENU_RECORD,
   GameMenuProps,
   GroupResult,
+  HOME_PATH,
+  HOME_PLACES,
+  HOME_SECTION_MARK,
   HeldList,
+  HomeColumn,
+  HomeSectionsDeps,
   IdleTimer,
   Keeper,
   KeeperDeps,
@@ -2165,6 +2217,12 @@ export {
   functionMarkers,
   hasAlternate,
   holdsKeys,
+  homeBlocksOf,
+  homeColumnAt,
+  homeColumnIn,
+  homePointOf,
+  homeSectionsOver,
+  homeStopNear,
   hookStates,
   idleTimeoutsMessage,
   idleTimeoutsOf,
@@ -2205,6 +2263,7 @@ export {
   offersLaunch,
   onScreenKeyboardOver,
   openingMessage,
+  orderStops,
   outputCarries,
   outputShape,
   outsideRoots,
