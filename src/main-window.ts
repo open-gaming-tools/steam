@@ -89,6 +89,11 @@ export interface MainWindow {
    */
   openApp(appId: number): WindowMove;
   /**
+   * Shows the library's page of the collection with this id, as the collections reader gives it.
+   * @since 0.7.0
+   */
+  openCollection(id: string): WindowMove;
+  /**
    * Shows the page the window showed before, as the client's own back does.
    * @since 0.4.0
    */
@@ -125,6 +130,7 @@ const CLOSE_MENUS = "CloseSideMenus";
 const FOCUS = "FocusNavController";
 const FOCUS_ROOT = "FocusApplicationRoot";
 const APP_PAGE = "/library/app/";
+const COLLECTION_PAGE = "/library/collection/";
 
 // The client's number for a focus moved by the controller.
 const BY_CONTROLLER = 0;
@@ -212,6 +218,13 @@ export function mainWindowOver(deps: MainWindowDeps): MainWindow {
       onWindow(() =>
         isAppId(appId) ? moveOn(instance(), OPEN, `${APP_PAGE}${appId}`) : refusal("bad-path"),
       ),
+    openCollection: (id) =>
+      onWindow(() => {
+        const name = textOf(id);
+        return name
+          ? moveOn(instance(), OPEN, `${COLLECTION_PAGE}${encodeURIComponent(name)}`)
+          : refusal("bad-path");
+      }),
     back: () => onWindow(() => moveOn(instance(), BACK)),
     closeSideMenus: () => onWindow(() => moveOn(menus(), CLOSE_MENUS)),
     focusOn: (element) => onWindow(() => focusIn(viewOf(instance()), element)),

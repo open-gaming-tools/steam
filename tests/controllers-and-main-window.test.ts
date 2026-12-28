@@ -281,6 +281,20 @@ describe("opening an app's page", () => {
     expect(moves).toEqual(["push /library/app/620 true", "push /library/app/3000000001 true"]);
   });
 
+  it("shows a collection's page, whatever its id holds", () => {
+    const { global, moves } = moving();
+    const main = createMainWindow({ global });
+    expect(main.openCollection("favorite")).toEqual({ ok: true });
+    expect(main.openCollection("uc-a/b+c=")).toEqual({ ok: true });
+    expect(moves).toEqual([
+      "push /library/collection/favorite true",
+      "push /library/collection/uc-a%2Fb%2Bc%3D true",
+    ]);
+    for (const id of ["", 7 as unknown as string])
+      expect(main.openCollection(id)).toEqual({ ok: false, reason: "bad-path" });
+    expect(moves).toHaveLength(2);
+  });
+
   it("sends nothing for what is no app id", () => {
     const { global, moves } = moving();
     const main = createMainWindow({ global });

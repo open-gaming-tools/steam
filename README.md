@@ -968,6 +968,7 @@ main.subscribe(() => console.log(main.path()));
 main.closeSideMenus(); // { ok: true }
 main.open("/library/app/10"); // { ok: true }; back() shows the page before again
 main.openApp(620); // the app's page, as the library shows it
+main.openCollection("favorite"); // a collection's page, by the id the collections reader gives
 main.back();
 main.focusOn(element); // the controller's focus on an element of the main window
 
@@ -979,7 +980,8 @@ The client may make its main window again, so every ask reads it anew; a listene
 window it was registered on until the last one leaves. The moves hand the window and its menus one
 call each, the same ones the client's own buttons make, and answer `{ ok: true }` once the client
 took it, or the reason it sent nothing: `no-window`, `bad-path` (not a path of the client's pages,
-one that starts with a single `/`, or not an app id), `not-focusable`, `not-offered` or `refused`.
+one that starts with a single `/`, not an app id or no collection id), `not-focusable`,
+`not-offered` or `refused`.
 
 `focusOn` moves the controller's focus from wherever it is, the Quick Access included, to an element
 of the main window or to the nearest focusable element around it. The element must sit inside the

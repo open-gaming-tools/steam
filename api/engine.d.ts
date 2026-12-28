@@ -1179,6 +1179,7 @@ interface MainWindow {
     subscribe(listener: () => void): () => void;
     open(path: string): WindowMove;
     openApp(appId: number): WindowMove;
+    openCollection(id: string): WindowMove;
     back(): WindowMove;
     closeSideMenus(): WindowMove;
     focusOn(element: Element): WindowMove;
