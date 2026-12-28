@@ -1,8 +1,12 @@
 // The elements a caller's nodes are drawn in among the client's own: made in the client's
 // document, put before the client's element a point names and drawn inside the point's gamepad
 // navigation from a root of the caller's. Every copy of the package marks its elements the same
-// way, so the ones at one place sit together in one order whoever put them there.
-import { callOf, offers, quietly } from "./client-reads";
+// way, so the ones at one place keep one order whoever put them there. An element of another
+// party's may sit among them: a section is in place while no element of the client's parts it from
+// its point.
+import { callOf, memberOf, offers, quietly } from "./client-reads";
+import { isElementNode } from "./inspect";
+import { recordOf } from "./tree";
 
 /** Where an element stands among the others at its place. Every copy of the package reads the
  *  same clock, so the time of the first draw orders elements across copies; its random fraction
@@ -25,6 +29,9 @@ export interface PlacedSection {
   /** The attribute that marks the element, and the place it marks it with. */
   readonly mark: string;
   readonly key: string;
+  /** How many times in a row it was put at its point, and when it last was. */
+  puts: number;
+  putAt: number;
   drawn?: { readonly node: unknown; readonly value: object };
 }
 
@@ -45,7 +52,7 @@ export function madeSection(
   quietly(() => {
     root = rootIn(element);
   });
-  return offers(root, "render") ? { element, root, mark, key } : undefined;
+  return offers(root, "render") ? { element, root, mark, key, puts: 0, putAt: 0 } : undefined;
 }
 
 export function dropSection(at: PlacedSection): void {
@@ -66,28 +73,49 @@ const rankOf = (element: Element, mark: string): SectionRank => ({
 const goesAfter = (one: SectionRank, other: SectionRank) =>
   one.order === other.order ? one.arrival > other.arrival : one.order > other.order;
 
-const isAt = (element: Element | null, at: PlacedSection) =>
-  element?.getAttribute(at.mark) === at.key;
+// How many records above an element's own the element or the root that holds it is looked for.
+const HOLDER_DEPTH = 24;
 
-// The client's own node the place's sections sit before: the point's, past any of theirs.
-function endOf(at: PlacedSection, before: Element | null): Element | null {
-  let end = before;
-  while (end && isAt(end, at)) end = end.nextElementSibling;
-  return end;
+const isHolder = (record: unknown): boolean => {
+  const node = memberOf(record, "stateNode");
+  return isElementNode(node) || memberOf(node, "containerInfo") !== undefined;
+};
+
+// The element React drew the record in; undefined for one it sent there from elsewhere.
+function drawnIn(record: unknown): unknown {
+  let up = memberOf(record, "return");
+  for (let depth = 0; up && !isHolder(up) && depth < HOLDER_DEPTH; depth++)
+    up = memberOf(up, "return");
+  const node = memberOf(up, "stateNode");
+  return isElementNode(node) ? node : undefined;
 }
 
-// The place's sections in the holder, in the page's order, from any copy of the package.
-function sectionsBefore(at: PlacedSection, holder: Element, end: Element | null): Element[] {
+/** Whether the client drew an element of the holder's there itself. A section never is the
+ *  client's; in a holder React did not draw nothing tells, so the others all count as such. */
+export function isDrawnByClient(element: Element, holder: Element, mark: string): boolean {
+  if (element.hasAttribute(mark)) return false;
+  return recordOf(holder) === null || drawnIn(recordOf(element)) === holder;
+}
+
+// The client's next element from one on, itself included, past the sections and other parties'.
+function nextOfClient(at: PlacedSection, holder: Element, from: Element | null): Element | null {
+  let next = from;
+  while (next && !isDrawnByClient(next, holder, at.mark)) next = next.nextElementSibling;
+  return next;
+}
+
+// The place's sections between two elements of the client's, in the page's order, from any copy.
+function sectionsAt(at: PlacedSection, holder: Element, end: Element | null): Element[] {
   const group: Element[] = [];
   let one = end ? end.previousElementSibling : holder.lastElementChild;
-  while (one && isAt(one, at)) {
-    group.unshift(one);
+  while (one && !isDrawnByClient(one, holder, at.mark)) {
+    if (one.getAttribute(at.mark) === at.key) group.unshift(one);
     one = one.previousElementSibling;
   }
   return group;
 }
 
-// In place when it sits among the place's sections and none on either side is out of order with
+// In place when it is one of the place's sections and none on either side is out of order with
 // it; sections of the same rank keep the page's order.
 function inPlace(at: PlacedSection, group: readonly Element[]): boolean {
   const index = group.indexOf(at.element);
@@ -101,15 +129,36 @@ function inPlace(at: PlacedSection, group: readonly Element[]): boolean {
   );
 }
 
-function settle(at: PlacedSection, point: SectionPoint): void {
-  const end = endOf(at, point.before);
-  const group = sectionsBefore(at, point.holder, end);
-  if (inPlace(at, group)) return;
+// Where it goes: before the first section it precedes, after the last one before it, or at the
+// point itself.
+function spotIn(at: PlacedSection, point: SectionPoint, group: readonly Element[]): Element | null {
   const rank = rankOf(at.element, at.mark);
-  const next = group.find(
-    (other) => other !== at.element && goesAfter(rankOf(other, at.mark), rank),
-  );
-  point.holder.insertBefore(at.element, next ?? end);
+  const others = group.filter((other) => other !== at.element);
+  const next = others.find((other) => goesAfter(rankOf(other, at.mark), rank));
+  if (next) return next;
+  const last = others.at(-1);
+  return last ? last.nextElementSibling : point.before;
+}
+
+// A section put back again and again, each time within a while of the last, is left where it is:
+// something else moves it, and would for ever.
+const PUTS = 10;
+const CALM = 10_000;
+
+function mayPut(at: PlacedSection): boolean {
+  if (at.puts >= PUTS) return false;
+  const now = Date.now();
+  at.puts = now - at.putAt > CALM ? 1 : at.puts + 1;
+  at.putAt = now;
+  return true;
+}
+
+function settle(at: PlacedSection, point: SectionPoint): void {
+  const { holder } = point;
+  const group = sectionsAt(at, holder, nextOfClient(at, holder, point.before));
+  if (inPlace(at, group) || !mayPut(at)) return;
+  const spot = spotIn(at, point, group);
+  holder.insertBefore(at.element, spot === at.element ? spot.nextElementSibling : spot);
 }
 
 function render(at: PlacedSection, point: SectionPoint, react: unknown, node: unknown): void {

@@ -17,7 +17,7 @@ interface NavigationNode {
   m_rgChildren: NavigationNode[];
 }
 
-const Row = React.memo((_: { autoFocus: boolean; showBackground: boolean }) =>
+const Row = React.memo((_: { autoFocus: boolean; showBackground: boolean; extra?: boolean }) =>
   h("div", { role: "list" }, "games"),
 );
 
@@ -32,6 +32,8 @@ export interface HomeShape {
   loading: boolean;
   /** The client draws a line above the page. */
   line: boolean;
+  /** The row of the recent games takes a prop more. */
+  extra: boolean;
 }
 
 function Column({ shape, node }: { shape: HomeShape; node: NavigationNode }) {
@@ -41,7 +43,15 @@ function Column({ shape, node }: { shape: HomeShape; node: NavigationNode }) {
       h(
         "div",
         { key: "recents", id: "recents" },
-        h(Frame, null, h(Row, { autoFocus: true, showBackground: true })),
+        h(
+          Frame,
+          null,
+          h(Row, {
+            autoFocus: true,
+            showBackground: true,
+            ...(shape.extra ? { extra: true } : {}),
+          }),
+        ),
       ),
     shape.tabs &&
       h("div", { key: "tabs", id: "tabs" }, h("div", null, h("div", { role: "tablist" }))),
@@ -95,6 +105,8 @@ export interface HomeWorld {
   elapse(ms: number): Promise<void>;
   /** The window goes away, or is there again. */
   setWindow(there: boolean): Promise<void>;
+  /** The client makes another window, with the same page. */
+  reopen(): void;
   listeners(): number;
   timers(): number;
 }
@@ -108,6 +120,7 @@ export function homeWorld(given: Partial<HomeShape> = {}): HomeWorld {
     navigation: true,
     loading: false,
     line: false,
+    extra: false,
     ...given,
   };
   const node: NavigationNode = {
@@ -141,6 +154,7 @@ export function homeWorld(given: Partial<HomeShape> = {}): HomeWorld {
   const timers = new Set<{ due: number; task: () => void }>();
   let time = 0;
   let there = true;
+  let shown: Window = window;
   let shows = "/library";
   const world: HomeWorld = {
     shape,
@@ -150,7 +164,7 @@ export function homeWorld(given: Partial<HomeShape> = {}): HomeWorld {
       root: createRoot,
       document,
       main: {
-        view: () => (there ? window : undefined),
+        view: () => (there ? shown : undefined),
         path: () => (there ? shows : undefined),
         subscribe: (listener) => {
           moves.add(listener);
@@ -188,8 +202,17 @@ export function homeWorld(given: Partial<HomeShape> = {}): HomeWorld {
     setWindow: (now) =>
       React.act(async () => {
         there = now;
-        if (!now) window.dispatchEvent(new Event("pagehide"));
+        if (!now) shown.dispatchEvent(new Event("pagehide"));
       }),
+    reopen: () => {
+      const page = new Proxy(document, {
+        get: (target, name) => {
+          const value = Reflect.get(target, name, target);
+          return typeof value === "function" ? value.bind(target) : value;
+        },
+      });
+      shown = Object.assign(new EventTarget(), { document: page }) as unknown as Window;
+    },
     listeners: () => moves.size,
     timers: () => timers.size,
   };

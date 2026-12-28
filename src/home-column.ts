@@ -6,7 +6,7 @@ import type { HeldList } from "./client-router";
 import { isElementNode } from "./inspect";
 import { propsOf } from "./mounted";
 import { type QuickAccessNavigation, tabNavigationOf } from "./quick-access-tabs";
-import type { SectionPoint } from "./section-elements";
+import { type SectionPoint, isDrawnByClient } from "./section-elements";
 import { firstHostNode, recordOf, walk } from "./tree";
 
 /**
@@ -93,9 +93,10 @@ function firstBelow(
   return found;
 }
 
-const isClients = (element: Element): boolean => !element.hasAttribute(HOME_SECTION_MARK);
 const clientChildren = (element: Element): Element[] =>
-  Array.from(element.children).filter(isClients);
+  Array.from(element.children).filter((child) =>
+    isDrawnByClient(child, element, HOME_SECTION_MARK),
+  );
 
 const scrolls = (element: Element): boolean =>
   SCROLLS.has(element.ownerDocument.defaultView?.getComputedStyle(element).overflowY ?? "");
@@ -106,10 +107,19 @@ const scrolls = (element: Element): boolean =>
  * @category Home
  */
 export function homeColumnAt(column: Element): HomeColumn | null {
-  if (!column.isConnected || !scrolls(column)) return null;
+  if (!scrolls(column)) return null;
   const { recents, tabs } = homeBlocksOf(column);
-  const navigation = (recents ?? tabs) && tabNavigationOf(column, column);
-  return navigation ? { column, navigation } : null;
+  return (recents ?? tabs) && homeAgain(column);
+}
+
+/**
+ * The Home's column held before, read again with its navigation; null once it left the page. Its
+ * blocks may be away for a moment, while the client draws them.
+ * @category Home
+ */
+export function homeAgain(column: Element): HomeColumn | null {
+  const navigation = column.isConnected ? tabNavigationOf(column, column) : null;
+  return navigation && { column, navigation };
 }
 
 // The elements of the page level by level, down to the column. The route draws more than one
@@ -176,12 +186,14 @@ export function orderStops(home: HomeColumn): void {
 
 type Spot = Pick<SectionPoint, "holder" | "before">;
 
-const hasNoHeight = (block: Element): boolean => (block as HTMLElement).offsetHeight === 0;
+const overflows = (block: Element): boolean =>
+  (block as HTMLElement).offsetHeight === 0 && block.scrollHeight > 0;
 
 // The tabs' block takes no room in the column and what it holds overflows it, so what comes after
-// the tabs goes inside the block, below them.
+// the tabs goes inside the block, below them. A block another party hides holds nothing in sight,
+// and what comes after it goes in the column.
 function endSpot(column: Element, tabs: Element | null): Spot {
-  if (tabs && hasNoHeight(tabs)) return { holder: tabs, before: null };
+  if (tabs && overflows(tabs)) return { holder: tabs, before: null };
   return { holder: column, before: tabs ? tabs.nextElementSibling : null };
 }
 

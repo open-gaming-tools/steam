@@ -163,6 +163,7 @@ export {
   HOME_PLACES,
   HOME_SECTION_MARK,
   type HomeColumn,
+  homeAgain,
   homeBlocksOf,
   homeColumnAt,
   homeColumnIn,

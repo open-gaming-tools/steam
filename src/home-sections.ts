@@ -2,8 +2,8 @@
 // right after the recent games, and after its last block. Each place that has a node holds an
 // element of the caller's while the Home is on screen, drawn inside the column's gamepad
 // navigation, and nothing of the Home is mounted again for it. While another page shows, only the
-// main window's moves between pages are heard. Sections of other copies of the package at the same
-// place share it in one order, read from the marks on their elements.
+// main window's moves between pages and its closing are heard. Sections of other copies of the
+// package at the same place share it in one order, read from the marks on their elements.
 import { offers, quietly } from "./client-reads";
 import { type HeldList, routerAgain, routerIn } from "./client-router";
 import {
@@ -14,7 +14,7 @@ import {
   type HomeColumn,
   type HomePlace,
   homeBlocksOf,
-  homeColumnAt,
+  homeAgain,
   homeColumnIn,
   homePointOf,
   homeStopNear,
@@ -64,8 +64,8 @@ export interface HomeSections {
    * another page shows.
    */
   offer(place: HomePlace): true | HomeSectionMiss;
-  /** Tells the listener after an offer changed: a place was found, or is gone. Answers the
-   *  remover. */
+  /** Tells the listener after an offer changed: a place was found, or is gone. With no node drawn
+   *  the Home is read once at each showing. Answers the remover. */
   subscribe(listener: () => void): () => void;
   /**
    * Draws `node` at the place while the Home is on screen, inside its gamepad navigation and
@@ -109,6 +109,8 @@ interface Wanted extends SectionRank {
   readonly node: unknown;
 }
 
+type View = NonNullable<Document["defaultView"]>;
+
 // The client's changes heard now, and the nodes they are heard on.
 interface Heard {
   readonly nodes: readonly Node[];
@@ -127,6 +129,8 @@ interface State {
   // Since when the Home is awaited, a place is missing from it, and it is being left.
   readonly since: { home?: number; place?: number; left?: number };
   view?: { readonly window: Window; readonly unheard: () => void };
+  // The page of the window that closed last, which the client may hold a while longer.
+  closed?: Document;
   heard?: Heard;
   timer?: () => void;
   queued: boolean;
@@ -203,18 +207,34 @@ function changed(s: State, records: readonly MutationRecord[]): void {
   const placed = Array.from(s.placed.values());
   if (s.home && records.some(({ target }) => placed.some((at) => at.element === target)))
     orderStops(s.home);
-  if (records.some((record) => isClientChange(record, HOME_SECTION_MARK, placed))) schedule(s);
+  const out = placed.some((at) => !at.element.isConnected);
+  if (out || records.some((record) => isClientChange(record, HOME_SECTION_MARK, placed)))
+    schedule(s);
 }
 
-function hear(s: State, nodes: readonly Node[], deep: boolean): void {
+// The client's changes under each of the nodes or, with `deep`, anywhere below them.
+function changesUnder(s: State, nodes: readonly Node[], view: View, deep: boolean): () => void {
+  const changes = new view.MutationObserver((records) => changed(s, records));
+  for (const node of nodes) changes.observe(node, { childList: true, subtree: deep });
+  return () => changes.disconnect();
+}
+
+function sizeOf(s: State, element: Element | null | undefined, view: View): () => void {
+  const Sizes = view.ResizeObserver;
+  if (!element || typeof Sizes !== "function") return () => {};
+  const sizes = new Sizes(() => schedule(s));
+  sizes.observe(element);
+  return () => sizes.disconnect();
+}
+
+function hear(s: State, nodes: readonly Node[], deep: boolean, sized?: Element | null): void {
   const same = s.heard?.nodes;
   if (same?.length === nodes.length && nodes.every((node, at) => node === same[at])) return;
   unhear(s);
   const view = nodes[0]?.ownerDocument?.defaultView;
   if (!view) return;
-  const changes = new view.MutationObserver((records) => changed(s, records));
-  for (const node of nodes) changes.observe(node, { childList: true, subtree: deep });
-  s.heard = { nodes, stop: () => changes.disconnect() };
+  const stops = [changesUnder(s, nodes, view, deep), sizeOf(s, sized, view)];
+  s.heard = { nodes, stop: () => stops.forEach((stop) => stop()) };
 }
 
 function routerNow(s: State): HeldList | null {
@@ -232,7 +252,7 @@ const atHome = (s: State): boolean => s.deps.main.path() === HOME_PATH;
 // whether it is the one on screen.
 function homeNow(s: State): HomeColumn | null {
   if (!atHome(s)) return null;
-  const kept = s.home && homeColumnAt(s.home.column);
+  const kept = s.home && homeAgain(s.home.column);
   if (kept) return kept;
   const router = routerNow(s);
   return router && homeColumnIn(router);
@@ -289,7 +309,8 @@ function followHome(s: State, home: HomeColumn): void {
     unhear(s);
     return;
   }
-  hear(s, followed(s, home), false);
+  // The tabs' block takes no room whether it shows or not, but what it holds does.
+  hear(s, followed(s, home), false, homeBlocksOf(home.column).tabs?.firstElementChild);
   orderStops(home);
 }
 
@@ -337,15 +358,25 @@ function unhearWindow(s: State): void {
   s.view = undefined;
 }
 
-// A window that shows no page yet has no moves to hear, and counts as none.
-function hearWindow(s: State): boolean {
+// A window that shows no page yet has no moves to hear, and one that closed has none to come:
+// both count as none.
+function windowNow(s: State): Window | undefined {
   const window = s.deps.main.path() === undefined ? undefined : s.deps.main.view();
+  return window && !window.closed && window.document !== s.closed ? window : undefined;
+}
+
+function hearWindow(s: State): boolean {
+  const window = windowNow(s);
   if (s.view?.window === window) return window !== undefined;
   close(s);
   unhearWindow(s);
   if (!window) return false;
+  s.closed = undefined;
   const heard = () => schedule(s);
+  const page = window.document;
   const gone = () => {
+    s.closed = page;
+    s.router = null;
     unhearWindow(s);
     close(s);
     again(s, WINDOW_EVERY);

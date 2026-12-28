@@ -288,6 +288,9 @@ not drawn since the client started, before its level control was found), `no-lev
 `lost`: the anchor was missing from its shown tab, and stays out for the life of these sections.
 `subscribe` hears when an answer may have changed. Nothing is read before the first call.
 
+Another party's element may sit between a node and its anchor, as long as no row of the client's
+does, and a node taken from its place again and again is left there until its tab shows anew.
+
 Several plugins, each with its own copy of this package, can draw at the same anchor. Their nodes
 share the place in one order that every copy keeps: a lower `order` first, then the one drawn
 earlier. A node with no `order` counts as 0, and drawing another node keeps its turn.
@@ -326,11 +329,18 @@ yours included, when your node draws the same stops again.
 and its column was not found, or the React given makes no elements) or `not-found` (the column has
 no recent games to go beside). The answer stays while another page shows. `subscribe` hears when one
 changes: a place found, or gone and not only drawn again. A node drawn at a place that is gone is
-kept and shows once the place is back.
+kept and shows once the place is back. With no node drawn the Home is read as it shows, so what
+changes in it later is told at its next showing.
 
-While another page shows only the main window's moves between pages are heard, and nothing is while
-no node is drawn and nobody listens. Nodes of several plugins at one place keep the order the Quick
-Access sections keep: a lower `order` first, then the one drawn earlier.
+Another party's element may sit between a node and the recent games: the node stays where it is as
+long as no block of the client's comes between them. One that is taken from its place again and
+again is left there until the Home shows anew.
+
+While another page shows only the main window's moves between pages, and its closing, are heard, and
+nothing is while no node is drawn and nobody listens. With no main window, as with Big Picture
+closed, nothing is drawn; your nodes show once the client has one again. Nodes of several plugins at
+one place keep the order the Quick Access sections keep: a lower `order` first, then the one drawn
+earlier.
 
 `blocks()` gives the client's own blocks on screen, `recents` and `tabs`, each null when it is not
 there. `stopNear(element, side)` gives the controller's stop nearest to an element of the column,

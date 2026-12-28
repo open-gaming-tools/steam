@@ -1225,10 +1225,10 @@ export interface HomeSectionsOptions extends ClientStoreOptions {
  * Places nodes of your own in the column of the client's gamepad Home: at its top, right before or
  * right after the recent games, or after its last block. A node shows while the Home is on screen,
  * inside its gamepad navigation, and the client's blocks are neither changed nor mounted again.
- * While another page shows only the main window's moves are heard, and nothing at all while no node
- * is drawn and nobody listens. Nothing is read until the first call. Nodes that plugins draw at the
- * same place, each with its own copy of the package, keep one order: a lower `order` first, then
- * the one drawn earlier.
+ * While another page shows only the main window's moves and its closing are heard, and nothing at
+ * all while no node is drawn and nobody listens. Nothing is read until the first call. Nodes that
+ * plugins draw at the same place, each with its own copy of the package, keep one order: a lower
+ * `order` first, then the one drawn earlier.
  *
  * @example
  * ```tsx

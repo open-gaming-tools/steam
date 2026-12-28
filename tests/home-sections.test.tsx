@@ -1,8 +1,9 @@
 import { act, useContext, useEffect } from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { type HomePlace, homeStopNear } from "../src/home-column";
 import { type HomeSections, homeSectionsOver } from "../src/home-sections";
 import { type HomeWorld, Navigation, homeWorld, settle } from "./home-stand-in";
+import { type Neighbor, beside, neighborIn, takingOut } from "./neighbor";
 
 const PLACES: readonly HomePlace[] = ["top", "before-recents", "after-recents", "end"];
 
@@ -22,6 +23,17 @@ function Section({ label, mounted }: { label: string; mounted?: (on: boolean) =>
   return <span data-nav={value ? "in" : "out"}>{label}</span>;
 }
 
+// What a test calls to say the size of an element followed changed.
+const sizes: (() => void)[] = [];
+class Sizes {
+  constructor(heard: () => void) {
+    sizes.push(heard);
+  }
+  observe() {}
+  disconnect() {}
+}
+beforeEach(() => void vi.stubGlobal("ResizeObserver", Sizes));
+
 const made: HomeSections[] = [];
 function sectionsOf(w: HomeWorld): HomeSections {
   const home = homeSectionsOver(w.deps);
@@ -40,6 +52,8 @@ afterEach(async () => {
     for (const home of made.splice(0)) home.stop();
   });
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+  sizes.length = 0;
 });
 
 describe("the offers of the Home's places", () => {
@@ -125,6 +139,8 @@ describe("the offers of the Home's places", () => {
 describe("a node at a place of the Home", () => {
   it("goes in each place, inside the column's navigation, and moves no block", async () => {
     const { home } = await atHome();
+    const [, , tabs] = Array.from(column().children);
+    Object.defineProperty(tabs, "scrollHeight", { value: 760 });
     const blocks = Array.from(column().children);
     for (const place of PLACES) home.draw(place, <Section label={place} />);
     await settle();
@@ -207,6 +223,29 @@ describe("a node at a place of the Home", () => {
     expect(drawn.at(-1)).toBe(1);
   });
 
+  it("has the order asked for again at each return", async () => {
+    const { w, home } = await atHome();
+    home.draw("top", <Section label="one" />);
+    await settle();
+    await w.go("/library");
+    await w.elapse(1_000);
+    const asked = vi.fn();
+    w.node.EnsureChildrenSorted = asked;
+    await w.go("/library/home");
+    expect(asked).toHaveBeenCalled();
+  });
+
+  it("goes back into the tabs' block once taken out of it", async () => {
+    const { home } = await atHome();
+    const tabs = document.querySelector("#tabs") as HTMLElement;
+    Object.defineProperty(tabs, "scrollHeight", { value: 760 });
+    home.draw("end", <Section label="one" />);
+    await settle();
+    await act(async () => placed()[0].remove());
+    await settle();
+    expect(order(tabs).at(-1)).toBe("end");
+  });
+
   it("is replaced in place by another node", async () => {
     const { home } = await atHome();
     home.draw("top", <Section label="one" />);
@@ -237,6 +276,81 @@ describe("a node at a place of the Home", () => {
     expect(labels()).toEqual(["ahead", "first", "second"]);
     await act(async () => home.stop());
     expect(labels()).toEqual(["ahead", "second"]);
+  });
+});
+
+describe("a section beside another party's element", () => {
+  const recents = () => document.querySelector("#recents") as HTMLElement;
+  const tabs = () => document.querySelector("#tabs") as HTMLElement;
+  const spots: Record<HomePlace, () => Neighbor> = {
+    top: () => neighborIn(column(), beside(column(), "beforebegin", column().firstElementChild)),
+    "before-recents": () => neighborIn(column(), beside(column(), "beforebegin", recents())),
+    "after-recents": () => neighborIn(column(), beside(column(), "afterend", recents())),
+    end: () => neighborIn(tabs(), beside(tabs(), "last")),
+  };
+
+  it.each(PLACES)("shares %s with one that keeps to the same spot", async (place) => {
+    const { home } = await atHome();
+    Object.defineProperty(tabs(), "scrollHeight", { configurable: true, value: 760 });
+    const neighbor = spots[place]();
+    home.draw(place, <Section label="one" />);
+    for (let turn = 0; turn < 20; turn++) await settle();
+    expect(neighbor.moves()).toBeLessThan(3);
+    expect(placed()).toHaveLength(1);
+    neighbor.leave();
+  });
+
+  it("goes beside the recent games past the neighbor, and back once moved", async () => {
+    const { w, home } = await atHome();
+    const neighbor = spots["after-recents"]();
+    home.draw("after-recents", <Section label="one" />);
+    await settle();
+    const names = order();
+    expect(names.slice(0, 2)).toEqual(["gap", "recents"]);
+    expect(names.slice(2, 4).sort()).toEqual(["after-recents", "neighbor"]);
+    expect(names[4]).toBe("tabs");
+    column().append(placed()[0]);
+    w.shape.line = true;
+    await w.redraw();
+    expect(order().indexOf("after-recents")).toBeLessThan(order().indexOf("tabs"));
+    neighbor.leave();
+    await w.go("/library");
+  });
+
+  it("stops coming back where it is taken out each time, until the Home shows again", async () => {
+    const { w, home } = await atHome();
+    const neighbor = neighborIn(column(), takingOut(column(), "data-home-section"));
+    home.draw("after-recents", <Section label="one" />);
+    for (let turn = 0; turn < 30; turn++) await settle();
+    expect(neighbor.moves()).toBeLessThanOrEqual(10);
+    neighbor.leave();
+    await w.redraw();
+    await settle();
+    expect(placed()).toEqual([]);
+    await w.go("/library");
+    await w.elapse(1_000);
+    await w.go("/library/home");
+    expect(placed()).toHaveLength(1);
+  });
+
+  it("never goes into another party's tabs, nor takes its row for the recent games", async () => {
+    const { home } = await atHome();
+    const other = document.createElement("div");
+    other.innerHTML = '<div role="tablist"></div>';
+    column().prepend(other);
+    expect(home.blocks()).toEqual({ recents: recents(), tabs: tabs() });
+  });
+
+  it("goes after the tabs when another party hides them", async () => {
+    const { home } = await atHome();
+    Object.defineProperty(tabs(), "scrollHeight", { configurable: true, value: 0 });
+    home.draw("end", <Section label="one" />);
+    await settle();
+    expect(order().slice(-2)).toEqual(["tabs", "end"]);
+    const sized = sizes.at(-1);
+    Object.defineProperty(tabs(), "scrollHeight", { configurable: true, value: 760 });
+    await act(async () => sized?.());
+    expect(order(tabs()).at(-1)).toBe("end");
   });
 });
 
@@ -294,6 +408,7 @@ describe("the Home's sections at rest", () => {
   it("wait for a main window that is not there, and for the next one", async () => {
     const { w, home } = await atHome();
     await w.setWindow(false);
+    w.reopen();
     home.draw("top", <Section label="one" />);
     await settle();
     expect(home.offer("top")).toBe("pending");
@@ -302,9 +417,73 @@ describe("the Home's sections at rest", () => {
     expect(placed()).toHaveLength(1);
     await w.setWindow(false);
     expect([placed().length, w.listeners()]).toEqual([0, 0]);
+    w.reopen();
     await w.setWindow(true);
     await w.elapse(2_000);
     expect(placed()).toHaveLength(1);
+  });
+
+  it("find the next window while the client still holds the one that closed", async () => {
+    const { w, home } = await atHome();
+    home.draw("top", <Section label="one" />);
+    await settle();
+    await act(async () => void window.dispatchEvent(new Event("pagehide")));
+    expect([placed().length, w.listeners()]).toEqual([0, 0]);
+    for (let turn = 0; turn < 5; turn++) await w.elapse(2_000);
+    expect([placed().length, w.listeners(), w.timers()]).toEqual([0, 0, 1]);
+    w.reopen();
+    await w.elapse(2_000);
+    expect(placed()).toHaveLength(1);
+  });
+
+  it("let go of the client's changes and of the window's closing", async () => {
+    const { w, home } = await atHome();
+    const following = new Set<unknown>();
+    const { observe, disconnect } = MutationObserver.prototype;
+    vi.spyOn(MutationObserver.prototype, "observe").mockImplementation(function (
+      this: MutationObserver,
+      ...args
+    ) {
+      following.add(this);
+      observe.apply(this, args);
+    });
+    vi.spyOn(MutationObserver.prototype, "disconnect").mockImplementation(function (
+      this: MutationObserver,
+    ) {
+      following.delete(this);
+      disconnect.call(this);
+    });
+    const live = () => following.size;
+    const closing = vi.spyOn(window, "addEventListener");
+    const closed = vi.spyOn(window, "removeEventListener");
+    const hides = (spy: typeof closing | typeof closed) =>
+      spy.mock.calls.filter(([name]) => name === "pagehide").length;
+    const unheard = home.subscribe(() => {});
+    await settle();
+    expect([live(), hides(closing), hides(closed)]).toEqual([0, 1, 0]);
+    home.draw("top", <Section label="one" />);
+    await settle();
+    expect(live()).toBe(1);
+    await w.go("/library");
+    await w.elapse(1_000);
+    expect(live()).toBe(0);
+    home.draw("top", null);
+    unheard();
+    await settle();
+    expect([live(), hides(closing), hides(closed)]).toEqual([0, 1, 1]);
+  });
+
+  it("keep the nodes while both blocks are away for a moment", async () => {
+    const { w, home } = await atHome();
+    const mounted = vi.fn();
+    home.draw("top", <Section label="one" mounted={mounted} />);
+    await settle();
+    [w.shape.recents, w.shape.tabs] = [false, false];
+    await w.redraw();
+    [w.shape.recents, w.shape.tabs] = [true, true];
+    await w.redraw();
+    await w.elapse(1_000);
+    expect(mounted.mock.calls).toEqual([[true]]);
   });
 
   it("stop for good, twice without a word", async () => {
@@ -344,6 +523,12 @@ describe("the Home's blocks and stops", () => {
     await w.go("/library");
     expect(home.blocks()).toEqual({ recents: null, tabs: null });
     expect(home.stopNear(document.body, "above")).toBeNull();
+  });
+
+  it("tell the recent games by the row's two props alone", async () => {
+    const { home } = await atHome({ extra: true });
+    expect(home.blocks().recents).toBeNull();
+    expect(home.blocks().tabs).not.toBeNull();
   });
 
   it("name the nearest stop above and below an element", async () => {

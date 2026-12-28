@@ -1035,6 +1035,7 @@ declare const holdsKeys: (map: ClassMap, keys: readonly string[]) => boolean;
 declare const HOME_PATH = "/library/home";
 declare const HOME_PLACES: readonly HomePlace[];
 declare const HOME_SECTION_MARK = "data-home-section";
+declare function homeAgain(column: Element): HomeColumn | null;
 interface HomeBlocks {
     readonly recents: Element | null;
     readonly tabs: Element | null;
@@ -2222,6 +2223,7 @@ export {
   functionMarkers,
   hasAlternate,
   holdsKeys,
+  homeAgain,
   homeBlocksOf,
   homeColumnAt,
   homeColumnIn,

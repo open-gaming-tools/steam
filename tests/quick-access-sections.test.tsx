@@ -10,6 +10,7 @@ import {
   type QuickAccessTabs,
   SECTION_MARK,
 } from "../src/quick-access-tabs";
+import { beside, neighborIn } from "./neighbor";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -153,6 +154,102 @@ afterEach(() => {
   sized.length = 0;
   vi.unstubAllGlobals();
   Reflect.deleteProperty(document, "hidden");
+});
+
+// The performance tab as the client's React draws it, with the level control in its first block.
+async function drawnPanel(c: Client): Promise<HTMLElement> {
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  await act(async () =>
+    root.render(
+      <div role="tabpanel">
+        <div />
+        <div id="block">
+          <div id="level">
+            <div role="slider" aria-valuenow={0} tabIndex={0} />
+          </div>
+          <div id="view">
+            <button type="button" />
+          </div>
+        </div>
+        <div id="last">row</div>
+      </div>,
+    ),
+  );
+  const holder = container.firstElementChild as HTMLElement;
+  showTab(holder, true);
+  showTab(holder.querySelector("#block") as HTMLElement, true);
+  c.holders.performance = holder;
+  return holder;
+}
+
+const SPOTS = [
+  ["top", "[role=tabpanel]", "beforebegin", "#block"],
+  ["end", "[role=tabpanel]", "last", null],
+  ["before-overlay-level", "#block", "beforebegin", "#level"],
+  ["after-overlay-level", "#block", "afterend", "#level"],
+] as const;
+
+describe("a Quick Access section beside another party's element", () => {
+  it.each(SPOTS)(
+    "shares %s with one that keeps to the same spot",
+    async (at, within, where, by) => {
+      const c = client();
+      const holder = await drawnPanel(c);
+      const parent = (holder.closest(within) ?? holder.querySelector(within)) as Element;
+      const neighbor = neighborIn(parent, beside(parent, where, by && holder.querySelector(by)));
+      const sections = sectionsOf(c);
+      sections.draw("performance", at, <Rows label="one" />);
+      await panel(true);
+      for (let turn = 0; turn < 20; turn++) await settle();
+      expect(neighbor.moves()).toBeLessThan(3);
+      expect(placed()).toHaveLength(1);
+      neighbor.leave();
+      await act(async () => sections.stop());
+    },
+  );
+
+  it("shares the top with a row that wants to be the first", async () => {
+    const c = client();
+    const holder = await drawnPanel(c);
+    const first = () => Array.from(holder.children).find((row) => row.childNodes.length > 0);
+    const neighbor = neighborIn(holder, (element) => {
+      element.textContent = "row";
+      if (first() === element) return false;
+      holder.insertBefore(element, first() ?? null);
+      return true;
+    });
+    const sections = sectionsOf(c);
+    sections.draw("performance", "top", <Rows label="one" />);
+    await panel(true);
+    for (let turn = 0; turn < 20; turn++) await settle();
+    expect(neighbor.moves()).toBeLessThan(3);
+    neighbor.leave();
+    await act(async () => sections.stop());
+  });
+
+  it("stops going back when put elsewhere each time, until the panel opens again", async () => {
+    const c = client();
+    const holder = await drawnPanel(c);
+    const mark = `[${SECTION_MARK}]`;
+    const neighbor = neighborIn(holder, (element) => {
+      const section = holder.querySelector(mark);
+      if (!section || section.nextElementSibling === element) return false;
+      holder.append(section, element);
+      return true;
+    });
+    const sections = sectionsOf(c);
+    sections.draw("performance", "top", <Rows label="one" />);
+    await panel(true);
+    for (let turn = 0; turn < 40; turn++) await settle();
+    expect(neighbor.moves()).toBeLessThanOrEqual(10);
+    neighbor.leave();
+    await panel(false);
+    await panel(true);
+    expect(holder.children[1]).toBe(placed()[0]);
+    await act(async () => sections.stop());
+  });
 });
 
 describe("the Quick Access sections", () => {
