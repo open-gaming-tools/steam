@@ -150,6 +150,12 @@ export interface AppOverview {
 }
 
 /**
+ * The name of a field of an {@link AppOverview}.
+ * @since 0.7.0
+ */
+export type AppOverviewField = keyof AppOverview;
+
+/**
  * How far the user is toward an achievement that counts progress, as the client gives it.
  * @since 0.6.0
  */
@@ -223,8 +229,24 @@ export interface AppStoreReport {
 export interface AppStore {
   /** The overview of one app, or undefined when the client does not know it. */
   overview(appId: number): AppOverview | undefined;
+  /**
+   * The same with the fields named alone, and the app's id. The client is read for nothing else.
+   * @since 0.7.0
+   */
+  overview<F extends AppOverviewField>(
+    appId: number,
+    fields: readonly F[],
+  ): Pick<AppOverview, F | "appId"> | undefined;
   /** Every app the store lists, in its order; an entry with no id is left out. */
   overviews(): readonly AppOverview[];
+  /**
+   * The same with the fields named alone, and each app's id; an empty list of fields gives the
+   * ids. It costs what its fields cost, so name the ones you use when the library is large.
+   * @since 0.7.0
+   */
+  overviews<F extends AppOverviewField>(
+    fields: readonly F[],
+  ): readonly Pick<AppOverview, F | "appId">[];
   /** A store tag's name in the user's language. */
   tagName(tag: number): string | undefined;
   /**
@@ -380,34 +402,60 @@ function categoriesOf(raw: unknown, asked: readonly number[]): readonly number[]
 const cloudOf = (raw: unknown) =>
   CLOUD.map((name) => flagOf(memberOf(raw, name))).find((flag) => flag !== undefined);
 
+type FieldReader<F extends AppOverviewField> = (
+  raw: unknown,
+  storeCategories: readonly number[],
+) => AppOverview[F];
+
+const readersOf = <N extends Readonly<Record<string, string>>, T>(
+  names: N,
+  read: (value: unknown) => T,
+) =>
+  Object.fromEntries(
+    Object.entries(names).map(([field, name]) => [
+      field,
+      (raw: unknown) => read(memberOf(raw, name)),
+    ]),
+  ) as { readonly [F in keyof N]: (raw: unknown) => T };
+
+const copiesHere = (raw: unknown) => copiesOf(raw, "per_client_data");
+
+const READERS: { readonly [F in AppOverviewField]-?: FieldReader<F> } = {
+  appId: (raw) => idOf(memberOf(raw, "appid")) as number,
+  ...readersOf(TEXTS, textOf),
+  ...readersOf(NUMBERS, numberOf),
+  visible: (raw) => flagOf(memberOf(raw, "visible_in_game_list")),
+  installed: (raw) => flagOf(memberOf(raw, "installed")),
+  installedHere: (raw) => installedHereOf(copiesHere(raw)),
+  sizeOnDisk: (raw) => sizeOf(memberOf(raw, "size_on_disk")),
+  cloudAvailable: cloudOf,
+  borrowed: (raw) => flagOf(callOf(raw, "BIsBorrowed")),
+  cacheVersion: (raw) => versionOf(memberOf(raw, "local_cache_version")),
+  storeCategories: categoriesOf,
+  storeTags: (raw) => numbersIn(callOf(raw, "GetStoreTags")),
+  contentDescriptors: (raw) => numbersIn(memberOf(raw, "m_setContentDescriptors")),
+  copies: copiesHere,
+  remoteCopies: (raw) => copiesOf(raw, "remote_per_client_data"),
+};
+
+const ALL_FIELDS = Object.keys(READERS) as AppOverviewField[];
+
 /**
- * An overview of the client's as an `AppOverview`; undefined for one with no app id.
+ * An overview of the client's as an `AppOverview`, with every field or the ones given; undefined
+ * for one with no app id.
  * @category App store
  */
 export function appOverviewOf(
   raw: unknown,
   storeCategories: readonly number[] = [],
+  fields: readonly AppOverviewField[] = ALL_FIELDS,
 ): AppOverview | undefined {
   const appId = idOf(memberOf(raw, "appid"));
   if (appId === undefined) return undefined;
-  const copies = copiesOf(raw, "per_client_data");
-  return held({
-    appId,
-    ...readAll(raw, TEXTS, textOf),
-    ...readAll(raw, NUMBERS, numberOf),
-    visible: flagOf(memberOf(raw, "visible_in_game_list")),
-    installed: flagOf(memberOf(raw, "installed")),
-    installedHere: installedHereOf(copies),
-    sizeOnDisk: sizeOf(memberOf(raw, "size_on_disk")),
-    cloudAvailable: cloudOf(raw),
-    borrowed: flagOf(callOf(raw, "BIsBorrowed")),
-    cacheVersion: versionOf(memberOf(raw, "local_cache_version")),
-    storeCategories: categoriesOf(raw, storeCategories),
-    storeTags: numbersIn(callOf(raw, "GetStoreTags")),
-    contentDescriptors: numbersIn(memberOf(raw, "m_setContentDescriptors")),
-    copies,
-    remoteCopies: copiesOf(raw, "remote_per_client_data"),
-  });
+  const read = fields
+    .filter((field) => Object.hasOwn(READERS, field))
+    .map((field) => [field, READERS[field](raw, storeCategories)]);
+  return held({ appId, ...Object.fromEntries(read) });
 }
 
 // A whole number of seconds above zero, as the client gives an unlock time; zero means locked.
@@ -509,17 +557,14 @@ export function appStoreOver(deps: AppStoreDeps): AppStore {
     [registerWith(appsOf(global), NOTICE, () => tell())].flatMap((made) => made ?? []),
   );
   const privacy = noticesOver<void>((tell) => followPrivate(store(), () => tell()));
+  // Anything but a list, as the index a list's own calls hand over, asks for every field.
+  const read = (raw: unknown, fields: unknown) =>
+    appOverviewOf(raw, storeCategories, Array.isArray(fields) ? fields : undefined);
   return {
-    overview: (appId) =>
-      idOf(appId) === undefined
-        ? undefined
-        : appOverviewOf(callOf(store(), LOOKUP, appId), storeCategories),
-    overviews: () =>
-      Object.freeze(
-        itemsOf(memberOf(store(), LISTED)).flatMap(
-          (raw) => appOverviewOf(raw, storeCategories) ?? [],
-        ),
-      ),
+    overview: (appId: number, fields?: unknown) =>
+      idOf(appId) === undefined ? undefined : read(callOf(store(), LOOKUP, appId), fields),
+    overviews: (fields?: unknown) =>
+      Object.freeze(itemsOf(memberOf(store(), LISTED)).flatMap((raw) => read(raw, fields) ?? [])),
     tagName: (tag) => (numberOf(tag) === undefined ? undefined : tagNameOf(store(), tag)),
     libraryTags: () => libraryTags(store()),
     achievements: (appId) => achievements(global, appId),

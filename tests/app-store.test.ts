@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { achievementsOf, appOverviewOf } from "../src/app-store";
 import { createAppStore } from "../src/index";
 
@@ -97,6 +97,33 @@ describe("an app's overview", () => {
     const unlisted = appOverviewOf(overview({ per_client_data: undefined }));
     expect(unlisted?.installed).toBe(true);
     expect(unlisted).not.toHaveProperty("installedHere");
+  });
+
+  it("reads the fields asked for and nothing else of the client's", () => {
+    const tags = vi.fn(() => [492]);
+    const global = standIn([overview({ GetStoreTags: tags }), overview({ appid: 7 })]);
+    const apps = createAppStore({ global });
+    expect(apps.overview(620, ["name", "installedHere"])).toEqual({
+      appId: 620,
+      name: "Portal 2",
+      installedHere: true,
+    });
+    expect(apps.overviews(["minutesPlayed"])).toEqual([
+      { appId: 620, minutesPlayed: 754 },
+      { appId: 7, minutesPlayed: 754 },
+    ]);
+    expect(apps.overviews([])).toEqual([{ appId: 620 }, { appId: 7 }]);
+    expect(tags).not.toHaveBeenCalled();
+    expect(apps.overview(620, ["storeTags", "toString" as "name"])).toEqual({
+      appId: 620,
+      storeTags: [492],
+    });
+  });
+
+  it("gives the whole overview when a list hands its index over", () => {
+    const apps = createAppStore({ global: standIn() });
+    const [read] = [620].map(apps.overview as (id: number) => unknown);
+    expect(read).toEqual(apps.overview(620));
   });
 
   it("leaves out what is missing or of another kind, and never throws", () => {

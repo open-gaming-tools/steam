@@ -164,9 +164,12 @@ interface AppOverview {
     readonly copies?: readonly AppCopy[];
     readonly remoteCopies?: readonly AppCopy[];
 }
+type AppOverviewField = keyof AppOverview;
 interface AppStore {
     overview(appId: number): AppOverview | undefined;
+    overview<F extends AppOverviewField>(appId: number, fields: readonly F[]): Pick<AppOverview, F | "appId"> | undefined;
     overviews(): readonly AppOverview[];
+    overviews<F extends AppOverviewField>(fields: readonly F[]): readonly Pick<AppOverview, F | "appId">[];
     tagName(tag: number): string | undefined;
     libraryTags(): LibraryTags | undefined;
     achievements(appId: number): Promise<readonly AppAchievement[] | undefined>;
@@ -1274,6 +1277,7 @@ export {
   AppLifecycleOptions,
   AppLifecycleReport,
   AppOverview,
+  AppOverviewField,
   AppStore,
   AppStoreOptions,
   AppStoreReport,

@@ -134,6 +134,7 @@ export type {
   AppAchievementProgress,
   AppCopy,
   AppOverview,
+  AppOverviewField,
   AppStore,
   AppStoreReport,
 } from "./app-store";

@@ -673,6 +673,7 @@ import { createAppDetailsStore, createAppStore } from "@open-gaming-tools/steam"
 const apps = createAppStore({ storeCategories: [28] });
 apps.overview(620); // { appId: 620, name: "Portal 2", installedHere: true, minutesPlayed: 754, … }
 apps.overviews(); // every app the store lists
+apps.overviews(["name", "installedHere"]); // with these fields and the id alone
 apps.tagName(492); // "Indie"
 apps.libraryTags(); // { tags: [{ id: 492, name: "Indie", apps: 31 }, …], apps: 240, … }
 await apps.achievements(620); // [{ achieved: true, name: "…", unlockedAt: 1734700000, globalPercent: 12.5, … }, …]
@@ -708,6 +709,11 @@ app out wherever someone else could see it. `subscribe` tells when the list come
 `installed` is the client's own mark, which an app installed on another of the account's devices has
 too; `installedHere` is true only when this device's copy is installed. Read `installedHere` to
 show or launch what is here.
+
+`overview` and `overviews` read every field of an app unless you name the ones you use, and the
+client is then asked for no other. A read of the whole library costs what its fields cost: with a
+large one, name them, or take the ids with `overviews([])` and read the apps a few at a time with
+`overview(appId, fields)`.
 
 An overview whose client object keeps no list of store features is asked for the ones in
 `storeCategories`, one at a time. `details()` and `descriptions()` give only what the client has

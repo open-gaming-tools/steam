@@ -159,10 +159,13 @@ interface AppOverview {
     readonly copies?: readonly AppCopy[];
     readonly remoteCopies?: readonly AppCopy[];
 }
-declare function appOverviewOf(raw: unknown, storeCategories?: readonly number[]): AppOverview | undefined;
+type AppOverviewField = keyof AppOverview;
+declare function appOverviewOf(raw: unknown, storeCategories?: readonly number[], fields?: readonly AppOverviewField[]): AppOverview | undefined;
 interface AppStore {
     overview(appId: number): AppOverview | undefined;
+    overview<F extends AppOverviewField>(appId: number, fields: readonly F[]): Pick<AppOverview, F | "appId"> | undefined;
     overviews(): readonly AppOverview[];
+    overviews<F extends AppOverviewField>(fields: readonly F[]): readonly Pick<AppOverview, F | "appId">[];
     tagName(tag: number): string | undefined;
     libraryTags(): LibraryTags | undefined;
     achievements(appId: number): Promise<readonly AppAchievement[] | undefined>;
