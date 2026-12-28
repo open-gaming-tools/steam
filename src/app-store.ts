@@ -62,8 +62,16 @@ export interface AppOverview {
   readonly type?: number;
   /** False when the user hid the app from the library's lists. */
   readonly visible?: boolean;
-  /** Whether the app is installed on this device. */
+  /**
+   * The client's mark that the app is installed, on this device or on another of the account's.
+   * {@link AppOverview.installedHere} tells this device alone.
+   */
   readonly installed?: boolean;
+  /**
+   * Whether this device's copy is installed; absent when the client gives no list of copies.
+   * @since 0.7.0
+   */
+  readonly installedHere?: boolean;
   /** Bytes; the client keeps them as a number or as a text. */
   readonly sizeOnDisk?: number;
   /** The minutes played, on every device. */
@@ -350,6 +358,12 @@ function copiesOf(raw: unknown, name: string): readonly AppCopy[] | undefined {
   return list === undefined ? undefined : Object.freeze(itemsOf(list).map(copyOf));
 }
 
+// The client's id for this device among an app's copies.
+const HERE = "0";
+
+const installedHereOf = (copies: readonly AppCopy[] | undefined) =>
+  copies?.some((copy) => copy.clientId === HERE && copy.installed === true);
+
 function categoriesOf(raw: unknown, asked: readonly number[]): readonly number[] | undefined {
   const listed = memberOf(raw, "m_setStoreCategories");
   if (listed !== undefined) return numbersIn(listed);
@@ -376,12 +390,14 @@ export function appOverviewOf(
 ): AppOverview | undefined {
   const appId = idOf(memberOf(raw, "appid"));
   if (appId === undefined) return undefined;
+  const copies = copiesOf(raw, "per_client_data");
   return held({
     appId,
     ...readAll(raw, TEXTS, textOf),
     ...readAll(raw, NUMBERS, numberOf),
     visible: flagOf(memberOf(raw, "visible_in_game_list")),
     installed: flagOf(memberOf(raw, "installed")),
+    installedHere: installedHereOf(copies),
     sizeOnDisk: sizeOf(memberOf(raw, "size_on_disk")),
     cloudAvailable: cloudOf(raw),
     borrowed: flagOf(callOf(raw, "BIsBorrowed")),
@@ -389,7 +405,7 @@ export function appOverviewOf(
     storeCategories: categoriesOf(raw, storeCategories),
     storeTags: numbersIn(callOf(raw, "GetStoreTags")),
     contentDescriptors: numbersIn(memberOf(raw, "m_setContentDescriptors")),
-    copies: copiesOf(raw, "per_client_data"),
+    copies,
     remoteCopies: copiesOf(raw, "remote_per_client_data"),
   });
 }

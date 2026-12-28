@@ -671,7 +671,7 @@ its last. Each has a `report()` that says what the client offers now, apart from
 import { createAppDetailsStore, createAppStore } from "@open-gaming-tools/steam";
 
 const apps = createAppStore({ storeCategories: [28] });
-apps.overview(620); // { appId: 620, name: "Portal 2", installed: true, minutesPlayed: 754, … }
+apps.overview(620); // { appId: 620, name: "Portal 2", installedHere: true, minutesPlayed: 754, … }
 apps.overviews(); // every app the store lists
 apps.tagName(492); // "Indie"
 apps.libraryTags(); // { tags: [{ id: 492, name: "Indie", apps: 31 }, …], apps: 240, … }
@@ -704,6 +704,10 @@ you draw from it.
 `isPrivate` tells whether the user marked an app as private. It is `undefined` until the client has
 the account's list, as right after a start or with no network, and that is not a no: leave such an
 app out wherever someone else could see it. `subscribe` tells when the list comes or changes.
+
+`installed` is the client's own mark, which an app installed on another of the account's devices has
+too; `installedHere` is true only when this device's copy is installed. Read `installedHere` to
+show or launch what is here.
 
 An overview whose client object keeps no list of store features is asked for the ones in
 `storeCategories`, one at a time. `details()` and `descriptions()` give only what the client has

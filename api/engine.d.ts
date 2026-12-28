@@ -127,6 +127,7 @@ interface AppOverview {
     readonly type?: number;
     readonly visible?: boolean;
     readonly installed?: boolean;
+    readonly installedHere?: boolean;
     readonly sizeOnDisk?: number;
     readonly minutesPlayed?: number;
     readonly minutesPlayedTwoWeeks?: number;

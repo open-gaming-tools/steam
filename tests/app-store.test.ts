@@ -65,6 +65,7 @@ describe("an app's overview", () => {
       type: 1,
       visible: true,
       installed: true,
+      installedHere: true,
       sizeOnDisk: 12884901888,
       minutesPlayed: 754,
       minutesPlayedTwoWeeks: 0,
@@ -80,6 +81,22 @@ describe("an app's overview", () => {
       copies: [{ clientId: "0", installed: true, displayStatus: 11, availableHere: true }],
     });
     expect(Object.isFrozen(read)).toBe(true);
+  });
+
+  it("tells an app installed on this device from one installed on another", () => {
+    const here = (...copies: unknown[]) =>
+      appOverviewOf(overview({ per_client_data: copies }))?.installedHere;
+    expect(here({ clientid: "71", installed: true })).toBe(false);
+    expect(here({ clientid: "71", installed: true }, { clientid: "0", installed: false })).toBe(
+      false,
+    );
+    expect(here({ clientid: "71", installed: false }, { clientid: "0", installed: true })).toBe(
+      true,
+    );
+    expect(here()).toBe(false);
+    const unlisted = appOverviewOf(overview({ per_client_data: undefined }));
+    expect(unlisted?.installed).toBe(true);
+    expect(unlisted).not.toHaveProperty("installedHere");
   });
 
   it("leaves out what is missing or of another kind, and never throws", () => {
