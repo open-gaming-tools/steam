@@ -1,6 +1,6 @@
 // An element of another party's among the client's, which goes back to its own spot each time
 // something changes there, up to a limit that ends the test whatever the package does.
-const LIMIT = 200;
+const LIMIT = 1_000;
 
 export interface Neighbor {
   readonly element: HTMLElement;

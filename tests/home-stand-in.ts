@@ -34,6 +34,8 @@ export interface HomeShape {
   line: boolean;
   /** The row of the recent games takes a prop more. */
   extra: boolean;
+  /** Another number has the client make the recent games, and what the tabs hold, anew. */
+  made: number;
 }
 
 function Column({ shape, node }: { shape: HomeShape; node: NavigationNode }) {
@@ -42,7 +44,7 @@ function Column({ shape, node }: { shape: HomeShape; node: NavigationNode }) {
     shape.recents &&
       h(
         "div",
-        { key: "recents", id: "recents" },
+        { key: `recents ${shape.made}`, id: "recents" },
         h(
           Frame,
           null,
@@ -54,7 +56,11 @@ function Column({ shape, node }: { shape: HomeShape; node: NavigationNode }) {
         ),
       ),
     shape.tabs &&
-      h("div", { key: "tabs", id: "tabs" }, h("div", null, h("div", { role: "tablist" }))),
+      h(
+        "div",
+        { key: "tabs", id: "tabs" },
+        h("div", { key: shape.made }, h("div", { role: "tablist" })),
+      ),
   ];
   const column = h(
     "div",
@@ -106,7 +112,7 @@ export interface HomeWorld {
   /** The window goes away, or is there again. */
   setWindow(there: boolean): Promise<void>;
   /** The client makes another window, with the same page. */
-  reopen(): void;
+  reopen(closed?: boolean): void;
   listeners(): number;
   timers(): number;
 }
@@ -121,6 +127,7 @@ export function homeWorld(given: Partial<HomeShape> = {}): HomeWorld {
     loading: false,
     line: false,
     extra: false,
+    made: 0,
     ...given,
   };
   const node: NavigationNode = {
@@ -204,14 +211,14 @@ export function homeWorld(given: Partial<HomeShape> = {}): HomeWorld {
         there = now;
         if (!now) shown.dispatchEvent(new Event("pagehide"));
       }),
-    reopen: () => {
+    reopen: (closed = false) => {
       const page = new Proxy(document, {
         get: (target, name) => {
           const value = Reflect.get(target, name, target);
           return typeof value === "function" ? value.bind(target) : value;
         },
       });
-      shown = Object.assign(new EventTarget(), { document: page }) as unknown as Window;
+      shown = Object.assign(new EventTarget(), { document: page, closed }) as unknown as Window;
     },
     listeners: () => moves.size,
     timers: () => timers.size,

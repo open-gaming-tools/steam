@@ -25,12 +25,27 @@ function Section({ label, mounted }: { label: string; mounted?: (on: boolean) =>
 
 // What a test calls to say the size of an element followed changed.
 const sizes: (() => void)[] = [];
+const sizedNow = new Set<Element>();
 class Sizes {
+  private element?: Element;
   constructor(heard: () => void) {
     sizes.push(heard);
   }
-  observe() {}
-  disconnect() {}
+  observe(element: Element) {
+    this.element = element;
+    sizedNow.add(element);
+  }
+  disconnect() {
+    if (this.element) sizedNow.delete(this.element);
+  }
+}
+
+// Puts the clock every copy reads ahead, and lets the timers of the stand-in run.
+async function pass(w: HomeWorld, ms: number): Promise<void> {
+  const from = Date.now() + ms;
+  vi.spyOn(Date, "now").mockImplementation(() => from);
+  await w.elapse(ms);
+  await settle();
 }
 beforeEach(() => void vi.stubGlobal("ResizeObserver", Sizes));
 
@@ -54,6 +69,7 @@ afterEach(async () => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
   sizes.length = 0;
+  sizedNow.clear();
 });
 
 describe("the offers of the Home's places", () => {
@@ -317,20 +333,107 @@ describe("a section beside another party's element", () => {
     await w.go("/library");
   });
 
-  it("stops coming back where it is taken out each time, until the Home shows again", async () => {
+  const putFirst = (element: HTMLElement): boolean => {
+    const section = column().querySelector("[data-home-section]");
+    if (!section || section === column().firstElementChild) return false;
+    column().prepend(section);
+    return element !== section;
+  };
+
+  it("waits where it is put again and again, and goes back in the calm", async () => {
     const { w, home } = await atHome();
-    const neighbor = neighborIn(column(), takingOut(column(), "data-home-section"));
+    const neighbor = neighborIn(column(), putFirst);
     home.draw("after-recents", <Section label="one" />);
-    for (let turn = 0; turn < 30; turn++) await settle();
-    expect(neighbor.moves()).toBeLessThanOrEqual(10);
+    for (let turn = 0; turn < 40; turn++) await settle();
+    expect(neighbor.moves()).toBe(10);
+    expect(home.offer("after-recents")).toBe(true);
     neighbor.leave();
-    await w.redraw();
+    expect(order()[0]).toBe("after-recents");
+    expect(w.timers()).toBe(1);
+    await pass(w, 2_000);
+    expect(order()).toEqual(["gap", "recents", "after-recents", "tabs"]);
+    expect(w.timers()).toBe(0);
+  });
+
+  it("tries less and less often against one that never stops", async () => {
+    const { w, home } = await atHome();
+    const neighbor = neighborIn(column(), putFirst);
+    home.draw("after-recents", <Section label="one" />);
+    for (let turn = 0; turn < 40; turn++) await settle();
+    for (let second = 0; second < 60; second++) await pass(w, 1_000);
+    expect(neighbor.moves()).toBeLessThanOrEqual(15);
+    neighbor.leave();
+  });
+
+  it("ends what is taken out again and again, says so, and draws it anew in the calm", async () => {
+    const { w, home } = await atHome();
+    const answers: unknown[] = [];
+    const mounted = vi.fn();
+    home.subscribe(() => answers.push(home.offer("after-recents")));
+    const neighbor = neighborIn(column(), takingOut(column(), "data-home-section"));
+    home.draw("after-recents", <Section label="one" mounted={mounted} />);
+    for (let turn = 0; turn < 40; turn++) await settle();
+    expect(neighbor.moves()).toBe(10);
+    expect(mounted.mock.calls).toEqual([[true], [false]]);
+    expect(answers).toEqual([true, "not-found"]);
+    neighbor.leave();
+    await pass(w, 2_000);
+    expect(order()).toEqual(["gap", "recents", "after-recents", "tabs"]);
+    expect(mounted).toHaveBeenLastCalledWith(true);
+    expect(answers).toEqual([true, "not-found", true]);
+    expect(w.timers()).toBe(0);
+  });
+
+  it("follows the recent games however often the client makes them anew", async () => {
+    const { w, home } = await atHome();
+    home.draw("after-recents", <Section label="one" />);
     await settle();
-    expect(placed()).toEqual([]);
-    await w.go("/library");
-    await w.elapse(1_000);
-    await w.go("/library/home");
-    expect(placed()).toHaveLength(1);
+    for (let time = 0; time < 30; time++) {
+      w.shape.made++;
+      await w.redraw();
+      await pass(w, 1_000);
+      expect(order()).toEqual(["gap", "recents", "after-recents", "tabs"]);
+    }
+  });
+
+  it("takes a new order however often it changes", async () => {
+    const { w, home } = await atHome();
+    sectionsOf(w).draw("after-recents", <Section label="other" />);
+    const firstWith = async (order: number) => {
+      home.draw("after-recents", <Section label="one" />, { order });
+      await settle();
+      return placed()[0].textContent;
+    };
+    for (let time = 0; time < 30; time++) {
+      expect(await firstWith(-1)).toBe("one");
+      expect(await firstWith(1)).toBe("other");
+    }
+  });
+
+  it("does not chase the client's own block for ever", async () => {
+    const { home } = await atHome();
+    const neighbor = neighborIn(column(), () => {
+      const section = column().querySelector("[data-home-section]");
+      if (!section || section.previousElementSibling !== recents()) return false;
+      section.after(recents());
+      return true;
+    });
+    home.draw("after-recents", <Section label="one" />);
+    for (let turn = 0; turn < 400; turn++) await settle();
+    expect(neighbor.moves()).toBeLessThanOrEqual(201);
+    neighbor.leave();
+  });
+
+  it("keeps the focus it holds when it is moved", async () => {
+    const { w, home } = await atHome();
+    home.draw("after-recents", <button type="button">one</button>);
+    await settle();
+    const button = placed()[0].querySelector("button") as HTMLButtonElement;
+    button.focus();
+    w.shape.made++;
+    await w.redraw();
+    expect(order()).toEqual(["gap", "recents", "after-recents", "tabs"]);
+    expect(document.activeElement).toBe(button);
   });
 
   it("never goes into another party's tabs, nor takes its row for the recent games", async () => {
@@ -351,6 +454,22 @@ describe("a section beside another party's element", () => {
     Object.defineProperty(tabs(), "scrollHeight", { configurable: true, value: 760 });
     await act(async () => sized?.());
     expect(order(tabs()).at(-1)).toBe("end");
+  });
+
+  it("follows what the tabs hold once the client makes it anew, and nothing at the end", async () => {
+    const { w, home } = await atHome();
+    home.draw("end", <Section label="one" />);
+    await settle();
+    const before = tabs().firstElementChild as Element;
+    expect(Array.from(sizedNow)).toEqual([before]);
+    w.shape.made++;
+    await w.redraw();
+    await settle();
+    expect(Array.from(sizedNow)).toEqual([tabs().firstElementChild]);
+    expect(sizedNow.has(before)).toBe(false);
+    home.draw("end", null);
+    await settle();
+    expect(sizedNow.size).toBe(0);
   });
 });
 
@@ -430,6 +549,19 @@ describe("the Home's sections at rest", () => {
     await act(async () => void window.dispatchEvent(new Event("pagehide")));
     expect([placed().length, w.listeners()]).toEqual([0, 0]);
     for (let turn = 0; turn < 5; turn++) await w.elapse(2_000);
+    expect([placed().length, w.listeners(), w.timers()]).toEqual([0, 0, 1]);
+    w.reopen();
+    const read = vi.spyOn(document, "querySelectorAll");
+    await w.elapse(2_000);
+    expect(read).toHaveBeenCalledWith("*");
+    expect(placed()).toHaveLength(1);
+  });
+
+  it("take a window that says it is closed for none", async () => {
+    const { w, home } = await atHome();
+    w.reopen(true);
+    home.draw("top", <Section label="one" />);
+    await settle();
     expect([placed().length, w.listeners(), w.timers()]).toEqual([0, 0, 1]);
     w.reopen();
     await w.elapse(2_000);

@@ -23,13 +23,18 @@ import {
 import type { MainWindow } from "./main-window";
 import {
   type PlacedSection,
+  type Pushes,
   type SectionPoint,
   type SectionRank,
   dropSection,
   finiteOr0,
+  firstCalm,
   isClientChange,
   madeSection,
+  mayGo,
   newArrival,
+  noPushes,
+  notePushes,
   putSection,
 } from "./section-elements";
 
@@ -37,7 +42,8 @@ import {
  * Why a place of the Home takes no node now: `pending`, the Home has not been on screen since the
  * sections were made, or is still being drawn; `unsupported`, the Home is on screen and its column
  * was not found in it, or the React given makes no elements; `not-found`, the column is there and
- * the recent games are not, so nothing says where the places beside them are.
+ * the recent games are not, so nothing says where the places beside them are, or another party
+ * keeps taking what is drawn at the place out of the page.
  * @since 0.7.0
  */
 export type HomeSectionMiss = "pending" | "unsupported" | "not-found";
@@ -114,6 +120,9 @@ type View = NonNullable<Document["defaultView"]>;
 // The client's changes heard now, and the nodes they are heard on.
 interface Heard {
   readonly nodes: readonly Node[];
+  readonly sized?: Element | null;
+  /** The changes not told yet. */
+  readonly take: () => readonly MutationRecord[];
   readonly stop: () => void;
 }
 
@@ -121,6 +130,8 @@ interface State {
   readonly deps: HomeSectionsDeps;
   readonly wanted: Map<HomePlace, Wanted>;
   readonly placed: Map<HomePlace, PlacedSection>;
+  // What other parties did to the section at each place, while the Home shows.
+  readonly pushes: Map<HomePlace, Pushes>;
   readonly offers: Map<HomePlace, true | HomeSectionMiss>;
   readonly listeners: Set<() => void>;
   router: HeldList | null;
@@ -197,44 +208,59 @@ function unhear(s: State): void {
 function close(s: State): void {
   for (const place of HOME_PLACES) drop(s, place);
   unhear(s);
+  s.pushes.clear();
   s.home = null;
   s.since.place = undefined;
   s.since.left = undefined;
 }
 
-// The client drew something anew, or a section's own content was drawn and has its stops now.
+function hasClientChange(s: State, records: readonly MutationRecord[]): boolean {
+  const placed = Array.from(s.placed.values());
+  return records.some((record) => isClientChange(record, HOME_SECTION_MARK, placed));
+}
+
+// The client drew something anew, another party moved a section, or a section's own content was
+// drawn and has its stops now.
 function changed(s: State, records: readonly MutationRecord[]): void {
   const placed = Array.from(s.placed.values());
   if (s.home && records.some(({ target }) => placed.some((at) => at.element === target)))
     orderStops(s.home);
-  const out = placed.some((at) => !at.element.isConnected);
-  if (out || records.some((record) => isClientChange(record, HOME_SECTION_MARK, placed)))
-    schedule(s);
+  const pushed = notePushes(records, placed);
+  if (pushed || hasClientChange(s, records)) schedule(s);
 }
 
 // The client's changes under each of the nodes or, with `deep`, anywhere below them.
-function changesUnder(s: State, nodes: readonly Node[], view: View, deep: boolean): () => void {
+function changesUnder(s: State, nodes: readonly Node[], view: View, deep: boolean) {
   const changes = new view.MutationObserver((records) => changed(s, records));
   for (const node of nodes) changes.observe(node, { childList: true, subtree: deep });
-  return () => changes.disconnect();
+  return changes;
 }
 
-function sizeOf(s: State, element: Element | null | undefined, view: View): () => void {
+function sizeOf(s: State, element: Element | null | undefined, view: View) {
   const Sizes = view.ResizeObserver;
-  if (!element || typeof Sizes !== "function") return () => {};
+  if (!element || typeof Sizes !== "function") return undefined;
   const sizes = new Sizes(() => schedule(s));
   sizes.observe(element);
-  return () => sizes.disconnect();
+  return sizes;
 }
 
+const isHeard = (s: State, nodes: readonly Node[], sized?: Element | null): boolean =>
+  s.heard?.sized === sized &&
+  s.heard?.nodes.length === nodes.length &&
+  nodes.every((node, at) => node === s.heard?.nodes[at]);
+
 function hear(s: State, nodes: readonly Node[], deep: boolean, sized?: Element | null): void {
-  const same = s.heard?.nodes;
-  if (same?.length === nodes.length && nodes.every((node, at) => node === same[at])) return;
+  if (isHeard(s, nodes, sized)) return;
   unhear(s);
   const view = nodes[0]?.ownerDocument?.defaultView;
   if (!view) return;
-  const stops = [changesUnder(s, nodes, view, deep), sizeOf(s, sized, view)];
-  s.heard = { nodes, stop: () => stops.forEach((stop) => stop()) };
+  const changes = changesUnder(s, nodes, view, deep);
+  const sizes = sizeOf(s, sized, view);
+  const stop = () => {
+    changes.disconnect();
+    sizes?.disconnect();
+  };
+  s.heard = { nodes, sized, take: () => changes.takeRecords(), stop };
 }
 
 function routerNow(s: State): HeldList | null {
@@ -280,16 +306,36 @@ function answerPlaces(s: State, points: ReadonlyMap<HomePlace, SectionPoint>): b
 
 function put(s: State, place: HomePlace, point: SectionPoint, wanted: Wanted): void {
   const page = point.holder.ownerDocument;
-  const at = s.placed.get(place) ?? madeSection(page, HOME_SECTION_MARK, place, s.deps.root);
+  const pushes = s.pushes.get(place) ?? noPushes();
+  s.pushes.set(place, pushes);
+  const at =
+    s.placed.get(place) ?? madeSection(page, HOME_SECTION_MARK, place, s.deps.root, pushes);
   if (!at) return;
   s.placed.set(place, at);
   putSection(at, point, wanted, s.deps.react);
 }
 
+// Another party keeps the section at a place out of the page: nothing is drawn for it, and the
+// place is not there to offer, until the calm.
+const isOut = (s: State, place: HomePlace): boolean =>
+  s.pushes.get(place)?.waits === true && !s.placed.get(place)?.element.isConnected;
+
+function goTo(s: State, place: HomePlace, point: SectionPoint, wanted: Wanted): void {
+  const pushes = s.pushes.get(place);
+  if (!pushes || !isOut(s, place) || mayGo(pushes)) put(s, place, point, wanted);
+  if (!isOut(s, place)) return;
+  drop(s, place);
+  answer(s, place, "not-found");
+}
+
 function settlePlace(s: State, place: HomePlace, point: SectionPoint | undefined): void {
   const wanted = s.wanted.get(place);
-  if (wanted && point) put(s, place, point, wanted);
-  else if (!wanted || s.offers.get(place) !== true) drop(s, place);
+  if (wanted && point) {
+    goTo(s, place, point, wanted);
+    return;
+  }
+  if (!wanted) s.pushes.delete(place);
+  if (!wanted || s.offers.get(place) !== true) drop(s, place);
 }
 
 // The sections, the column, the block the last place lies in and every element above the column:
@@ -314,13 +360,31 @@ function followHome(s: State, home: HomeColumn): void {
   orderStops(home);
 }
 
+const isAwaitingPlace = (s: State): boolean =>
+  s.since.place !== undefined && !lasted(s, "place", PLACE_WITHIN);
+
+// Looks again once a missing block has had its time, or a pushed section its calm.
+function lookAgain(s: State): void {
+  const calm = firstCalm(Array.from(s.pushes.values()));
+  const waits = [isAwaitingPlace(s) ? PLACE_WITHIN : undefined, calm];
+  const ms = Math.min(...waits.map((one) => one ?? Number.POSITIVE_INFINITY));
+  if (Number.isFinite(ms)) again(s, ms);
+}
+
+const offersOf = (s: State): string => HOME_PLACES.map((place) => s.offers.get(place)).join();
+
 // Reads the places of the Home again and answers whether an offer changed.
 function placeAll(s: State, home: HomeColumn): boolean {
+  const before = offersOf(s);
+  notePushes(s.heard?.take() ?? [], Array.from(s.placed.values()));
   const points = readPlaces(s, home);
-  const changed = answerPlaces(s, points);
+  answerPlaces(s, points);
   for (const place of HOME_PLACES) settlePlace(s, place, points.get(place));
-  if (s.since.place !== undefined && !lasted(s, "place", PLACE_WITHIN)) again(s, PLACE_WITHIN);
-  return changed;
+  // Taken here, the placing itself is never told as another party's.
+  const own = s.heard?.take() ?? [];
+  if (hasClientChange(s, own)) schedule(s);
+  lookAgain(s);
+  return offersOf(s) !== before;
 }
 
 function shown(s: State, home: HomeColumn): void {
@@ -443,6 +507,7 @@ export function homeSectionsOver(deps: HomeSectionsDeps): HomeSections {
     deps,
     wanted: new Map(),
     placed: new Map(),
+    pushes: new Map(),
     offers: new Map(),
     listeners: new Set(),
     router: null,

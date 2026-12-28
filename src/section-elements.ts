@@ -23,15 +23,28 @@ export interface SectionPoint {
   readonly navigation: { readonly context: object; readonly value: object };
 }
 
+/** What other parties did to a section: how many times in a row they moved it or took it out, when
+ *  they last did, and since when the section is back for a try. */
+export interface Pushes {
+  count: number;
+  at: number;
+  triedAt: number;
+  /** How long without a push the section waits for before it goes back. */
+  calm: number;
+  /** Its moves close after one another, whoever caused them, and when the last one was. */
+  moves: number;
+  movedAt: number;
+  /** Whether it waits, away from its point, for the calm. */
+  waits: boolean;
+}
+
 export interface PlacedSection {
   readonly element: HTMLElement;
   readonly root: unknown;
   /** The attribute that marks the element, and the place it marks it with. */
   readonly mark: string;
   readonly key: string;
-  /** How many times in a row it was put at its point, and when it last was. */
-  puts: number;
-  putAt: number;
+  readonly pushes: Pushes;
   drawn?: { readonly node: unknown; readonly value: object };
 }
 
@@ -40,11 +53,24 @@ export const newArrival = (): number => Date.now() + Math.random();
 export const finiteOr0 = (order: unknown): number =>
   typeof order === "number" && Number.isFinite(order) ? order : 0;
 
+const CALM = 2_000;
+
+export const noPushes = (): Pushes => ({
+  count: 0,
+  at: 0,
+  triedAt: 0,
+  calm: CALM,
+  moves: 0,
+  movedAt: 0,
+  waits: false,
+});
+
 export function madeSection(
   page: Document,
   mark: string,
   key: string,
   rootIn: (element: Element) => unknown,
+  pushes: Pushes = noPushes(),
 ): PlacedSection | undefined {
   const element = page.createElement("div");
   element.setAttribute(mark, key);
@@ -52,7 +78,7 @@ export function madeSection(
   quietly(() => {
     root = rootIn(element);
   });
-  return offers(root, "render") ? { element, root, mark, key, puts: 0, putAt: 0 } : undefined;
+  return offers(root, "render") ? { element, root, mark, key, pushes } : undefined;
 }
 
 export function dropSection(at: PlacedSection): void {
@@ -140,25 +166,82 @@ function spotIn(at: PlacedSection, point: SectionPoint, group: readonly Element[
   return last ? last.nextElementSibling : point.before;
 }
 
-// A section put back again and again, each time within a while of the last, is left where it is:
-// something else moves it, and would for ever.
-const PUTS = 10;
-const CALM = 10_000;
+// A section pushed this many times in a row goes back once it is left alone, so one that is pushed
+// for ever costs less and less.
+const PUSHES = 10;
+// Moves this close after one another, so many of them, are an exchange with something that never
+// touches the section itself; it counts as pushed.
+const CLOSE = 100;
+const MOVES = 200;
 
-function mayPut(at: PlacedSection): boolean {
-  if (at.puts >= PUTS) return false;
+const calmIn = (pushes: Pushes): number =>
+  pushes.count < PUSHES ? 0 : pushes.at + pushes.calm - Date.now();
+
+function pushed(pushes: Pushes): void {
   const now = Date.now();
-  at.puts = now - at.putAt > CALM ? 1 : at.puts + 1;
-  at.putAt = now;
+  if (now - Math.max(pushes.at, pushes.triedAt) > pushes.calm)
+    Object.assign(pushes, { count: 0, calm: CALM });
+  pushes.count++;
+  pushes.at = now;
+}
+
+const holdsNode = (record: MutationRecord, node: Node): boolean =>
+  [...Array.from(record.addedNodes), ...Array.from(record.removedNodes)].includes(node);
+
+/** Counts the sections other parties moved or took out in these changes, none of them made by the
+ *  sections' own placing; answers whether there was one. */
+export function notePushes(
+  records: readonly MutationRecord[],
+  placed: readonly PlacedSection[],
+): boolean {
+  const touched = placed.filter((at) => records.some((record) => holdsNode(record, at.element)));
+  for (const at of touched) pushed(at.pushes);
+  return touched.length > 0;
+}
+
+/** Whether a section may go to its point now. The one that waited for the calm goes back for a
+ *  try. */
+export function mayGo(pushes: Pushes): boolean {
+  pushes.waits = calmIn(pushes) > 0;
+  if (pushes.waits) return false;
+  if (pushes.count >= PUSHES)
+    Object.assign(pushes, { count: PUSHES - 1, triedAt: Date.now(), calm: pushes.calm * 2 });
   return true;
+}
+
+/** In how many milliseconds the first of the sections that wait may go back; undefined when none
+ *  waits. */
+export function firstCalm(all: readonly Pushes[]): number | undefined {
+  const waits = all.filter((one) => one.waits).map((one) => Math.max(1, calmIn(one)));
+  return waits.length > 0 ? Math.min(...waits) : undefined;
+}
+
+function noteMove(pushes: Pushes): void {
+  const now = Date.now();
+  pushes.moves = now - pushes.movedAt < CLOSE ? pushes.moves + 1 : 0;
+  pushes.movedAt = now;
+  if (pushes.moves >= MOVES) Object.assign(pushes, { count: PUSHES, at: now, moves: 0 });
+}
+
+// An element moved in the page loses the focus it holds, which goes back to the same place.
+function move(at: PlacedSection, holder: Element, spot: Element | null): void {
+  const active = at.element.ownerDocument.activeElement;
+  const focused = active && at.element.contains(active) ? (active as HTMLElement) : null;
+  holder.insertBefore(at.element, spot);
+  if (focused) quietly(() => focused.focus({ preventScroll: true }));
 }
 
 function settle(at: PlacedSection, point: SectionPoint): void {
   const { holder } = point;
   const group = sectionsAt(at, holder, nextOfClient(at, holder, point.before));
-  if (inPlace(at, group) || !mayPut(at)) return;
+  if (inPlace(at, group)) {
+    at.pushes.waits = false;
+    return;
+  }
+  if (!mayGo(at.pushes)) return;
+  noteMove(at.pushes);
   const spot = spotIn(at, point, group);
-  holder.insertBefore(at.element, spot === at.element ? spot.nextElementSibling : spot);
+  move(at, holder, spot === at.element ? spot.nextElementSibling : spot);
 }
 
 function render(at: PlacedSection, point: SectionPoint, react: unknown, node: unknown): void {

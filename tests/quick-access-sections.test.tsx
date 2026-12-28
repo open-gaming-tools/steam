@@ -10,7 +10,7 @@ import {
   type QuickAccessTabs,
   SECTION_MARK,
 } from "../src/quick-access-tabs";
-import { beside, neighborIn } from "./neighbor";
+import { beside, neighborIn, takingOut } from "./neighbor";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -153,20 +153,21 @@ afterEach(() => {
   document.body.innerHTML = "";
   sized.length = 0;
   vi.unstubAllGlobals();
+  vi.useRealTimers();
   Reflect.deleteProperty(document, "hidden");
 });
 
 // The performance tab as the client's React draws it, with the level control in its first block.
-async function drawnPanel(c: Client): Promise<HTMLElement> {
+async function drawnPanel(c: Client) {
   const container = document.createElement("div");
   document.body.append(container);
   const root = createRoot(container);
-  await act(async () =>
+  const draw = (made: number) =>
     root.render(
       <div role="tabpanel">
         <div />
         <div id="block">
-          <div id="level">
+          <div id="level" key={made}>
             <div role="slider" aria-valuenow={0} tabIndex={0} />
           </div>
           <div id="view">
@@ -175,13 +176,13 @@ async function drawnPanel(c: Client): Promise<HTMLElement> {
         </div>
         <div id="last">row</div>
       </div>,
-    ),
-  );
+    );
+  await act(async () => draw(0));
   const holder = container.firstElementChild as HTMLElement;
   showTab(holder, true);
   showTab(holder.querySelector("#block") as HTMLElement, true);
   c.holders.performance = holder;
-  return holder;
+  return { holder, remake: (made: number) => act(async () => draw(made)) };
 }
 
 const SPOTS = [
@@ -196,7 +197,7 @@ describe("a Quick Access section beside another party's element", () => {
     "shares %s with one that keeps to the same spot",
     async (at, within, where, by) => {
       const c = client();
-      const holder = await drawnPanel(c);
+      const { holder } = await drawnPanel(c);
       const parent = (holder.closest(within) ?? holder.querySelector(within)) as Element;
       const neighbor = neighborIn(parent, beside(parent, where, by && holder.querySelector(by)));
       const sections = sectionsOf(c);
@@ -212,7 +213,7 @@ describe("a Quick Access section beside another party's element", () => {
 
   it("shares the top with a row that wants to be the first", async () => {
     const c = client();
-    const holder = await drawnPanel(c);
+    const { holder } = await drawnPanel(c);
     const first = () => Array.from(holder.children).find((row) => row.childNodes.length > 0);
     const neighbor = neighborIn(holder, (element) => {
       element.textContent = "row";
@@ -229,12 +230,17 @@ describe("a Quick Access section beside another party's element", () => {
     await act(async () => sections.stop());
   });
 
-  it("stops going back when put elsewhere each time, until the panel opens again", async () => {
+  const turns = async (count: number) => {
+    for (let turn = 0; turn < count; turn++) await settle();
+  };
+  const pass = (ms: number) => act(async () => void vi.advanceTimersByTime(ms));
+
+  it("waits where it is put again and again, and goes back in the calm", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
     const c = client();
-    const holder = await drawnPanel(c);
-    const mark = `[${SECTION_MARK}]`;
+    const { holder } = await drawnPanel(c);
     const neighbor = neighborIn(holder, (element) => {
-      const section = holder.querySelector(mark);
+      const section = holder.querySelector(`[${SECTION_MARK}]`);
       if (!section || section.nextElementSibling === element) return false;
       holder.append(section, element);
       return true;
@@ -242,13 +248,70 @@ describe("a Quick Access section beside another party's element", () => {
     const sections = sectionsOf(c);
     sections.draw("performance", "top", <Rows label="one" />);
     await panel(true);
-    for (let turn = 0; turn < 40; turn++) await settle();
-    expect(neighbor.moves()).toBeLessThanOrEqual(10);
+    await turns(40);
+    expect(neighbor.moves()).toBe(10);
     neighbor.leave();
-    await panel(false);
-    await panel(true);
+    expect(holder.lastElementChild).toBe(placed()[0]);
+    expect(vi.getTimerCount()).toBe(1);
+    await pass(2_001);
     expect(holder.children[1]).toBe(placed()[0]);
+    expect(vi.getTimerCount()).toBe(0);
     await act(async () => sections.stop());
+  });
+
+  it("ends what is taken out again and again, and says the anchor is lost", async () => {
+    const c = client();
+    const { holder } = await drawnPanel(c);
+    const neighbor = neighborIn(holder, takingOut(holder, SECTION_MARK));
+    const sections = sectionsOf(c);
+    const mounted = vi.fn();
+    const answers: unknown[] = [];
+    sections.subscribe(() => answers.push(sections.offer("performance", "top")));
+    sections.draw("performance", "top", <Rows label="one" mounted={mounted} />);
+    await panel(true);
+    await turns(40);
+    expect(neighbor.moves()).toBe(10);
+    expect(mounted.mock.calls).toEqual([[true], [false]]);
+    expect(answers.at(-1)).toBe("lost");
+    expect(placed()).toEqual([]);
+    neighbor.leave();
+    await act(async () => sections.stop());
+  });
+
+  const LEVEL = "after-overlay-level";
+  const texts = (holder: Element) =>
+    Array.from(holder.querySelectorAll("#block > *"), (row) => row.id || row.textContent);
+
+  it("follows its row however often the client makes it anew, with its focus", async () => {
+    const c = client();
+    const { holder, remake } = await drawnPanel(c);
+    const sections = sectionsOf(c);
+    sections.draw("performance", LEVEL, <button type="button">one</button>);
+    await panel(true);
+    const button = placed()[0].querySelector("button");
+    button?.focus();
+    for (let made = 1; made <= 30; made++) {
+      await remake(made);
+      expect(texts(holder)).toEqual(["level", "one", "view"]);
+    }
+    expect(document.activeElement).toBe(button);
+    await act(async () => sections.stop());
+  });
+
+  it("takes a new order however often it changes", async () => {
+    const c = client();
+    const { holder } = await drawnPanel(c);
+    const [one, other] = [sectionsOf(c), sectionsOf(c)];
+    other.draw("performance", LEVEL, "other", { order: 0.5 });
+    await panel(true);
+    const seen: unknown[] = [];
+    for (let time = 0; time < 60; time++) {
+      one.draw("performance", LEVEL, "one", { order: time % 2 });
+      await settle();
+      seen.push(texts(holder)[1]);
+    }
+    expect(seen).toEqual(seen.map((_, time) => (time % 2 ? "other" : "one")));
+    await act(async () => [one, other].forEach((sections) => sections.stop()));
   });
 });
 

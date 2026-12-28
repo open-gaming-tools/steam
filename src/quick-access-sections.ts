@@ -19,16 +19,19 @@ import {
   type SectionRank,
   dropSection,
   finiteOr0,
+  firstCalm,
   isClientChange,
   madeSection,
   newArrival,
+  notePushes,
   putSection,
 } from "./section-elements";
 
 /** Why an anchor takes no node now: the tabs place not read yet, not handed out on this build, or
  *  not found with no reads left; the panel's root gone; the tab not in the strip;
  *  the performance tab not drawn since the client started, or drawn with no level control; or the
- *  anchor missing from its shown tab earlier in the life of these sections.
+ *  anchor missing from its shown tab earlier in the life of these sections, or what was drawn there
+ *  taken out of the page by another party again and again.
  * @since 0.4.0
  */
 export type QuickAccessSectionMiss =
@@ -109,6 +112,8 @@ interface Heard {
   readonly changes?: MutationObserver;
   readonly sizes?: ResizeObserver;
   readonly holders: Set<Element>;
+  /** Cancels the look at the sections that wait for the calm. */
+  unwait?: () => void;
 }
 
 interface State {
@@ -181,6 +186,7 @@ function drop(s: State, key: string): void {
 function unhear(s: State): void {
   s.heard?.changes?.disconnect();
   s.heard?.sizes?.disconnect();
+  s.heard?.unwait?.();
   s.heard = undefined;
 }
 
@@ -198,12 +204,17 @@ function schedule(s: State): void {
   });
 }
 
+function hasClientChange(s: State, records: readonly MutationRecord[]): boolean {
+  const placed = Array.from(s.placed.values());
+  return records.some((record) => isClientChange(record, SECTION_MARK, placed));
+}
+
 function heardIn(s: State, page: Document): Heard {
   const view = page.defaultView;
   const changes = view
     ? new view.MutationObserver((records) => {
-        const placed = Array.from(s.placed.values());
-        if (records.some((record) => isClientChange(record, SECTION_MARK, placed))) schedule(s);
+        const pushed = notePushes(records, Array.from(s.placed.values()));
+        if (pushed || hasClientChange(s, records)) schedule(s);
       })
     : undefined;
   if (page.body) changes?.observe(page.body, { childList: true, subtree: true });
@@ -246,9 +257,19 @@ function made(s: State, key: string, page: Document): PlacedSection | undefined 
   return at;
 }
 
+// A section another party keeps taking out of its tab ends, and its anchor is lost.
+function lose(s: State, key: string): void {
+  drop(s, key);
+  s.wanted.delete(key);
+  s.lost.add(key);
+  tell(s);
+}
+
 function put(s: State, key: string, point: QuickAccessAnchorPoint, wanted: Wanted): void {
   const at = s.placed.get(key) ?? made(s, key, point.holder.ownerDocument);
-  if (at) putSection(at, point, wanted, s.deps.react);
+  if (!at) return;
+  putSection(at, point, wanted, s.deps.react);
+  if (at.pushes.waits && !at.element.isConnected) lose(s, key);
 }
 
 function tabShown(s: State, tab: QuickAccessTabName): boolean {
@@ -288,10 +309,32 @@ function openPage(s: State): Document | undefined {
   return s.page && !s.page.hidden ? s.page : undefined;
 }
 
+const untold = (heard: Heard): readonly MutationRecord[] => heard.changes?.takeRecords() ?? [];
+
+// Looks again once a pushed section has had its calm.
+function waitForCalm(s: State, heard: Heard): void {
+  heard.unwait?.();
+  heard.unwait = undefined;
+  const ms = firstCalm(Array.from(s.placed.values(), (at) => at.pushes));
+  const view = heard.page.defaultView;
+  if (ms === undefined || !view) return;
+  const timer = view.setTimeout(() => schedule(s), ms);
+  heard.unwait = () => view.clearTimeout(timer);
+}
+
+function placeWanted(s: State, heard: Heard): void {
+  for (const [key, wanted] of Array.from(s.wanted)) syncAnchor(s, key, wanted, heard);
+  for (const key of Array.from(s.placed.keys())) if (!s.wanted.has(key)) drop(s, key);
+}
+
 function placeAll(s: State, page: Document): void {
   if (s.heard?.page !== page) s.heard = heardIn(s, page);
-  for (const [key, wanted] of s.wanted) syncAnchor(s, key, wanted, s.heard);
-  for (const key of Array.from(s.placed.keys())) if (!s.wanted.has(key)) drop(s, key);
+  const { heard } = s;
+  notePushes(untold(heard), Array.from(s.placed.values()));
+  placeWanted(s, heard);
+  // Taken here, the placing itself is never told as another party's.
+  if (hasClientChange(s, untold(heard))) schedule(s);
+  waitForCalm(s, heard);
 }
 
 function sync(s: State): void {

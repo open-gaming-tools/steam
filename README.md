@@ -285,11 +285,13 @@ and only the panel window's visibility is heard, while a node is drawn or a list
 an opening that finds the tabs place missing asks the places reader to read again. `offer` answers
 `not-read`, `unverified`, `not-found`, `gone`, `not-in-strip`, `not-mounted` (the performance tab
 not drawn since the client started, before its level control was found), `no-level-control`, or
-`lost`: the anchor was missing from its shown tab, and stays out for the life of these sections.
-`subscribe` hears when an answer may have changed. Nothing is read before the first call.
+`lost`: the anchor was missing from its shown tab, or another party kept taking out what was drawn
+there; it stays out for the life of these sections. `subscribe` hears when an answer may have
+changed. Nothing is read before the first call.
 
 Another party's element may sit between a node and its anchor, as long as no row of the client's
-does, and a node taken from its place again and again is left there until its tab shows anew.
+does. A node that another party moves again and again goes back once it is left alone; one it keeps
+out of the page ends, and its anchor answers `lost`.
 
 Several plugins, each with its own copy of this package, can draw at the same anchor. Their nodes
 share the place in one order that every copy keeps: a lower `order` first, then the one drawn
@@ -333,8 +335,9 @@ kept and shows once the place is back. With no node drawn the Home is read as it
 changes in it later is told at its next showing.
 
 Another party's element may sit between a node and the recent games: the node stays where it is as
-long as no block of the client's comes between them. One that is taken from its place again and
-again is left there until the Home shows anew.
+long as no block of the client's comes between them. One that another party moves again and again
+goes back once it is left alone. One kept out of the page is taken down meanwhile, and `offer`
+answers `not-found` until it is drawn anew.
 
 While another page shows only the main window's moves between pages, and its closing, are heard, and
 nothing is while no node is drawn and nobody listens. With no main window, as with Big Picture
