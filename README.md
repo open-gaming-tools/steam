@@ -286,8 +286,8 @@ an opening that finds the tabs place missing asks the places reader to read agai
 `not-read`, `unverified`, `not-found`, `gone`, `not-in-strip`, `not-mounted` (the performance tab
 not drawn since the client started, before its level control was found), `no-level-control`, or
 `lost`: the anchor was missing from its shown tab, or another party kept taking out what was drawn
-there; it stays out for the life of these sections. `subscribe` hears when an answer may have
-changed. Nothing is read before the first call.
+there; it stays out for the life of these sections, and drawing there again does nothing.
+`subscribe` hears when an answer may have changed. Nothing is read before the first call.
 
 Another party's element may sit between a node and its anchor, as long as no row of the client's
 does. A node that another party moves again and again goes back once it is left alone; one it keeps

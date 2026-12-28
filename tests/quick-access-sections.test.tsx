@@ -275,6 +275,49 @@ describe("a Quick Access section beside another party's element", () => {
     expect(answers.at(-1)).toBe("lost");
     expect(placed()).toEqual([]);
     neighbor.leave();
+    await panel(false);
+    await panel(true);
+    expect(placed()).toEqual([]);
+    await act(async () => sections.stop());
+  });
+
+  it("draws nothing more at a lost anchor, even for one who draws at each notice", async () => {
+    const c = client();
+    const { holder } = await drawnPanel(c);
+    const neighbor = neighborIn(holder, takingOut(holder, SECTION_MARK));
+    const sections = sectionsOf(c);
+    const draw = () => sections.draw("performance", "top", <Rows label="one" />);
+    sections.subscribe(draw);
+    await settle();
+    await panel(true);
+    await turns(80);
+    expect(neighbor.moves()).toBe(10);
+    neighbor.leave();
+    draw();
+    await settle();
+    expect(placed()).toEqual([]);
+    expect(sections.offer("performance", "top")).toBe("lost");
+    await act(async () => sections.stop());
+  });
+
+  it("holds no timer for a pushed section once the panel closes", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    const c = client();
+    const { holder } = await drawnPanel(c);
+    const neighbor = neighborIn(holder, (element) => {
+      const section = holder.querySelector(`[${SECTION_MARK}]`);
+      if (!section || section.nextElementSibling === element) return false;
+      holder.append(section, element);
+      return true;
+    });
+    const sections = sectionsOf(c);
+    sections.draw("performance", "top", <Rows label="one" />);
+    await panel(true);
+    await turns(40);
+    expect(vi.getTimerCount()).toBe(1);
+    await panel(false);
+    expect([vi.getTimerCount(), placed().length]).toEqual([0, 0]);
+    neighbor.leave();
     await act(async () => sections.stop());
   });
 

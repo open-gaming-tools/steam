@@ -69,7 +69,8 @@ export interface QuickAccessSections {
   /**
    * Draws `node` at the anchor while the open panel shows its tab, inside the tab's gamepad
    * navigation and mounted anew at each showing; null takes it away. Another node replaces it in
-   * place and keeps its turn among the sections drawn at the same anchor.
+   * place and keeps its turn among the sections drawn at the same anchor. At a lost anchor it does
+   * nothing.
    */
   draw(
     tab: QuickAccessTabName,
@@ -257,7 +258,7 @@ function made(s: State, key: string, page: Document): PlacedSection | undefined 
   return at;
 }
 
-// A section another party keeps taking out of its tab ends, and its anchor is lost.
+// A lost anchor stays so for the life of the sections: what was drawn there ends.
 function lose(s: State, key: string): void {
   drop(s, key);
   s.wanted.delete(key);
@@ -280,9 +281,7 @@ function tabShown(s: State, tab: QuickAccessTabName): boolean {
 function missed(s: State, key: string, wanted: Wanted, miss: QuickAccessTabMiss): void {
   drop(s, key);
   if (miss === "gone") void s.deps.places.read();
-  if (!LACKS.has(miss) || !tabShown(s, wanted.tab)) return;
-  s.lost.add(key);
-  tell(s);
+  if (LACKS.has(miss) && tabShown(s, wanted.tab)) lose(s, key);
 }
 
 function hold(heard: Heard, holder: Element): void {
@@ -343,6 +342,13 @@ function sync(s: State): void {
   else close(s);
 }
 
+function want(s: State, key: string, wanted: Wanted): void {
+  if (s.lost.has(key)) return;
+  if (wanted.node === null || wanted.node === undefined) s.wanted.delete(key);
+  else s.wanted.set(key, wanted);
+  schedule(s);
+}
+
 export function sectionsOver(deps: SectionsDeps): QuickAccessSections {
   const s: State = {
     deps,
@@ -382,9 +388,7 @@ export function sectionsOver(deps: SectionsDeps): QuickAccessSections {
       start();
       const key = keyOf(tab, anchor);
       const arrival = s.wanted.get(key)?.arrival ?? newArrival();
-      if (node === null || node === undefined) s.wanted.delete(key);
-      else s.wanted.set(key, { tab, anchor, node, order: finiteOr0(options?.order), arrival });
-      schedule(s);
+      want(s, key, { tab, anchor, node, order: finiteOr0(options?.order), arrival });
     },
     stop() {
       s.stopped = true;

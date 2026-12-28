@@ -355,6 +355,45 @@ describe("a section beside another party's element", () => {
     expect(w.timers()).toBe(0);
   });
 
+  const pushOnce = async (): Promise<void> => {
+    column().prepend(placed()[0]);
+    await settle();
+  };
+  const isBack = () => order().join() === "gap,recents,after-recents,tabs";
+
+  it("forgets the pushes once it had its calm, or the Home was left", async () => {
+    const { w, home } = await atHome();
+    home.draw("after-recents", <Section label="one" />);
+    await settle();
+    const pushes = async (count: number) => {
+      for (let push = 0; push < count; push++) await pushOnce();
+    };
+    await pushes(9);
+    await pass(w, 2_001);
+    await pushes(9);
+    expect(isBack()).toBe(true);
+    await w.go("/library");
+    await w.elapse(1_000);
+    await w.go("/library/home");
+    await pushes(9);
+    expect(isBack()).toBe(true);
+    await pushes(1);
+    expect(isBack()).toBe(false);
+  });
+
+  it("does not chase the client's own block that sends it back each time", async () => {
+    const { w, home } = await atHome();
+    home.draw("after-recents", <Section label="one" />);
+    await settle();
+    for (let turn = 0; turn < 210; turn++) {
+      await pass(w, 120);
+      const section = placed()[0];
+      if (isBack()) section.after(document.querySelector("#recents") as Element);
+      await settle();
+    }
+    expect(isBack()).toBe(false);
+  });
+
   it("tries less and less often against one that never stops", async () => {
     const { w, home } = await atHome();
     const neighbor = neighborIn(column(), putFirst);
