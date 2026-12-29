@@ -281,6 +281,7 @@ interface ClientAddressesReport {
     readonly addresses: boolean;
 }
 declare function clientBuildOf(userAgent: string): string | null;
+type ClientBuildSource = "user-agent" | "system" | "none";
 interface ClientButtonLook {
     readonly background?: string;
     readonly text?: string;
@@ -527,6 +528,7 @@ interface ClientUiMap {
 }
 interface ClientUiReport {
     readonly build: string | null;
+    readonly buildFrom: ClientBuildSource;
     readonly unnamedBuild: boolean;
     readonly reactVersion: string | null;
     readonly clientsReact: boolean;

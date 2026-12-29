@@ -65,6 +65,7 @@ export type {
   StoreLanguageSupport,
   StoreLanguageTable,
 } from "./store-languages";
+export type { ClientBuildSource } from "./build";
 export type {
   AbsentReason,
   ClientUi,

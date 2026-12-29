@@ -2,7 +2,7 @@
 // map, by family. It reads when asked and hands out nothing it could not tie to the client. Its one
 // write there is React's hooks dispatcher slot while a simulated render confirms a component, given
 // back as found.
-import { clientIdentityOf } from "./build";
+import { type ClientBuildSource, clientIdentityOf } from "./build";
 import {
   type ButtonCodes,
   type ButtonName,
@@ -75,6 +75,11 @@ export interface MemberReport {
 export interface ClientUiReport {
   /** The client build the user agent names, else the one the system's details give, or null. */
   readonly build: string | null;
+  /**
+   * Where that build was read; `none` until the user agent or the client names one.
+   * @since 0.7.0
+   */
+  readonly buildFrom: ClientBuildSource;
   /** True when no record names that build. */
   readonly unnamedBuild: boolean;
   /** The version the React given names, or null. */
@@ -324,8 +329,8 @@ export const buildsOf = (verified: readonly VerifiedBuild[]): string[] =>
   [...new Set(verified.map((entry) => entry.build))].sort();
 
 // The client build: the one the user agent names, else the one the system's details give.
-export const buildOf = (scope: ClientScope): string | null =>
-  clientIdentityOf(scope.userAgent, scope.system?.()).build;
+const identityOf = (scope: ClientScope) => clientIdentityOf(scope.userAgent, scope.system?.());
+export const buildOf = (scope: ClientScope): string | null => identityOf(scope).build;
 
 export const isUnnamedBuild = (
   build: string | null,
@@ -584,11 +589,12 @@ function reactVersionOf(react: unknown): string | null {
 }
 
 function reportOf(state: ReadState): ClientUiReport {
-  const build = buildOf(state.scope);
+  const { build, from } = identityOf(state.scope);
   const reactVersion = reactVersionOf(state.react);
   const lines = state.members.map((member) => memberLine(state, member));
   return {
     build,
+    buildFrom: from,
     unnamedBuild: isUnnamedBuild(build, lines),
     reactVersion,
     clientsReact: state.clients,

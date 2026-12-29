@@ -94,6 +94,7 @@ describe("the reader", () => {
     expect(rows.touched).toEqual([]);
     expect(report).toMatchObject({
       build: BUILD,
+      buildFrom: "user-agent",
       unnamedBuild: false,
       clientsReact: true,
       reads: 1,
@@ -389,10 +390,13 @@ describe("the reader", () => {
   it("takes the build from the system's details when the user agent names none", async () => {
     mountClient(null);
     const unnamed = "Mozilla/5.0 (X11; Linux x86_64; Valve Steam Client/default/0) Chrome/126.0";
-    const system = () => ({ steamVersion: Number(BUILD), osVariantId: "steamdeck" });
+    let answered = false;
+    const details = { steamVersion: Number(BUILD), osVariantId: "steamdeck" };
+    const system = () => (answered ? details : undefined);
     const client = reader({ scope: { ...scopeOver(unnamed), system } });
-    const report = await client.read();
-    expect(report).toMatchObject({ build: BUILD });
+    expect(await client.read()).toMatchObject({ build: null, buildFrom: "none" });
+    answered = true;
+    expect(await client.read()).toMatchObject({ build: BUILD, buildFrom: "system" });
     expect(client.map.focus?.buttonCodes).toEqual(RECORDED_CODES);
   });
 

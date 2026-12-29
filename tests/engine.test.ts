@@ -574,15 +574,31 @@ describe("the engine", () => {
     const deck = { steamVersion: 1797911173, osVariantId: "steamdeck" };
     expect(clientIdentityOf(USER_AGENT, { steamVersion: 1, osVariantId: "" })).toEqual({
       build: BUILD,
+      from: "user-agent",
       deck: true,
     });
-    expect(clientIdentityOf(unnamed, deck)).toEqual({ build: "1797911173", deck: true });
+    expect(clientIdentityOf(unnamed, deck)).toEqual({
+      build: "1797911173",
+      from: "system",
+      deck: true,
+    });
     expect(clientIdentityOf(unnamed, { steamVersion: 1797451042, osVariantId: "" })).toEqual({
       build: "1797451042",
+      from: "system",
       deck: false,
     });
     for (const system of [undefined, { steamVersion: 0 }, { steamVersion: 1.5 }, {}])
-      expect(clientIdentityOf(unnamed, system)).toEqual({ build: null, deck: false });
+      expect(clientIdentityOf(unnamed, system)).toEqual({
+        build: null,
+        from: "none",
+        deck: false,
+      });
+  });
+
+  it("knows a Deck by a user agent that says its channel too", () => {
+    const beta = USER_AGENT.replace("[Steam Deck]", "[Steam Deck Beta]");
+    expect(beta).not.toBe(USER_AGENT);
+    expect(clientIdentityOf(beta)).toEqual({ build: BUILD, from: "user-agent", deck: true });
   });
 
   it("asks the client for the system's details once, and only when the user agent names no build", async () => {

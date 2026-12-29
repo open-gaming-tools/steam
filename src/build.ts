@@ -18,12 +18,21 @@ export function clientBuildOf(userAgent: string): string | null {
 }
 
 /**
+ * Where the client build was read: the user agent, the system's details the client gives, or
+ * nowhere yet.
+ * @since 0.7.0
+ */
+export type ClientBuildSource = "user-agent" | "system" | "none";
+
+/**
  * The client's build and whether it runs on a Steam Deck.
  * @category Client build and button codes
  */
 export interface ClientIdentity {
   /** The client build; null when neither source names one. */
   readonly build: string | null;
+  /** Which source named the build. */
+  readonly from: ClientBuildSource;
   /** Whether the client runs on a Steam Deck. */
   readonly deck: boolean;
 }
@@ -40,7 +49,10 @@ const buildIn = (system: SystemInfo | undefined): string | null => {
  * @category Client build and button codes
  */
 export function clientIdentityOf(userAgent: string, system?: SystemInfo): ClientIdentity {
-  const build = clientBuildOf(userAgent);
-  if (build !== null) return { build, deck: userAgent.includes(DECK_MARK) };
-  return { build: buildIn(system), deck: system?.osVariantId === DECK_VARIANT };
+  const named = clientBuildOf(userAgent);
+  if (named !== null)
+    return { build: named, from: "user-agent", deck: userAgent.includes(DECK_MARK) };
+  const build = buildIn(system);
+  const from = build === null ? "none" : "system";
+  return { build, from, deck: system?.osVariantId === DECK_VARIANT };
 }

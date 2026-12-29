@@ -144,6 +144,7 @@ A member whose record was never verified is searched and reported, never handed 
 ```ts
 const report = await client.read();
 report.build;         // the client build the user agent or the system names
+report.buildFrom;     // which of the two named it: "user-agent", "system" or "none"
 report.clientsReact;  // false when the React you gave is not the client's: the map stays empty
 report.members;       // per member: found, or the reason, a detail, the reads left
 ```

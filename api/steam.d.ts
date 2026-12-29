@@ -219,6 +219,7 @@ interface ClientAddressesReport {
     readonly store: boolean;
     readonly addresses: boolean;
 }
+type ClientBuildSource = "user-agent" | "system" | "none";
 interface ClientButtonLook {
     readonly background?: string;
     readonly text?: string;
@@ -460,6 +461,7 @@ interface ClientUiOptions {
 }
 interface ClientUiReport {
     readonly build: string | null;
+    readonly buildFrom: ClientBuildSource;
     readonly unnamedBuild: boolean;
     readonly reactVersion: string | null;
     readonly clientsReact: boolean;
@@ -1293,6 +1295,7 @@ export {
   ClassGroupSource,
   ClientAddresses,
   ClientAddressesReport,
+  ClientBuildSource,
   ClientButtonLook,
   ClientClasses,
   ClientClassesOptions,
