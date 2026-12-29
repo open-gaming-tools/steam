@@ -34,7 +34,13 @@ describe("the map's members", () => {
 
     mounted.render(
       <div data-test-plugin="org.example.plugin">
-        <FocusTarget role="group">
+        <FocusTarget
+          role="group"
+          focusable
+          flow-children="row"
+          onActivate={(event) => told.push(event.detail.button + 1)}
+          onMoveDown={({ button, is_repeat }) => told.push(is_repeat ? 0 : button)}
+        >
           <ActionButton onClick={() => told.push("pressed")} disabled={false}>
             Press
           </ActionButton>
@@ -43,7 +49,7 @@ describe("the map's members", () => {
           label="Sound"
           description="Plays on every press"
           checked
-          onChange={(on) => told.push(on === true)}
+          onChange={(on) => told.push(!on)}
         />
         <SliderRow
           label="Volume"
@@ -52,7 +58,7 @@ describe("the map's members", () => {
           min={0}
           max={9}
           step={1}
-          onChange={(value) => typeof value === "number" && told.push(value)}
+          onChange={(value) => told.push(value + 1)}
         />
         <TextInput
           value="deck"
@@ -82,9 +88,11 @@ describe("the map's members", () => {
     const map = await readMap();
     const SliderRow = present(map.controls?.SliderRow);
     const ToggleRow = present(map.controls?.ToggleRow);
+    const TextInput = present(map.controls?.TextInput);
 
     const taken = [
       <SliderRow key="none" />,
+      <SliderRow key="more" onChange={(value, other) => [value + 1, typeof other]} />,
       <SliderRow key="other" value={3} some-other-prop="as the client reads it" />,
     ];
     const refused = [
@@ -92,8 +100,10 @@ describe("the map's members", () => {
       <SliderRow key="kind" value="3" />,
       // @ts-expect-error a number where the reader confirms a function
       <ToggleRow key="function" onChange={5} />,
-      // @ts-expect-error what the client calls back with is not confirmed, so a caller checks it
-      <SliderRow key="argument" onChange={(value: number) => value} />,
+      // @ts-expect-error a flag read as a number
+      <ToggleRow key="flag" onChange={(on: number) => on} />,
+      // @ts-expect-error what the client calls this one with is not known, so a caller checks it
+      <TextInput key="argument" onChange={(event: Event) => event} />,
     ];
 
     expect(taken.concat(refused).every(React.isValidElement)).toBe(true);

@@ -237,6 +237,17 @@ describe("the engine", () => {
     ]);
   });
 
+  it("confirms the focus target by no prop its row names, and names calls of functions alone", () => {
+    const target = MEMBER_RECORDS.find((held) => held.capability === "focus.FocusTarget");
+    expect(validateCriteriaRecord(target as CriteriaRecord, {}, [])).toEqual([]);
+    for (const row of RELIED_PROPS.filter((one) => "calls" in one)) {
+      const props: Record<string, string> = row.props;
+      expect(Object.keys(row.calls).map((name) => props[name])).toEqual(
+        Object.keys(row.calls).map(() => "function"),
+      );
+    }
+  });
+
   it("finds exactly one candidate and refuses zero or several", async () => {
     const one = record({
       groups: [group("shape", { is: "kind", oneOf: ["function"] }, { is: "parameters", count: 2 })],

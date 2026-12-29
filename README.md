@@ -84,11 +84,9 @@ function useClientMap() {
 
 function VolumeRow({ value, onChange }: { value: number; onChange: (value: number) => void }) {
   const Row = useClientMap().controls?.SliderRow;
-  // What the client calls back with is not confirmed, so the number is checked.
-  const changed = (next: unknown) => typeof next === "number" && onChange(next);
   return (
     <div data-my-plugin="">
-      {Row && <Row label="Volume" value={value} min={0} max={100} step={5} onChange={changed} />}
+      {Row && <Row label="Volume" value={value} min={0} max={100} step={5} onChange={onChange} />}
     </div>
   );
 }
@@ -100,8 +98,39 @@ client has none.
 
 Each component is typed by the props the reader confirms it takes, so you draw it with no cast:
 `MemberProps<"controls.SliderRow">` names them, each by its kind and none required. A component
-takes the client's other props too, as `unknown`. What the client calls a function with is not
-confirmed, so check it before you use it. The types are types only: the package imports no React.
+takes the client's other props too, as `unknown`. The types are types only: the package imports no
+React.
+
+What the client calls a function with is typed where it is known: a toggle row's new flag, a slider
+row's new number, and what a focus target hears. Check anything else before you use it, such as the
+text input's change. An action button's press comes as a click event of React's.
+
+| Prop of `focus.FocusTarget` | Called with |
+|---|---|
+| `onActivate` or `onOKButton`, `onCancelButton` or `onCancel` | the event of A, and of B |
+| `onSecondaryButton`, `onOptionsButton`, `onMenuButton` | the event of X, of Y and of the menu button |
+| `onButtonDown`, `onGamepadDirection` | the event of any button, and of a direction |
+| `onMoveUp`, `onMoveDown`, `onMoveLeft`, `onMoveRight` | the button itself |
+| `onFocusWithin` | whether the focus is on the target or inside it |
+
+The event's `detail` is the button, a `ClientButton`: its code, what it came from and whether it is
+held. `focusable: false` takes the target's element out of the navigation and leaves what is inside
+it there.
+
+```tsx
+function Card({ onOpen, onPin }: { onOpen: () => void; onPin: () => void }) {
+  const { FocusTarget, buttonCodes } = client.map.focus ?? {};
+  if (!FocusTarget) return null;
+  return (
+    <FocusTarget
+      onActivate={onOpen}
+      onButtonDown={(event) => event.detail.button === buttonCodes?.SECONDARY && onPin()}
+    >
+      My card
+    </FocusTarget>
+  );
+}
+```
 
 ## What it reads
 

@@ -188,6 +188,10 @@ interface AppStoreReport {
     readonly achievements: boolean;
     readonly privateApps: boolean;
 }
+type ArgumentsOf<Kinds> = Kinds extends readonly CalledKind[] ? {
+    readonly [At in keyof Kinds]: CalledValues[Kinds[At] & CalledKind];
+} : [
+];
 declare function arrayInElements(props: unknown, test: (array: unknown[]) => boolean, limit: number): unknown[] | null;
 declare function arraysIn(props: unknown): unknown[][];
 type ArtKind = "portrait" | "header" | "header2x" | "hero" | "logo" | "icon";
@@ -224,6 +228,20 @@ declare const boxRootOf: (box: QuickAccessBox) => unknown;
 type ButtonCodes = Readonly<Partial<Record<ButtonName, number>>>;
 declare function buttonCodesFrom(client: unknown, recorded?: ButtonCodes): ButtonCodes | undefined;
 type ButtonName = "OK" | "CANCEL" | "SECONDARY" | "OPTIONS" | "DIR_UP" | "DIR_DOWN" | "DIR_LEFT" | "DIR_RIGHT" | "BUMPER_LEFT" | "BUMPER_RIGHT" | "TRIGGER_LEFT" | "TRIGGER_RIGHT" | "SELECT" | "START";
+type Called<Kinds> = (...args: [
+    ...ArgumentsOf<Kinds>,
+    ...unknown[]
+]) => void;
+type CalledKind = "boolean" | "number" | "button" | "button-event";
+interface CalledValues {
+    readonly boolean: boolean;
+    readonly number: number;
+    readonly button: ClientButton;
+    readonly "button-event": CustomEvent<ClientButton>;
+}
+type CallsOf<Path extends string> = RowOf<Path> extends {
+    readonly calls: infer Calls;
+} ? Calls : Record<never, never>;
 interface Candidate {
     readonly value: unknown;
     readonly kind: ValueKind;
@@ -284,6 +302,11 @@ interface ClientAddressesReport {
 }
 declare function clientBuildOf(userAgent: string): string | null;
 type ClientBuildSource = "user-agent" | "system" | "none";
+interface ClientButton {
+    readonly button: number;
+    readonly source: number;
+    readonly is_repeat: boolean;
+}
 interface ClientButtonLook {
     readonly background?: string;
     readonly text?: string;
@@ -1213,7 +1236,7 @@ interface Mark {
 }
 declare const MEMBER_RECORDS: readonly CriteriaRecord[];
 type MemberProps<Path extends string> = {
-    readonly [Name in keyof ReliedOf<Path>]?: KindValues[Extract<ReliedOf<Path>[Name], ReliedKind>];
+    readonly [Name in keyof ReliedOf<Path>]?: Name extends keyof CallsOf<Path> ? Called<CallsOf<Path>[Name]> : KindValues[Extract<ReliedOf<Path>[Name], ReliedKind>];
 } & {
     readonly [prop: string]: unknown;
 };
@@ -1627,6 +1650,86 @@ interface ReducedMotionReport {
 }
 declare const RELIED_PROPS: readonly [
     {
+        readonly path: "focus.FocusTarget";
+        readonly props: {
+            readonly onActivate: "function";
+            readonly onOKButton: "function";
+            readonly onCancelButton: "function";
+            readonly onCancel: "function";
+            readonly onButtonDown: "function";
+            readonly onSecondaryButton: "function";
+            readonly onOptionsButton: "function";
+            readonly onMenuButton: "function";
+            readonly onContextMenu: "function";
+            readonly onGamepadDirection: "function";
+            readonly onMoveUp: "function";
+            readonly onMoveDown: "function";
+            readonly onMoveLeft: "function";
+            readonly onMoveRight: "function";
+            readonly onGamepadFocus: "function";
+            readonly onFocus: "function";
+            readonly onFocusWithin: "function";
+            readonly focusable: "boolean";
+            readonly preferredFocus: "boolean";
+            readonly autoFocus: "boolean";
+            readonly noFocusRing: "boolean";
+            readonly childFocusDisabled: "boolean";
+            readonly focusableIfEmpty: "boolean";
+            readonly fnCanTakeFocus: "function";
+            readonly navEntryPreferPosition: "number";
+            readonly "flow-children": "text";
+            readonly focusClassName: "text";
+            readonly onOKActionDescription: "text";
+            readonly onSecondaryActionDescription: "text";
+            readonly onOptionsActionDescription: "text";
+            readonly onMenuActionDescription: "text";
+        };
+        readonly calls: {
+            readonly onActivate: readonly [
+                "button-event"
+            ];
+            readonly onOKButton: readonly [
+                "button-event"
+            ];
+            readonly onCancelButton: readonly [
+                "button-event"
+            ];
+            readonly onCancel: readonly [
+                "button-event"
+            ];
+            readonly onButtonDown: readonly [
+                "button-event"
+            ];
+            readonly onSecondaryButton: readonly [
+                "button-event"
+            ];
+            readonly onOptionsButton: readonly [
+                "button-event"
+            ];
+            readonly onMenuButton: readonly [
+                "button-event"
+            ];
+            readonly onGamepadDirection: readonly [
+                "button-event"
+            ];
+            readonly onMoveUp: readonly [
+                "button"
+            ];
+            readonly onMoveDown: readonly [
+                "button"
+            ];
+            readonly onMoveLeft: readonly [
+                "button"
+            ];
+            readonly onMoveRight: readonly [
+                "button"
+            ];
+            readonly onFocusWithin: readonly [
+                "boolean"
+            ];
+        };
+    },
+    {
         readonly path: "choice.PickerRow";
         readonly props: {
             readonly label: "text";
@@ -1653,6 +1756,11 @@ declare const RELIED_PROPS: readonly [
             readonly disabled: "boolean";
             readonly onChange: "function";
         };
+        readonly calls: {
+            readonly onChange: readonly [
+                "boolean"
+            ];
+        };
     },
     {
         readonly path: "controls.SliderRow";
@@ -1666,6 +1774,11 @@ declare const RELIED_PROPS: readonly [
             readonly step: "number";
             readonly disabled: "boolean";
             readonly onChange: "function";
+        };
+        readonly calls: {
+            readonly onChange: readonly [
+                "number"
+            ];
         };
     },
     {
@@ -1695,6 +1808,7 @@ type ReliedKind = "text" | "number" | "boolean" | "function" | "node" | "list";
 interface ReliedMember {
     readonly path: string;
     readonly props?: Readonly<Record<string, ReliedKind>>;
+    readonly calls?: Readonly<Record<string, readonly CalledKind[]>>;
 }
 type ReliedOf<Path extends string> = [
     RowOf<Path>
@@ -2044,6 +2158,7 @@ export {
   CLIENT_PAGE_MARK,
   CODES_BUILDS,
   COLLECTION_EDITOR_BUILDS,
+  CalledKind,
   Candidate,
   ClassMap,
   ClassesDeps,

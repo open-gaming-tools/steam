@@ -8,7 +8,9 @@ const ui = createClientUi({ react: React, document: client, later: (task) => tas
 
 function FocusArea() {
   const FocusTarget = ui.map.focus?.FocusTarget;
-  return FocusTarget ? <FocusTarget /> : null;
+  return FocusTarget ? (
+    <FocusTarget onButtonDown={(event) => typeof event.detail.button === "number"} />
+  ) : null;
 }
 
 function Reset({ onReset }: { onReset: () => void }) {
@@ -24,16 +26,15 @@ function Reset({ onReset }: { onReset: () => void }) {
   );
 }
 
-function Enabled({ on }: { on: boolean }) {
+function Enabled({ on, onEnabled }: { on: boolean; onEnabled: (on: boolean) => void }) {
   const ToggleRow = ui.map.controls?.ToggleRow;
-  return ToggleRow ? <ToggleRow label="Enabled" checked={on} onChange={() => undefined} /> : null;
+  return ToggleRow ? <ToggleRow label="Enabled" checked={on} onChange={onEnabled} /> : null;
 }
 
 function Volume({ value, onVolume }: { value: number; onVolume: (value: number) => void }) {
   const SliderRow = ui.map.controls?.SliderRow;
-  const changed = (next: unknown) => typeof next === "number" && onVolume(next);
   return SliderRow ? (
-    <SliderRow label="Volume" value={value} min={0} max={100} step={5} onChange={changed} />
+    <SliderRow label="Volume" value={value} min={0} max={100} step={5} onChange={onVolume} />
   ) : null;
 }
 
@@ -49,7 +50,7 @@ export function Settings() {
     <section>
       <FocusArea />
       <Reset onReset={() => undefined} />
-      <Enabled on />
+      <Enabled on onEnabled={() => undefined} />
       <Volume value={50} onVolume={() => undefined} />
       <Name value="Deck" />
     </section>

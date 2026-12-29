@@ -99,6 +99,7 @@ export {
 export {
   type ConfirmationContext,
   type ConfirmationResult,
+  type CalledKind,
   type ReliedKind,
   type ReliedMember,
   clientsReact,

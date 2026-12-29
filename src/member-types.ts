@@ -1,11 +1,32 @@
 // The types of the members on the map, taken from the props the member table confirms for each:
 // what a caller passes without a cast is what the reader checked the component takes. They are
 // types only, since the package holds no React.
-import type { ReliedKind } from "./confirm";
+import type { CalledKind, ReliedKind } from "./confirm";
 import type { RELIED_PROPS } from "./members";
 
-// What a prop of each kind holds. What the client's React draws as a node and what the client
-// calls a function with are the client's to say, so both stay unknown.
+/**
+ * A button of the controller as the client tells it to a focus target.
+ * @since 0.7.0
+ */
+export interface ClientButton {
+  /** The client's code of the button, one of the map's `focus.buttonCodes`. */
+  readonly button: number;
+  /** The client's number for what the press came from. */
+  readonly source: number;
+  /** Whether the button is being held and the client tells it again. */
+  readonly is_repeat: boolean;
+}
+
+// What an argument of each kind holds.
+interface CalledValues {
+  readonly boolean: boolean;
+  readonly number: number;
+  readonly button: ClientButton;
+  readonly "button-event": CustomEvent<ClientButton>;
+}
+
+// What a prop of each kind holds. What the client's React draws as a node is the client's to say,
+// and so is what it calls a function with where the table names no argument: both stay unknown.
 interface KindValues {
   readonly text: string;
   readonly number: number;
@@ -22,12 +43,23 @@ type ReliedOf<Path extends string> = [RowOf<Path>] extends [never]
   ? Record<never, never>
   : RowOf<Path>["props"];
 
+type CallsOf<Path extends string> =
+  RowOf<Path> extends { readonly calls: infer Calls } ? Calls : Record<never, never>;
+type ArgumentsOf<Kinds> = Kinds extends readonly CalledKind[]
+  ? { readonly [At in keyof Kinds]: CalledValues[Kinds[At] & CalledKind] }
+  : [];
+type Called<Kinds> = (...args: [...ArgumentsOf<Kinds>, ...unknown[]]) => void;
+
 /**
  * The props of the member at `Path`: the ones the reader confirms it takes, each by its kind, and
- * any other prop of the client's as `unknown`. None is required.
+ * any other prop of the client's as `unknown`. None is required. A function is typed by what the
+ * client calls it with, where that is known, and takes anything it calls it with besides as
+ * `unknown`.
  */
 export type MemberProps<Path extends string> = {
-  readonly [Name in keyof ReliedOf<Path>]?: KindValues[Extract<ReliedOf<Path>[Name], ReliedKind>];
+  readonly [Name in keyof ReliedOf<Path>]?: Name extends keyof CallsOf<Path>
+    ? Called<CallsOf<Path>[Name]>
+    : KindValues[Extract<ReliedOf<Path>[Name], ReliedKind>];
 } & { readonly [prop: string]: unknown };
 
 /**

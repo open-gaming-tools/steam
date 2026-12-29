@@ -430,7 +430,8 @@ describe("the reader", () => {
     const confirmed = MEMBER_RECORDS.flatMap((record) =>
       record.confirm.by === "relied-props" ? [record.confirm.member] : [],
     );
-    expect(RELIED_PROPS.map((row) => row.path)).toEqual(confirmed);
+    // The focus target's row only types it.
+    expect(RELIED_PROPS.map((row) => row.path)).toEqual(["focus.FocusTarget", ...confirmed]);
   });
 
   it("takes a member reported failed off the map for good", async () => {

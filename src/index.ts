@@ -74,7 +74,7 @@ export type {
   MemberReport,
   PluginRoot,
 } from "./client-ui";
-export type { ClientComponent, MemberProps } from "./member-types";
+export type { ClientButton, ClientComponent, MemberProps } from "./member-types";
 export type {
   CompatibilityMark,
   CompatibilityMarkProps,

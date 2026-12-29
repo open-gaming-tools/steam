@@ -286,10 +286,63 @@ export const MEMBER_RECORDS: readonly CriteriaRecord[] = Object.freeze<CriteriaR
 
 /**
  * The props a caller relies on each component taking: the client's own props, which a plugin
- * drawing the component passes. The types of the map's members are read off this table.
+ * drawing the component passes, and what the client calls them with. The types of the map's
+ * members are read off this table. The focus target's row types it and confirms nothing.
  * @category Member table
  */
 export const RELIED_PROPS = Object.freeze([
+  {
+    path: "focus.FocusTarget",
+    props: {
+      onActivate: "function",
+      onOKButton: "function",
+      onCancelButton: "function",
+      onCancel: "function",
+      onButtonDown: "function",
+      onSecondaryButton: "function",
+      onOptionsButton: "function",
+      onMenuButton: "function",
+      onContextMenu: "function",
+      onGamepadDirection: "function",
+      onMoveUp: "function",
+      onMoveDown: "function",
+      onMoveLeft: "function",
+      onMoveRight: "function",
+      onGamepadFocus: "function",
+      onFocus: "function",
+      onFocusWithin: "function",
+      focusable: "boolean",
+      preferredFocus: "boolean",
+      autoFocus: "boolean",
+      noFocusRing: "boolean",
+      childFocusDisabled: "boolean",
+      focusableIfEmpty: "boolean",
+      fnCanTakeFocus: "function",
+      navEntryPreferPosition: "number",
+      "flow-children": "text",
+      focusClassName: "text",
+      onOKActionDescription: "text",
+      onSecondaryActionDescription: "text",
+      onOptionsActionDescription: "text",
+      onMenuActionDescription: "text",
+    },
+    calls: {
+      onActivate: ["button-event"],
+      onOKButton: ["button-event"],
+      onCancelButton: ["button-event"],
+      onCancel: ["button-event"],
+      onButtonDown: ["button-event"],
+      onSecondaryButton: ["button-event"],
+      onOptionsButton: ["button-event"],
+      onMenuButton: ["button-event"],
+      onGamepadDirection: ["button-event"],
+      onMoveUp: ["button"],
+      onMoveDown: ["button"],
+      onMoveLeft: ["button"],
+      onMoveRight: ["button"],
+      onFocusWithin: ["boolean"],
+    },
+  },
   {
     path: "choice.PickerRow",
     props: {
@@ -313,6 +366,7 @@ export const RELIED_PROPS = Object.freeze([
       disabled: "boolean",
       onChange: "function",
     },
+    calls: { onChange: ["boolean"] },
   },
   {
     path: "controls.SliderRow",
@@ -327,6 +381,7 @@ export const RELIED_PROPS = Object.freeze([
       disabled: "boolean",
       onChange: "function",
     },
+    calls: { onChange: ["number"] },
   },
   {
     path: "controls.TextInput",
