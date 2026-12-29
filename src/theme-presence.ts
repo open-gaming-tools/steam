@@ -2,9 +2,9 @@
 // restyles the client, by a custom property the client declares at its root or by one of the
 // client's own classes. Nothing of such a sheet leaves this file but how many there are.
 import { RECORDED_CLASSES } from "./client-classes";
-import { readAfterChanges } from "./client-look";
 import { changesOver } from "./client-reads";
 import { asksOnly } from "./selectors";
+import { readAfterChanges } from "./sheet-changes";
 import { type Declared, type SheetRead, dressedBy, sheetsOf } from "./stylesheets";
 
 /**

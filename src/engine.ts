@@ -41,7 +41,8 @@ export {
   clientLocaleOver,
   platformTimeZone,
 } from "./client-locale";
-export { type ClientLookDeps, followStylesheets, lookOver } from "./client-look";
+export { type ClientLookDeps, lookOver } from "./client-look";
+export { followStylesheets } from "./sheet-changes";
 export { type BoundaryProps, type Drawing, drawingOf } from "./client-drawing";
 export { CLIENT_MOUNT_MARK, type ClientMountsDeps, clientMountsOver } from "./client-mounts";
 export {

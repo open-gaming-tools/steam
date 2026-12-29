@@ -1,6 +1,7 @@
 import { describe, expect, it, onTestFinished, vi } from "vitest";
-import { followStylesheets, lookOver } from "../src/client-look";
+import { lookOver } from "../src/client-look";
 import { createClientLook } from "../src/index";
+import { followStylesheets } from "../src/sheet-changes";
 
 // The client's classes for a settings row, a switch and a dialog's button.
 const settingRow = {

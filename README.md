@@ -1264,14 +1264,29 @@ classes.keyOf(card ?? ""); // { group: "libraryItem", key: "LibraryItemBox" }
 | `settingRow` | a settings row, its label and description |
 | `toggle` | the switch of a settings row, off and on |
 | `dialogButton` | a dialog's button |
+| `focus` | what the client puts on the element with the controller's focus (`focused`) and on the ones around it (`within`) |
 
 A group comes from the class maps you pass as `maps`, such as the exports of the client's style
 modules your environment reaches, and is taken only when every map that holds its keys gives the
 same names. Without them, the names the package records for the client's builds are given once the
 page's stylesheets name the classes of the group's own keys, so a build that renamed them reads
-`not-in-page`. Pass the main window's document: the shared context's has none of its stylesheets.
-A group found stays for the reader's life; a missing one is read again at the next ask. The package
-inserts no style and keeps no class of its own.
+`not-in-page`. Pass the main window's document: the shared context's has none of its stylesheets. A
+group found stays for the reader's life; a missing one is read again at the next ask, and
+`subscribe` tells when one is found after the page's stylesheets change. The package inserts no
+style and keeps no class of its own.
+
+The `focus` names are the client's own, whatever `maps` holds, given once the page's stylesheets
+name them. The client puts them on an element drawn with its focus target, yours included, and takes
+them off as the focus moves; style your piece by them and never add them yourself. The mark can come
+a moment after the focus does.
+
+```ts
+import { createClientClasses, createMainWindow } from "@open-gaming-tools/steam";
+
+const classes = createClientClasses({ document: createMainWindow().view()?.document });
+const focused = classes.className("focus", "focused"); // for a selector such as `.my-card.${focused}`
+const stop = classes.subscribe(() => console.log(classes.report().groups)); // one more was found
+```
 
 ## The client's look
 

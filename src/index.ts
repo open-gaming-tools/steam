@@ -1054,6 +1054,12 @@ export interface ClientClassesOptions {
    * default.
    */
   readonly document?: Document;
+  /**
+   * Calls a task after the current one, for {@link ClientClasses.subscribe}; a zero timeout by
+   * default.
+   * @since 0.7.0
+   */
+  readonly later?: (task: () => void) => void;
 }
 
 /**
@@ -1069,7 +1075,8 @@ export interface ClientClassesOptions {
  * @since 0.4.0
  */
 export function createClientClasses(options: ClientClassesOptions = {}): ClientClasses {
-  return classesOver({ maps: options.maps, document: contextScope(options).document });
+  const { document, later } = contextScope(options);
+  return classesOver({ maps: options.maps, document, later });
 }
 
 // The document given, or the main window's as it is at each ask.

@@ -209,7 +209,7 @@ interface BatteryStateReport {
 type ButtonCodes = Readonly<Partial<Record<ButtonName, number>>>;
 type ButtonName = "OK" | "CANCEL" | "SECONDARY" | "OPTIONS" | "DIR_UP" | "DIR_DOWN" | "DIR_LEFT" | "DIR_RIGHT" | "BUMPER_LEFT" | "BUMPER_RIGHT" | "TRIGGER_LEFT" | "TRIGGER_RIGHT" | "SELECT" | "START";
 type ClassGroupMiss = "not-found" | "ambiguous" | "not-in-page";
-type ClassGroupName = "libraryItem" | "gameRow" | "settingRow" | "toggle" | "dialogButton";
+type ClassGroupName = "libraryItem" | "gameRow" | "settingRow" | "toggle" | "dialogButton" | "focus";
 type ClassGroupSource = "given" | "recorded";
 interface ClientAddresses {
     address(name: string): string | undefined;
@@ -233,11 +233,13 @@ interface ClientClasses {
         readonly group: ClassGroupName;
         readonly key: string;
     } | undefined;
+    subscribe(listener: () => void): () => void;
     report(): ClientClassesReport;
 }
 interface ClientClassesOptions {
     readonly maps?: () => Iterable<unknown>;
     readonly document?: Document;
+    readonly later?: (task: () => void) => void;
 }
 interface ClientClassesReport {
     readonly maps: number;

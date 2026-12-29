@@ -236,10 +236,11 @@ interface ClassesDeps {
     readonly maps?: () => Iterable<unknown>;
     readonly document: Document | null;
     readonly recorded?: readonly RecordedClasses[];
+    readonly later?: (task: () => void) => void;
 }
 declare function classesOver(deps: ClassesDeps): ClientClasses;
 type ClassGroupMiss = "not-found" | "ambiguous" | "not-in-page";
-type ClassGroupName = "libraryItem" | "gameRow" | "settingRow" | "toggle" | "dialogButton";
+type ClassGroupName = "libraryItem" | "gameRow" | "settingRow" | "toggle" | "dialogButton" | "focus";
 type ClassGroupSource = "given" | "recorded";
 interface ClassMap {
     readonly prefix: string;
@@ -295,6 +296,7 @@ interface ClientClasses {
         readonly group: ClassGroupName;
         readonly key: string;
     } | undefined;
+    subscribe(listener: () => void): () => void;
     report(): ClientClassesReport;
 }
 interface ClientClassesReport {
