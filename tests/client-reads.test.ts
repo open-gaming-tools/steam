@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { type Registration, changesOver } from "../src/client-reads";
+import { type Registration, changesOver, noticesOver } from "../src/client-reads";
 
 // A source of the client's: one that hands back a way out, or keeps what is registered with it.
 function source(removable: boolean) {
@@ -41,5 +41,27 @@ describe("the listeners of a value that is read", () => {
     value = 1;
     kept.tell();
     expect(heard.mock.calls).toEqual([[1]]);
+  });
+});
+
+describe("a notice the client did not offer at first", () => {
+  it("is registered for once it does, while someone listens", () => {
+    const { heard, start } = source(true);
+    let offered = false;
+    const tries = vi.fn((tell: () => void) => (offered ? start(tell) : []));
+    const notices = noticesOver<void>((tell) => tries(() => tell()));
+    notices.retry();
+    expect(tries).not.toHaveBeenCalled();
+
+    const stop = notices.subscribe(() => {});
+    notices.retry();
+    expect(heard).toHaveLength(0);
+    offered = true;
+    notices.retry();
+    notices.retry();
+    expect(heard).toHaveLength(1);
+    stop();
+    notices.retry();
+    expect(heard).toHaveLength(0);
   });
 });

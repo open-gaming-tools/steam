@@ -518,9 +518,14 @@ async function achievements(global: object, appId: number) {
 }
 
 // The account's list of private apps as the client got it; undefined until it did, while the
-// client's own lookup says no of every app.
-const privateListOf = (store: unknown): readonly unknown[] | undefined =>
-  listIn(memberOf(callOf(memberOf(store, PRIVATE_LIST), "getCurrentResult"), "data"));
+// client's own lookup says no of every app. A list that only stands for the one still to come, or
+// that holds anything but ids, tells nothing.
+function privateListOf(store: unknown): readonly number[] | undefined {
+  const answer = callOf(memberOf(store, PRIVATE_LIST), "getCurrentResult");
+  if (memberOf(answer, "isPlaceholderData") === true) return undefined;
+  const list = listIn(memberOf(answer, "data"));
+  return list?.every((one): one is number => idOf(one) !== undefined) ? list : undefined;
+}
 
 // Private when either the list or the lookup says so: one may be ahead of the other.
 function isPrivate(store: unknown, appId: number): boolean | undefined {
@@ -553,10 +558,15 @@ function followPrivate(store: unknown, tell: () => void): Registration[] {
 export function appStoreOver(deps: AppStoreDeps): AppStore {
   const { global, storeCategories = [] } = deps;
   const store = () => memberOf(global, STORE);
-  const notices = noticesOver<void>((tell) =>
-    [registerWith(appsOf(global), NOTICE, () => tell())].flatMap((made) => made ?? []),
-  );
   const privacy = noticesOver<void>((tell) => followPrivate(store(), () => tell()));
+  // The client may make its store, or follow the list, after the first listener came.
+  const heard = (tell: () => void) => () => {
+    privacy.retry();
+    tell();
+  };
+  const notices = noticesOver<void>((tell) =>
+    madeOf(registerWith(appsOf(global), NOTICE, heard(tell))),
+  );
   // Anything but a list, as the index a list's own calls hand over, asks for every field.
   const read = (raw: unknown, fields: unknown) =>
     appOverviewOf(raw, storeCategories, Array.isArray(fields) ? fields : undefined);

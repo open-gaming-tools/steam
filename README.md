@@ -28,7 +28,9 @@ controllers, the battery, the main window and the client's own texts, and reads 
 your own pieces can dress like it, and whether another party's theme dresses the client. It tells the
 client's language, the system's time zone and whether the user asked for less motion too. It puts
 pages of yours on the client's router, frames the client's own pages, keeps a component of yours
-mounted in the client's tree and puts nodes of yours between the blocks of the client's Home.
+mounted in the client's tree and puts nodes of yours between the blocks of the client's Home. When
+you ask it to, it changes the user's own collections, on the client builds the package has a record
+of.
 
 It replaces no function and adds no global. To confirm a component it runs it once outside the
 client's tree; while that lasts it puts its own dispatcher in React's hooks slot, and gives the slot
@@ -45,7 +47,9 @@ taking them out in the same task, only when you read it, and asks Steam's public
 app's current player count only when you read it. It puts a page or a frame of yours in the
 router's list of routes, and a component of yours in a list of children above it, only while you
 keep them, and asks those records to render again. It puts elements of yours in the client's Home
-and in its Quick Access tabs only while you draw there. Apart from that it only reads.
+and in its Quick Access tabs only while you draw there. It makes, renames, fills and deletes the
+user's collections, in the account and so on every device of theirs, only when you ask the collection
+editor for it. Apart from that it only reads.
 
 A component it cannot tie to the client is left out, with the reason, and you draw your own piece in
 its place.

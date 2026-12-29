@@ -212,6 +212,10 @@ export function noticesOver<T>(start: (tell: (value: T) => void) => readonly Reg
       if (anew && made.length > 0) registered?.();
       return () => leave(listener);
     },
+    /** Registers for the listeners there are, when the client had nothing to register with before. */
+    retry(): void {
+      if (listeners.size > 0 && made?.length === 0) made = start(tell);
+    },
     /** How many registrations are live now. */
     live: () => made?.length ?? 0,
   };

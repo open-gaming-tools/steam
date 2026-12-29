@@ -313,10 +313,15 @@ describe("the app store reader", () => {
     // The client's list as it holds it: nothing until it came, then a set, told to its listeners.
     function privateList(listens = true) {
       const listeners = new Set<() => void>();
-      const state = { data: undefined as unknown, marked: new Set<number>() };
+      const state = {
+        data: undefined as unknown,
+        marked: new Set<number>(),
+        placeholder: false,
+        listens,
+      };
       const list = {
-        getCurrentResult: () => ({ data: state.data }),
-        hasListeners: () => listens,
+        getCurrentResult: () => ({ data: state.data, isPlaceholderData: state.placeholder }),
+        hasListeners: () => state.listens,
         subscribe: (listener: () => void) => {
           listeners.add(listener);
           return () => void listeners.delete(listener);
@@ -342,6 +347,47 @@ describe("the app store reader", () => {
       expect(apps.isPrivate(620)).toBe(false);
       expect(apps.isPrivate(400)).toBe(true);
       expect(apps.report().privateApps).toBe(true);
+    });
+
+    it("is not known from a list of something else, or one that only stands for it", () => {
+      const { apps, state, come } = privateList();
+      for (const items of [["620"], [{ appid: 620 }], [400, null]]) {
+        state.data = new Set<unknown>(items);
+        expect(apps.isPrivate(620)).toBeUndefined();
+        expect(apps.report().privateApps).toBe(false);
+      }
+      come(400);
+      state.placeholder = true;
+      expect(apps.isPrivate(620)).toBeUndefined();
+      expect(apps.report().privateApps).toBe(false);
+    });
+
+    it("tells of the list to who listened before the client held or followed it", () => {
+      const heard: (() => void)[] = [];
+      const Apps = {
+        RegisterForAppOverviewChanges: (listener: () => void) => void heard.push(listener),
+      };
+      const { global: whole, state, listeners, come } = privateList();
+      const global: { appStore?: unknown; SteamClient: unknown } = { SteamClient: { Apps } };
+      const apps = createAppStore({ global });
+      const seen: unknown[] = [];
+      const stop = apps.subscribe(() => seen.push(apps.isPrivate(400)));
+      const overviewChanged = () => {
+        for (const listener of heard) listener();
+      };
+
+      state.listens = false;
+      global.appStore = whole.appStore;
+      overviewChanged();
+      expect(listeners.size).toBe(0);
+      state.listens = true;
+      overviewChanged();
+      overviewChanged();
+      expect(listeners.size).toBe(1);
+      come(400);
+      expect(seen).toEqual([undefined, undefined, undefined, true]);
+      stop();
+      expect(listeners.size).toBe(0);
     });
 
     it("says so when the client's list and its answer differ", () => {
