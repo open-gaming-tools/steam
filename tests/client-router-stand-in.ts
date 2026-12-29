@@ -78,6 +78,37 @@ export function clientWithRouter(at = "/library", paths: readonly string[] = PAT
   };
 }
 
+class Remade extends React.Component<{ draw: (generation: number) => React.ReactNode }> {
+  generation = 0;
+  again() {
+    this.generation++;
+    this.forceUpdate();
+  }
+  render() {
+    return this.props.draw(this.generation);
+  }
+}
+
+// The client's app with a list of children around the router and another around that one, where
+// `remakeOuter` makes the far list anew and leaves the near one as it is.
+export function clientWithTwoLists() {
+  const remade = React.createRef<Remade>();
+  const routes = PATHS.map((path) => h(Route, { key: path, path }, `client ${path}`));
+  const near = h(Frame, {
+    key: "near",
+    children: [h(Router, { key: "router", children: routes }), h("aside", { key: "aside" })],
+  });
+  const draw = (generation: number) =>
+    h(Frame, { children: [near, h("footer", { key: "footer" }, `outer ${generation}`)] });
+  const mounted = mountClient(
+    h(Location.Provider, { value: "/library" }, h(Remade, { ref: remade, draw })),
+  );
+  return {
+    text: () => mounted.container.textContent ?? "",
+    remakeOuter: () => React.act(() => remade.current?.again()),
+  };
+}
+
 // The calls a reader is made over: tasks run when the test flushes them, timers when it lets time
 // pass, and followers when it says the document changed, each inside React's act.
 export function harness(more: Partial<ClientPagesDeps> = {}) {

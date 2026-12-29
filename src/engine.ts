@@ -63,6 +63,7 @@ export {
   type RouterSearch,
   keeperOver,
   mountRootAbove,
+  mountRootsAbove,
   routerIn,
 } from "./client-router";
 export {

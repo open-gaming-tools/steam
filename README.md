@@ -1231,13 +1231,15 @@ portals.state(); // "waiting", then "mounted"
 mounts.stop();
 ```
 
-The component goes at the end of the list of children a record above the client's router draws:
-of the records above the router, the farthest one whose props hold a list of elements it draws as
-its children, and that renders again on its own. `keep` and `state()` answer `mounted`, `waiting`
+The component goes at the end of the list of children a record above the client's router draws, one
+whose props hold a list of elements it draws as its children and that renders again on its own. It
+starts in the farthest one from the router, and leaves it for a nearer one if the client makes that
+list anew. `keep` and `state()` answer `mounted`, `waiting`
 (the record not found yet, or the component not drawn yet), `taken` or `failed`. A component that
 throws keeps its error inside its own boundary and answers `failed`, and the client draws on. When
-the client makes that list anew the component leaves the tree with it and is mounted again at once,
-so keep in a component only what it can draw again; a state it must not lose goes outside it.
+the client makes the list anew the component leaves the tree with it and is mounted again at once,
+in the record whose list was made anew the fewest times, so keep in a component only what it can
+draw again; a state it must not lose goes outside it.
 
 `name` names a mount among the copies of the package: a plugin that keeps a component under a
 name another copy keeps one under takes it, and the other answers `taken` until it is taken off.

@@ -1250,7 +1250,8 @@ interface MountedIndex {
 }
 declare function mountedRecords(index: MountedIndex): Candidate[];
 declare function mountedTypes(index: MountedIndex): Candidate[];
-declare function mountRootAbove(router: HeldList): HeldList | null;
+declare const mountRootAbove: (router: HeldList) => HeldList | null;
+declare function mountRootsAbove(router: HeldList): HeldList[];
 declare const NATIVE_TOASTER: Readonly<{
     waitingMax: 5;
     retryMs: 1000;
@@ -2263,6 +2264,7 @@ export {
   menuListOf,
   menuPartsOf,
   mountRootAbove,
+  mountRootsAbove,
   mountedCount,
   mountedRecords,
   mountedTypes,

@@ -4,7 +4,13 @@ import { describe, expect, it, vi } from "vitest";
 import { type ClientMount, clientMountsOver } from "../src/client-mounts";
 import { mountRootAbove, routerIn } from "../src/client-router";
 import { createClientMounts } from "../src/index";
-import { Frame, clientWithRouter, harness, holdsSame } from "./client-router-stand-in";
+import {
+  Frame,
+  clientWithRouter,
+  clientWithTwoLists,
+  harness,
+  holdsSame,
+} from "./client-router-stand-in";
 import { mountClient } from "./stand-in";
 
 const h = React.createElement;
@@ -83,6 +89,51 @@ describe("components of your own in the client's tree", () => {
     made.flush();
     expect(badge?.state()).toBe("mounted");
     expect(client.text()).toContain("badge here");
+  });
+
+  it("leaves a list the client keeps making anew for a nearer one, and stays there", () => {
+    const client = clientWithTwoLists();
+    const made = harness();
+    const mounts = clientMountsOver(made.deps);
+    let mountings = 0;
+    const Counted = () => {
+      React.useEffect(() => void mountings++, []);
+      return h("i", null, "badge here");
+    };
+    made.act(() => mounts.keep("badge", Counted));
+    for (let generation = 1; generation <= 3; generation++) {
+      client.remakeOuter();
+      made.change();
+      expect(client.text()).toContain(`outer ${generation}`);
+      expect(client.text()).toContain("badge here");
+    }
+    expect(mountings).toBe(2);
+    const outer = rootNow()?.list ?? [];
+    expect(outer).toHaveLength(2);
+    made.act(() => mounts.stop());
+    expect(client.text()).not.toContain("badge here");
+  });
+
+  it("gives a name to the later copy wherever each of them sits", () => {
+    const client = clientWithTwoLists();
+    const made = harness();
+    const older = clientMountsOver(made.deps);
+    const newer = clientMountsOver({ ...made.deps, tie: 0.7 });
+    let first: ClientMount | undefined;
+    let second: ClientMount | undefined;
+    made.act(() => {
+      first = older.keep("badge", Badge);
+    });
+    client.remakeOuter();
+    made.change();
+    made.act(() => {
+      second = newer.keep("badge", Badge);
+    });
+    made.change();
+    expect([first?.state(), second?.state()]).toEqual(["taken", "mounted"]);
+    made.act(() => second?.remove());
+    made.change();
+    expect(first?.state()).toBe("mounted");
   });
 
   it("waits for its place and is mounted once it is found", () => {
