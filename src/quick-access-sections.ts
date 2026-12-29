@@ -107,12 +107,14 @@ interface Wanted extends SectionRank {
 }
 
 // What is heard while the panel is open and a node is wanted: the client's changes in the panel's
-// document, and the height of each tab holding an anchor, which is none while the tab is hidden.
+// document, the focus moving in it, and the height of each tab holding an anchor, which is none
+// while the tab is hidden.
 interface Heard {
   readonly page: Document;
   readonly changes?: MutationObserver;
   readonly sizes?: ResizeObserver;
   readonly holders: Set<Element>;
+  readonly unfocus: () => void;
   /** Cancels the look at the sections that wait for the calm. */
   unwait?: () => void;
 }
@@ -187,6 +189,7 @@ function drop(s: State, key: string): void {
 function unhear(s: State): void {
   s.heard?.changes?.disconnect();
   s.heard?.sizes?.disconnect();
+  s.heard?.unfocus();
   s.heard?.unwait?.();
   s.heard = undefined;
 }
@@ -210,6 +213,14 @@ function hasClientChange(s: State, records: readonly MutationRecord[]): boolean 
   return records.some((record) => isClientChange(record, SECTION_MARK, placed));
 }
 
+// The client tells its rows which navigation is the active one with no change of an element, and
+// it matters to a section only once the focus moves.
+function heardFocus(s: State, page: Document): () => void {
+  const moved = () => schedule(s);
+  page.addEventListener("focusin", moved);
+  return () => page.removeEventListener("focusin", moved);
+}
+
 function heardIn(s: State, page: Document): Heard {
   const view = page.defaultView;
   const changes = view
@@ -221,7 +232,7 @@ function heardIn(s: State, page: Document): Heard {
   if (page.body) changes?.observe(page.body, { childList: true, subtree: true });
   const Sizes = view?.ResizeObserver;
   const sizes = typeof Sizes === "function" ? new Sizes(() => schedule(s)) : undefined;
-  return { page, changes, sizes, holders: new Set() };
+  return { page, changes, sizes, holders: new Set(), unfocus: heardFocus(s, page) };
 }
 
 // Without the tabs, or with a strip read from a panel root the client has since made anew.

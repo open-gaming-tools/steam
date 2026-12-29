@@ -218,7 +218,10 @@ last, `before-overlay-level`, right before the level control's row, or `after-ov
 after it. It gives the element your section's own element goes into, the child it goes before (null
 for last), and the tab's gamepad navigation: the client's React context and the value the tab's rows
 receive from it. Render your section's content inside that context with that value and its focusable
-elements join the tab's navigation. The point holds for the tab's current render: ask again after
+elements join the tab's navigation. Content drawn from elsewhere in the client's tree, as through a
+portal, goes inside every one of the point's `contexts` too, the nearest innermost: they say which
+window it is in and whether its navigation is the active one, and without them the client puts no
+focus mark on it. The point holds for the tab's current render: ask again after
 the tab draws anew. It also answers `no-level-control`, or `no-navigation` when no context above the
 rows gives the tab's navigation node. Sections placed by `createQuickAccessSections`, from any copy
 of the package, are not taken for the tab's rows.
@@ -284,15 +287,16 @@ sections.draw("quick-settings", "top", null); // takes it away
 ```
 
 A node shows only while the open panel shows its tab: it is mounted anew at each showing, drawn in
-an element of its own at the anchor's point and inside the tab's navigation, and put back at the
-point when the client draws the tab again. With the panel closed nothing stays in the client's tabs,
-and only the panel window's visibility is heard, while a node is drawn or a listener is subscribed;
-an opening that finds the tabs place missing asks the places reader to read again. `offer` answers
-`not-read`, `unverified`, `not-found`, `gone`, `not-in-strip`, `not-mounted` (the performance tab
-not drawn since the client started, before its level control was found), `no-level-control`, or
-`lost`: the anchor was missing from its shown tab, or another party kept taking out what was drawn
-there; it stays out for the life of these sections, and drawing there again does nothing.
-`subscribe` hears when an answer may have changed. Nothing is read before the first call.
+an element of its own at the anchor's point and inside the tab's navigation and its other contexts,
+and put back at the point when the client draws the tab again. With the panel closed nothing stays
+in the client's tabs, and only the panel window's visibility is heard, while a node is drawn or a
+listener is subscribed; an opening that finds the tabs place missing asks the places reader to read
+again. `offer` answers `not-read`, `unverified`, `not-found`, `gone`, `not-in-strip`, `not-mounted`
+(the performance tab not drawn since the client started, before its level control was found),
+`no-level-control`, or `lost`: the anchor was missing from its shown tab, or another party kept
+taking out what was drawn there; it stays out for the life of these sections, and drawing there
+again does nothing. `subscribe` hears when an answer may have changed. Nothing is read before the
+first call.
 
 Another party's element may sit between a node and its anchor, as long as no row of the client's
 does. A node that another party moves again and again goes back once it is left alone; one it keeps

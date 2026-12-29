@@ -54,6 +54,17 @@ export interface QuickAccessNavigation {
   readonly value: object;
 }
 
+/**
+ * One of the React contexts the client's rows are drawn inside, with the value they receive.
+ * @since 0.7.0
+ */
+export interface QuickAccessContext {
+  /** The context, to render a provider of. */
+  readonly context: object;
+  /** The value to provide, as the client has it. */
+  readonly value: unknown;
+}
+
 /** Where a section goes at an anchor, for the tab's current render. */
 export interface QuickAccessAnchorPoint {
   /** The element the section's own element goes into. */
@@ -62,6 +73,13 @@ export interface QuickAccessAnchorPoint {
   readonly before: Element | null;
   /** What the section's content renders inside to join the tab's gamepad navigation. */
   readonly navigation: QuickAccessNavigation;
+  /**
+   * Every context the tab's rows are drawn inside, the nearest first: which window and which
+   * navigation they are of, whether it is the active one, where their menus and dialogs open.
+   * Content drawn from another place of the client's tree takes them from here.
+   * @since 0.7.0
+   */
+  readonly contexts: readonly QuickAccessContext[];
 }
 
 /** The rows of one tab, as the client has them mounted. */
@@ -109,6 +127,7 @@ const WRAPPER_LIMIT = 16;
 // how far above that element the tab's navigation is provided.
 const ROWS_DEPTH = 8;
 const NAVIGATION_DEPTH = 24;
+const CONTEXTS_DEPTH = 256;
 
 const NAME_OF_KEY = new Map<number, QuickAccessTabName>(
   Object.entries(QUICK_ACCESS_TAB_KEYS).map(([name, key]) => [key, name as QuickAccessTabName]),
@@ -212,7 +231,7 @@ export const overlayLevelOf = (rows: QuickAccessTabRows): Element | null =>
     .flatMap((block) => Array.from(block.children).filter(isClients))
     .find(isLevelControl) ?? null;
 
-type AnchorPlace = Omit<QuickAccessAnchorPoint, "navigation">;
+type AnchorPlace = Omit<QuickAccessAnchorPoint, "navigation" | "contexts">;
 
 function levelPlaceOf(rows: QuickAccessTabRows, anchor: QuickAccessAnchor): AnchorPlace | null {
   const level = overlayLevelOf(rows);
@@ -233,7 +252,7 @@ function levelPlaceOf(rows: QuickAccessTabRows, anchor: QuickAccessAnchor): Anch
 export function anchorPlaceOf(
   rows: QuickAccessTabRows,
   anchor: QuickAccessAnchor,
-): Omit<QuickAccessAnchorPoint, "navigation"> | null {
+): AnchorPlace | null {
   if (anchor === "top")
     return { holder: rows.holder, before: rows.rows.find((row) => !isEmpty(row)) ?? null };
   if (anchor === "end") return { holder: rows.holder, before: null };
@@ -281,6 +300,22 @@ export function tabNavigationOf(holder: Element, content: Element): QuickAccessN
   return null;
 }
 
+/**
+ * The contexts provided above an element, the nearest first, each with the value its nearest
+ * provider gives.
+ * @category Quick Access tabs
+ */
+export function contextsAbove(element: Element): readonly QuickAccessContext[] {
+  const found = new Map<object, QuickAccessContext>();
+  let record = recordOf(element);
+  for (let up = 0; record && up < CONTEXTS_DEPTH; up++) {
+    const provided = providedBy(record);
+    if (provided && !found.has(provided.context)) found.set(provided.context, provided);
+    record = memberOf(record, "return");
+  }
+  return [...found.values()];
+}
+
 const listOf = (panelRoot: unknown): readonly unknown[] | null => {
   const root = committedRoot(panelRoot);
   return root && memoizedListOf(root, PANEL_LIST_INPUTS, { hookStates });
@@ -314,7 +349,8 @@ function pointIn(
   const place = anchorPlaceOf(rows, anchor);
   if (!place) return "no-level-control";
   const navigation = tabNavigationOf(rows.holder, content);
-  return navigation ? { ...place, navigation } : "no-navigation";
+  if (!navigation) return "no-navigation";
+  return { ...place, navigation, contexts: contextsAbove(rows.holder) };
 }
 
 const guarded =

@@ -19,7 +19,8 @@ interface AccountStoreReport {
 }
 declare function achievementsOf(answer: unknown): readonly AppAchievement[] | undefined;
 declare function ancestorsOf(record: unknown, depth: number): unknown[];
-declare function anchorPlaceOf(rows: QuickAccessTabRows, anchor: QuickAccessAnchor): Omit<QuickAccessAnchorPoint, "navigation"> | null;
+type AnchorPlace = Omit<QuickAccessAnchorPoint, "navigation" | "contexts">;
+declare function anchorPlaceOf(rows: QuickAccessTabRows, anchor: QuickAccessAnchor): AnchorPlace | null;
 interface AppAchievement {
     readonly achieved: boolean;
     readonly id?: string;
@@ -687,6 +688,7 @@ interface ConfirmationResult {
     readonly notes: readonly string[];
 }
 declare function containerRecordOf(node: Node): unknown;
+declare function contextsAbove(element: Element): readonly QuickAccessContext[];
 declare function contextScope(given?: Partial<ClientScope>): ClientScope;
 interface ControllerCounts {
     readonly bound: number;
@@ -1478,6 +1480,10 @@ declare function propsOf(record: unknown): Record<string, unknown> | null;
 type PropToken = "$text" | "$element" | "$callback" | "$number";
 type PropValue = PropToken | string | number | boolean | null;
 declare function prototypesOf(value: object): object[];
+interface Provided {
+    readonly context: object;
+    readonly value: unknown;
+}
 type Provided = (context: unknown) => {
     readonly value: unknown;
 } | null;
@@ -1489,6 +1495,7 @@ interface QuickAccessAnchorPoint {
     readonly holder: Element;
     readonly before: Element | null;
     readonly navigation: QuickAccessNavigation;
+    readonly contexts: readonly QuickAccessContext[];
 }
 interface QuickAccessArea {
     readonly document: Document;
@@ -1500,6 +1507,10 @@ interface QuickAccessBox {
     element(): Element | null;
     panelDocument(): Document | null;
     measure(): QuickAccessMeasure | null;
+}
+interface QuickAccessContext {
+    readonly context: object;
+    readonly value: unknown;
 }
 interface QuickAccessMeasure {
     readonly shown: boolean;
@@ -1767,10 +1778,8 @@ type SearchReason = "not-found" | "several-candidates" | "confirmation-failed" |
 interface SectionPoint {
     readonly holder: Element;
     readonly before: Element | null;
-    readonly navigation: {
-        readonly context: object;
-        readonly value: object;
-    };
+    readonly navigation: Provided;
+    readonly contexts?: readonly Provided[];
 }
 interface SettingsDeps {
     readonly global: object;
@@ -2198,6 +2207,7 @@ export {
   confirm,
   containerRecordOf,
   contextScope,
+  contextsAbove,
   controllersOver,
   criterionPasses,
   currentPlayersOf,

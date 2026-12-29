@@ -95,6 +95,7 @@ export type {
 export type {
   QuickAccessAnchor,
   QuickAccessAnchorPoint,
+  QuickAccessContext,
   QuickAccessNavigation,
   QuickAccessTabMiss,
   QuickAccessTabName,

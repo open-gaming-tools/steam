@@ -15,6 +15,7 @@ import { beside, neighborIn, takingOut } from "./neighbor";
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const Navigation = createContext<object | null>(null);
+const Activity = createContext("none");
 
 // A tab panel as the client draws it: an empty first child, then blocks of rows.
 function tabPanel(blocks: number): HTMLElement {
@@ -42,6 +43,7 @@ const showTab = (holder: HTMLElement, shown: boolean) =>
 interface World {
   readonly holders: Partial<Record<QuickAccessTabName, HTMLElement>>;
   strip: QuickAccessTabName[];
+  activity: string;
   found: boolean;
   line: Partial<PlaceReport>;
 }
@@ -62,7 +64,8 @@ function anchorIn(w: World, tab: QuickAccessTabName, at: QuickAccessAnchor) {
   if (typeof read === "string") return read;
   const point = anchorPlaceOf(read, at);
   const navigation = { context: Navigation, value: NAVIGATION };
-  return point ? { ...point, navigation } : "no-level-control";
+  const contexts = [navigation, { context: Activity, value: w.activity }];
+  return point ? { ...point, navigation, contexts } : "no-level-control";
 }
 
 function levelIn(w: World) {
@@ -105,6 +108,7 @@ function client(): Client {
   const world: World = {
     holders: {},
     strip: ["notifications", "friends", "quick-settings", "performance"],
+    activity: "asleep",
     found: true,
     line: {},
   };
@@ -434,6 +438,32 @@ describe("the Quick Access sections", () => {
     sections.stop();
   });
 
+  it("draw the node inside every context of the tab's rows, as each is when the focus moves", async () => {
+    const c = client();
+    const holder = tabPanel(2);
+    showTab(holder, true);
+    c.holders["quick-settings"] = holder;
+    const mounted = vi.fn();
+    const Told = () => {
+      const activity = useContext(Activity);
+      useEffect(() => mounted(), []);
+      return <button type="button">{activity}</button>;
+    };
+    const sections = sectionsOf(c);
+    sections.draw("quick-settings", "top", <Told />);
+    await panel(true);
+    const [element] = placed();
+    expect(element?.textContent).toBe("asleep");
+    c.activity = "active";
+    await act(async () => element?.querySelector("button")?.focus());
+    expect(element?.textContent).toBe("active");
+    expect(mounted).toHaveBeenCalledOnce();
+    sections.stop();
+    c.activity = "asleep";
+    await act(async () => holder.dispatchEvent(new Event("focusin", { bubbles: true })));
+    expect(placed()).toEqual([]);
+  });
+
   it("mount the node only while its tab shows, and anew at each showing", async () => {
     const c = client();
     const holder = tabPanel(2);
@@ -644,7 +674,7 @@ describe("the Quick Access sections", () => {
     expect(placed()).toEqual([]);
     const unheard = vi.spyOn(document, "removeEventListener");
     sections.stop();
-    expect(unheard.mock.calls.map(([name]) => name)).toEqual(["visibilitychange"]);
+    expect(unheard.mock.calls.map(([name]) => name)).toEqual(["focusin", "visibilitychange"]);
   });
 });
 

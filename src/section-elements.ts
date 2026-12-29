@@ -1,6 +1,7 @@
 // The elements a caller's nodes are drawn in among the client's own: made in the client's
 // document, put before the client's element a point names and drawn inside the point's gamepad
-// navigation from a root of the caller's. Every copy of the package marks its elements the same
+// navigation, and the contexts the client's own elements there receive, from a root of the
+// caller's. Every copy of the package marks its elements the same
 // way, so the ones at one place keep one order whoever put them there. An element of another
 // party's may sit among them: a section is in place while no element of the client's parts it from
 // its point.
@@ -16,11 +17,18 @@ export interface SectionRank {
   readonly arrival: number;
 }
 
+interface Provided {
+  readonly context: object;
+  readonly value: unknown;
+}
+
 /** A place in the client's document, for its current render. */
 export interface SectionPoint {
   readonly holder: Element;
   readonly before: Element | null;
-  readonly navigation: { readonly context: object; readonly value: object };
+  readonly navigation: Provided;
+  /** The contexts around the navigation, the nearest first. */
+  readonly contexts?: readonly Provided[];
 }
 
 /** What other parties did to a section: how many times in a row they moved it or took it out, when
@@ -45,7 +53,7 @@ export interface PlacedSection {
   readonly mark: string;
   readonly key: string;
   readonly pushes: Pushes;
-  drawn?: { readonly node: unknown; readonly value: object };
+  drawn?: { readonly node: unknown; readonly inside: readonly Provided[] };
 }
 
 export const newArrival = (): number => Date.now() + Math.random();
@@ -171,7 +179,7 @@ function spotIn(at: PlacedSection, point: SectionPoint, group: readonly Element[
 const PUSHES = 10;
 // Moves this close after one another, so many of them, are an exchange with something that never
 // touches the section itself; it counts as pushed.
-const CLOSE = 100;
+const CLOSE = 500;
 const MOVES = 200;
 
 const calmIn = (pushes: Pushes): number =>
@@ -244,11 +252,26 @@ function settle(at: PlacedSection, point: SectionPoint): void {
   move(at, holder, spot === at.element ? spot.nextElementSibling : spot);
 }
 
+function insideOf({ navigation, contexts = [] }: SectionPoint): Provided[] {
+  return [navigation, ...contexts.filter((one) => one.context !== navigation.context)];
+}
+
+const sameProvided = (one: readonly Provided[], other: readonly Provided[]): boolean =>
+  one.length === other.length &&
+  one.every(
+    ({ context, value }, i) => other[i]?.context === context && Object.is(other[i]?.value, value),
+  );
+
 function render(at: PlacedSection, point: SectionPoint, react: unknown, node: unknown): void {
-  const { context, value } = point.navigation;
-  if (at.drawn?.node === node && at.drawn?.value === value) return;
-  at.drawn = { node, value };
-  callOf(at.root, "render", callOf(react, "createElement", context, { value }, node));
+  const inside = insideOf(point);
+  const { drawn } = at;
+  if (drawn && drawn.node === node && sameProvided(drawn.inside, inside)) return;
+  at.drawn = { node, inside };
+  const provided = inside.reduce(
+    (within, { context, value }) => callOf(react, "createElement", context, { value }, within),
+    node,
+  );
+  callOf(at.root, "render", provided);
 }
 
 /** Puts a section at its point, in the order of its rank, and draws the node in it. */

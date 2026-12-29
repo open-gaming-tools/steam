@@ -946,6 +946,7 @@ interface QuickAccessAnchorPoint {
     readonly holder: Element;
     readonly before: Element | null;
     readonly navigation: QuickAccessNavigation;
+    readonly contexts: readonly QuickAccessContext[];
 }
 interface QuickAccessArea {
     readonly document: Document;
@@ -957,6 +958,10 @@ interface QuickAccessBox {
     element(): Element | null;
     panelDocument(): Document | null;
     measure(): QuickAccessMeasure | null;
+}
+interface QuickAccessContext {
+    readonly context: object;
+    readonly value: unknown;
 }
 interface QuickAccessMeasure {
     readonly shown: boolean;
@@ -1432,6 +1437,7 @@ export {
   QuickAccessAnchorPoint,
   QuickAccessArea,
   QuickAccessBox,
+  QuickAccessContext,
   QuickAccessMeasure,
   QuickAccessNavigation,
   QuickAccessSectionMiss,

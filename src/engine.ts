@@ -255,6 +255,7 @@ export {
   anchorPlaceOf,
   overlayLevelOf,
   tabContentOf,
+  contextsAbove,
   tabNavigationOf,
   tabRowsOf,
   panelRootOf,
