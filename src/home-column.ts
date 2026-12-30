@@ -5,7 +5,7 @@ import { callOf, itemsOf, memberOf } from "./client-reads";
 import type { HeldList } from "./client-router";
 import { isElementNode } from "./inspect";
 import { propsOf } from "./mounted";
-import { type QuickAccessNavigation, tabNavigationOf } from "./quick-access-tabs";
+import { type QuickAccessNavigation, contextsAbove, tabNavigationOf } from "./quick-access-tabs";
 import { type SectionPoint, isDrawnByClient } from "./section-elements";
 import { firstHostNode, recordOf, walk } from "./tree";
 
@@ -215,7 +215,7 @@ function spotOf(column: Element, place: HomePlace): Spot | null {
  */
 export function homePointOf(home: HomeColumn, place: HomePlace): SectionPoint | null {
   const spot = spotOf(home.column, place);
-  return spot && { ...spot, navigation: home.navigation };
+  return spot && { ...spot, navigation: home.navigation, contexts: contextsAbove(home.column) };
 }
 
 // How deep the column's navigation is read, and how many of its nodes.

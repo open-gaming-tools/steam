@@ -74,7 +74,7 @@ function Column({ shape, node }: { shape: HomeShape; node: NavigationNode }) {
   return shape.navigation ? h(Navigation.Provider, { value: node }, column) : column;
 }
 
-const Moves = React.createContext("/");
+export const Moves = React.createContext("/");
 
 class At extends React.Component<{ children?: React.ReactNode }, { at: string }> {
   state = { at: "/library" };

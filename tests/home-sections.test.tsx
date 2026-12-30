@@ -2,7 +2,7 @@ import { act, useContext, useEffect } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { type HomePlace, homeStopNear } from "../src/home-column";
 import { type HomeSections, homeSectionsOver } from "../src/home-sections";
-import { type HomeWorld, Navigation, homeWorld, settle } from "./home-stand-in";
+import { type HomeWorld, Moves, Navigation, homeWorld, settle } from "./home-stand-in";
 import { type Neighbor, beside, neighborIn, takingOut } from "./neighbor";
 
 const PLACES: readonly HomePlace[] = ["top", "before-recents", "after-recents", "end"];
@@ -169,6 +169,14 @@ describe("a node at a place of the Home", () => {
     await settle();
     expect(Array.from(column().children)).toEqual(blocks);
     expect(placed()).toEqual([]);
+  });
+
+  it("is drawn inside the contexts around the column too", async () => {
+    const { home } = await atHome();
+    const Path = () => <b>{useContext(Moves)}</b>;
+    home.draw("top", <Path />);
+    await settle();
+    expect(placed()[0]?.textContent).toBe("/library/home");
   });
 
   it("goes after the tabs in the column when their block has a height", async () => {
