@@ -20,11 +20,11 @@ import { containerRecordOf, recordOf, typesOf, walk } from "./tree";
 export type ReliedKind = "text" | "number" | "boolean" | "function" | "node" | "list";
 
 /**
- * What the client calls a relied prop with, one kind per argument: a flag, a number, the button
- * worked, or the event that tells it.
+ * What the client calls a relied prop with, one kind per argument: a flag, a number, the option
+ * chosen, the button worked, or the event that tells it.
  * @category Confirmation
  */
-export type CalledKind = "boolean" | "number" | "button" | "button-event";
+export type CalledKind = "boolean" | "number" | "option" | "button" | "button-event";
 
 /**
  * One row of the member table, as the confirmation reads it: the member's path and the props a

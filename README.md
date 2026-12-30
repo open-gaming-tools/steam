@@ -148,8 +148,35 @@ shows. A row still absent may join at any later read, and a read may take a mome
 | `focus.FocusTarget` | at the first read |
 | `focus.buttonCodes` | at the first read on a client build with a record; on any other, each as a hint of the client's confirms it. Under the client's names (`OK`, `CANCEL`, `DIR_UP`…) |
 | `controls.ToggleRow`, `controls.SliderRow`, `controls.ActionButton`, `controls.TextInput` | once the client has drawn one, as in the Quick Access panel's tabs |
-| `choice.PickerRow`, `text.RichText` | searched once a page that draws one has shown; not handed out yet |
-| `page.ControlGroup` | not on the builds read so far |
+| `controls.LabeledRow` | once the client has drawn a dozen of its rows, as the Home does |
+| `choice.PickerRow` | once a page of the client's with a drop-down list has shown, as the settings' System page |
+| `text.RichText` | searched once a page that draws one has shown; not handed out yet |
+| `page.ControlGroup` | not on the builds read so far: draw your own title over a group of rows |
+
+`choice.PickerRow` takes `rgOptions`, a list of `{ data, label }`, and the `data` of the one shown
+as `selectedOption`; `onChange` gets the option chosen. In the Quick Access panel two things differ.
+The panel is narrower than the row: with no `inlineWrap="shift-children-below"` its button overflows
+beside the label. And the client shows the list over the page, closing the panel and opening it
+again once the list ends, so a section there is mounted anew: keep the value outside the component.
+
+```tsx
+function Quality({ value, onQuality }: { value: string; onQuality: (value: string) => void }) {
+  const PickerRow = client.map.choice?.PickerRow;
+  const options = [
+    { data: "low", label: "Low" },
+    { data: "high", label: "High" },
+  ];
+  return PickerRow ? (
+    <PickerRow
+      label="Quality"
+      rgOptions={options}
+      selectedOption={value}
+      onChange={(option) => onQuality(String(option.data))}
+      inlineWrap="shift-children-below"
+    />
+  ) : null;
+}
+```
 
 The other members the package names are withheld: it holds no way to them that reading alone
 confirms. `dialogs.open`, `choice.openMenu` and `focus.moveTo` act on the client and stay out until a

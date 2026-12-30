@@ -17,10 +17,23 @@ export interface ClientButton {
   readonly is_repeat: boolean;
 }
 
+/**
+ * An option of the picker row's list, as given in `rgOptions` and as the client hands it back once
+ * chosen.
+ * @since 0.7.0
+ */
+export interface ClientOption {
+  /** What the option stands for; the row's `selectedOption` is the one shown. */
+  readonly data: unknown;
+  /** What the list shows. */
+  readonly label: unknown;
+}
+
 // What an argument of each kind holds.
 interface CalledValues {
   readonly boolean: boolean;
   readonly number: number;
+  readonly option: ClientOption;
   readonly button: ClientButton;
   readonly "button-event": CustomEvent<ClientButton>;
 }

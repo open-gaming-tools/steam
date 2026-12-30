@@ -216,10 +216,11 @@ type Called<Kinds> = (...args: [
     ...ArgumentsOf<Kinds>,
     ...unknown[]
 ]) => void;
-type CalledKind = "boolean" | "number" | "button" | "button-event";
+type CalledKind = "boolean" | "number" | "option" | "button" | "button-event";
 interface CalledValues {
     readonly boolean: boolean;
     readonly number: number;
+    readonly option: ClientOption;
     readonly button: ClientButton;
     readonly "button-event": CustomEvent<ClientButton>;
 }
@@ -335,6 +336,10 @@ interface ClientMountsReport {
 type ClientMountState = "waiting" | "mounted" | "taken" | "failed";
 interface ClientNewBadgeLook {
     readonly radius?: string;
+}
+interface ClientOption {
+    readonly data: unknown;
+    readonly label: unknown;
 }
 interface ClientPage {
     readonly path: string;
@@ -461,10 +466,11 @@ interface ClientUiMap {
         readonly unconfirmedCodes?: ButtonCodes;
     };
     readonly choice?: {
-        readonly PickerRow?: unknown;
+        readonly PickerRow?: Component<"choice.PickerRow">;
     };
     readonly controls?: {
         readonly ActionButton?: Component<"controls.ActionButton">;
+        readonly LabeledRow?: Component<"controls.LabeledRow">;
         readonly ToggleRow?: Component<"controls.ToggleRow">;
         readonly SliderRow?: Component<"controls.SliderRow">;
         readonly TextInput?: Component<"controls.TextInput">;
@@ -1159,12 +1165,25 @@ declare const RELIED_PROPS: readonly [
             readonly onChange: "function";
             readonly disabled: "boolean";
         };
+        readonly calls: {
+            readonly onChange: readonly [
+                "option"
+            ];
+        };
     },
     {
         readonly path: "controls.ActionButton";
         readonly props: {
             readonly onClick: "function";
             readonly disabled: "boolean";
+            readonly children: "node";
+        };
+    },
+    {
+        readonly path: "controls.LabeledRow";
+        readonly props: {
+            readonly label: "text";
+            readonly description: "text";
             readonly children: "node";
         };
     },
@@ -1433,6 +1452,7 @@ export {
   ClientMounts,
   ClientMountsReport,
   ClientNewBadgeLook,
+  ClientOption,
   ClientPage,
   ClientPageFrame,
   ClientPageState,

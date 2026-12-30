@@ -118,11 +118,22 @@ export interface ClientUiMap {
      */
     readonly unconfirmedCodes?: ButtonCodes;
   };
-  /** The picker row, once the reader hands it out. */
-  readonly choice?: { readonly PickerRow?: unknown };
-  /** The action button, the toggle row, the slider row and the text input. */
+  /** The picker row. */
+  readonly choice?: {
+    /**
+     * A row whose button opens a list of the client's. In a panel as narrow as the Quick Access
+     * give it `inlineWrap="shift-children-below"`, or the button overflows beside the label.
+     */
+    readonly PickerRow?: Component<"choice.PickerRow">;
+  };
+  /** The action button, the labeled row, the toggle row, the slider row and the text input. */
   readonly controls?: {
     readonly ActionButton?: Component<"controls.ActionButton">;
+    /**
+     * The client's own settings row, with a label, a description and content of yours beside them.
+     * @since 0.7.0
+     */
+    readonly LabeledRow?: Component<"controls.LabeledRow">;
     readonly ToggleRow?: Component<"controls.ToggleRow">;
     readonly SliderRow?: Component<"controls.SliderRow">;
     readonly TextInput?: Component<"controls.TextInput">;

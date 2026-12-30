@@ -30,6 +30,8 @@ describe("the map's members", () => {
     const ToggleRow = present(map.controls?.ToggleRow);
     const SliderRow = present(map.controls?.SliderRow);
     const TextInput = present(map.controls?.TextInput);
+    const LabeledRow = present(map.controls?.LabeledRow);
+    const PickerRow = present(map.choice?.PickerRow);
     const told: unknown[] = [];
 
     mounted.render(
@@ -60,6 +62,16 @@ describe("the map's members", () => {
           step={1}
           onChange={(value) => told.push(value + 1)}
         />
+        <LabeledRow label="Mine" description="A control of the caller's">
+          <em>mine</em>
+        </LabeledRow>
+        <PickerRow
+          label="Quality"
+          rgOptions={[{ data: "low", label: "Low" }]}
+          selectedOption="low"
+          onChange={({ data }) => told.push(data)}
+          inlineWrap="shift-children-below"
+        />
         <TextInput
           value="deck"
           placeholder="Name"
@@ -74,7 +86,9 @@ describe("the map's members", () => {
     React.act(() => button.dispatchEvent(new MouseEvent("click", { bubbles: true })));
     expect(button.textContent).toBe("Press");
     expect(told).toEqual(["pressed"]);
-    expect(drawn.querySelectorAll("[data-field]")).toHaveLength(2);
+    expect(drawn.querySelectorAll("[data-field]")).toHaveLength(4);
+    expect(drawn.querySelector("em")?.textContent).toBe("mine");
+    expect(drawn.querySelectorAll("[role=combobox]")).toHaveLength(1);
     expect(drawn.querySelectorAll("[role=slider]")).toHaveLength(1);
     expect(drawn.querySelector("input")).toMatchObject({
       value: "deck",
@@ -112,9 +126,9 @@ describe("the map's members", () => {
   it("stay unknown where the reader hands none out yet", async () => {
     mountClient(clientRows().all);
     const map = await readMap();
-    const PickerRow = map.choice?.PickerRow;
+    const ControlGroup = map.page?.ControlGroup;
 
     // @ts-expect-error not typed until the reader hands it out
-    expect(() => <PickerRow />).not.toThrow();
+    expect(() => <ControlGroup />).not.toThrow();
   });
 });

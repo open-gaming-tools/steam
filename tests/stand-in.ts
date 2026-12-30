@@ -183,6 +183,23 @@ export function clientRows(options: RowsOptions = {}) {
     return h("div", null, h("div", null, props.title as Children), props.children as Children);
   };
 
+  // The row the client draws every setting in: it takes a ref beside its props, and what it
+  // receives changes from one record to the next.
+  const RowBody = (props: Props) =>
+    h(
+      "div",
+      { "data-field": "" },
+      h("div", null, props.label as Children, props.description as Children),
+      props.children as Children,
+    );
+  const FieldRow = (props: Props, _ref?: unknown) => {
+    rendered();
+    return h(RowBody, props);
+  };
+  const fields = Array.from({ length: 12 }, (_, at) =>
+    h(FieldRow as React.FC<Props>, at % 2 ? { key: at, label: "f" } : { key: at, children: "f" }),
+  );
+
   const noop = () => undefined;
   const options3 = [
     { data: 1, label: "a" },
@@ -204,6 +221,7 @@ export function clientRows(options: RowsOptions = {}) {
     input: h(TextInput, { key: "input", value: "", onChange: noop }),
     text: h(RichText, { key: "text", text: "[p]notes[/p]" }),
     group: h(ControlGroup, { key: "group", title: "group" }, h(Plain, null)),
+    fields: h("div", { key: "fields" }, fields),
   };
 
   return {
@@ -211,6 +229,7 @@ export function clientRows(options: RowsOptions = {}) {
     SliderRow,
     PickerRow,
     ActionButton,
+    LabeledRow: FieldRow,
     TextInput,
     RichText,
     ControlGroup,

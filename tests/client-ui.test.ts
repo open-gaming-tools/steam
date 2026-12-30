@@ -54,6 +54,7 @@ const EVERY_MEMBER = [
   "focus.buttonCodes",
   "choice.PickerRow",
   "controls.ActionButton",
+  "controls.LabeledRow",
   "controls.ToggleRow",
   "controls.SliderRow",
   "controls.TextInput",
@@ -82,6 +83,7 @@ describe("the reader", () => {
     expect(client.map.focus?.FocusTarget).toBe(FocusTarget);
     expect(client.map.controls).toEqual({
       ActionButton: rows.ActionButton,
+      LabeledRow: rows.LabeledRow,
       ToggleRow: rows.ToggleRow,
       SliderRow: rows.SliderRow,
       TextInput: rows.TextInput,
@@ -176,7 +178,19 @@ describe("the reader", () => {
       expect(lineOf(client, path)).toMatchObject({ found: false, reason: "several-candidates" });
       expect(lineOf(client, path).detail).toContain("2 candidates");
     }
-    expect(client.map.controls).toEqual({ ActionButton: rows.ActionButton });
+    expect(client.map.controls).toEqual({
+      ActionButton: rows.ActionButton,
+      LabeledRow: rows.LabeledRow,
+    });
+  });
+
+  it("tells the labeled row from another type of its shape mounted as often", async () => {
+    const rows = clientRows();
+    const Tile = (_props: unknown, _ref?: unknown) => h(Plain, null, "tile");
+    mountClient([...rows.all, ...repeated(Tile, 20, "tile")]);
+    const client = reader();
+    await client.read();
+    expect(client.map.controls?.LabeledRow).toBe(rows.LabeledRow);
   });
 
   it("leaves a member out when its output no longer shows a relied prop", async () => {
@@ -206,7 +220,9 @@ describe("the reader", () => {
     expect(found(client)).toEqual([
       "focus.FocusTarget",
       "focus.buttonCodes",
+      "choice.PickerRow",
       "controls.ActionButton",
+      "controls.LabeledRow",
       "controls.ToggleRow",
       "controls.SliderRow",
       "controls.TextInput",
@@ -218,9 +234,14 @@ describe("the reader", () => {
         "1797911173",
         "1798075442",
       ]);
-    const picker = lineOf(client, "choice.PickerRow");
-    expect(picker).toMatchObject({ reason: "unverified", readsLeft: 0, verifiedBuilds: [] });
-    expect(picker.detail).toContain("1 of 2 types that passed");
+    expect(lineOf(client, "choice.PickerRow").detail).toContain("1 of 2 types that passed");
+    for (const path of ["choice.PickerRow", "controls.LabeledRow"])
+      expect(lineOf(client, path).verifiedBuilds).toEqual(["1798075442"]);
+    expect(lineOf(client, "page.ControlGroup")).toMatchObject({
+      reason: "unverified",
+      readsLeft: 0,
+      verifiedBuilds: [],
+    });
     expect(lineOf(client, "text.RichText").reason).toBe("unverified");
     await client.read();
     expect(client.report().reads).toBe(1);
@@ -281,7 +302,7 @@ describe("the reader", () => {
       record.memoizedProps = kept[at];
     });
 
-    expect(found(client)).toEqual(EVERY_MEMBER.slice(0, 4));
+    expect(found(client)).toEqual(EVERY_MEMBER.slice(0, 5));
     expect(client.map.focus?.FocusTarget).toBe(FocusTarget);
     expect(lineOf(client, "controls.ToggleRow").reason).toBe("not-read");
     await client.read();
@@ -456,7 +477,6 @@ describe("the reader", () => {
       "choice.ActionMenu",
       "choice.ActionMenuItem",
       "choice.Picker",
-      "controls.LabeledRow",
       "page.ContentArea",
       "page.TabStrip",
       "feedback.LoadingIndicator",
