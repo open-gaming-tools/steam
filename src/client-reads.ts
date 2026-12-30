@@ -58,6 +58,17 @@ export function listIn(value: unknown): unknown[] | undefined {
   return Array.isArray(value) || offers(value, "values") ? itemsOf(value) : undefined;
 }
 
+/** The members of a list read to its end; undefined when the value is no list or the read fails. */
+export function wholeListOf(value: unknown): unknown[] | undefined {
+  const members = Array.isArray(value) ? value : callOf(value, "values");
+  if (!isHolder(members)) return undefined;
+  try {
+    return [...(members as Iterable<unknown>)];
+  } catch {
+    return undefined;
+  }
+}
+
 /** The members that hold a value, as an object without the others, frozen. */
 export function held<T extends object>(fields: T): T {
   const kept = Object.entries(fields).filter(([, value]) => value !== undefined);
@@ -201,7 +212,43 @@ export function noticesOver<T>(start: (tell: (value: T) => void) => readonly Reg
       if (anew && made.length > 0) registered?.();
       return () => leave(listener);
     },
+    /** Registers for the listeners there are, when the client had nothing to register with before. */
+    retry(): void {
+      if (listeners.size > 0 && made?.length === 0) made = start(tell);
+    },
     /** How many registrations are live now. */
     live: () => made?.length ?? 0,
+  };
+}
+
+/** What a registration left, as a source of `changesOver` answers it. */
+export const madeOf = (made: Registration | undefined): Registration[] => (made ? [made] : []);
+
+/**
+ * The listeners of a value that is read rather than told. Each source registers with something that
+ * may say the value moved, and is given the check to call then; the value reaches the listeners
+ * only when it differs from the one before. The last listener out ends every source that can be
+ * ended, whatever the client keeps of the others, and the first one back starts from the value as
+ * it is then.
+ */
+export function changesOver<T>(
+  read: () => T,
+  sources: readonly ((check: () => void) => readonly Registration[])[],
+) {
+  const told = sources.map((start) => noticesOver<void>((tell) => start(() => tell())));
+  const notices = noticesOver<T>((tell) => {
+    let last = read();
+    const check = () => {
+      const now = read();
+      if (now === last) return;
+      last = now;
+      tell(now);
+    };
+    return told.map((source) => ({ removable: true, off: source.subscribe(check) }));
+  });
+  return {
+    subscribe: (listener: (value: T) => void) => notices.subscribe(listener),
+    /** Whether someone listens and a source is followed for them. */
+    live: () => notices.live() > 0 && told.some((source) => source.live() > 0),
   };
 }

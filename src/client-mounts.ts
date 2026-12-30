@@ -1,9 +1,10 @@
 // Components of the caller's kept mounted in the client's main tree. Each one is an element put at
-// the end of the list the mount root draws, the record farthest above the router that draws its
-// props' children and renders again on its own, and is drawn there inside a boundary with the
-// caller's React. From there a component can carry portals to elements of the client's in any of
-// its documents. The keeper puts the element back when the client makes the list anew. Copies of
-// the package read each other's marks: a newer mount with the same name takes it from an older one.
+// the end of the list a mount root draws, a record above the router that draws its props' children
+// and renders again on its own, and is drawn there inside a boundary with the caller's React. From
+// there a component can carry portals to elements of the client's in any of its documents. When the
+// client makes the list anew the element enters again, in the mount root whose list was made anew
+// the fewest times, the farthest from the router among equals. Copies of the package read each
+// other's marks in every mount root: a newer mount with the same name takes it from an older one.
 import { type Drawing, drawingOf } from "./client-drawing";
 import { memberOf, quietly } from "./client-reads";
 import {
@@ -12,8 +13,8 @@ import {
   type Rank,
   asRank,
   keeperOver,
-  mountRootAbove,
   mountRootAgain,
+  mountRootsAbove,
   ranksAfter,
   routerIn,
   takeOutWhere,
@@ -104,8 +105,17 @@ interface Entry {
   removed: boolean;
 }
 
+// The mount roots of the last search, farthest from the router first, the one in use, and how many
+// times the client made the list of each anew.
+interface Roots {
+  all: readonly HeldList[];
+  at: number;
+  readonly remade: number[];
+}
+
 interface State {
   readonly deps: ClientMountsDeps;
+  readonly roots: Roots;
   readonly drawing: Drawing | null;
   readonly entries: Entry[];
   readonly listeners: Set<() => void>;
@@ -159,10 +169,16 @@ const newerIn = (e: Entry, marks: readonly (MountMark | undefined)[]): boolean =
     (mark) => mark && mark !== e.mark && mark.name === e.name && ranksAfter(mark.rank, e.mark.rank),
   );
 
-function applyMount(held: HeldList, e: Entry): boolean {
+const marksIn = (roots: readonly HeldList[]) => roots.flatMap((root) => root.list.map(mountMarkOf));
+
+// The lists of the other mount roots as they are now, where another copy may keep the same name.
+const othersOf = ({ all, at }: Roots): HeldList[] =>
+  all.flatMap((root, place) => (place === at ? [] : (mountRootAgain(root) ?? [])));
+
+function applyMount(held: HeldList, e: Entry, elsewhere: ReturnType<typeof marksIn>): boolean {
   const marks = held.list.map(mountMarkOf);
   const mine = (element: unknown) => mountMarkOf(element) === e.mark;
-  e.taken = !e.removed && newerIn(e, marks);
+  e.taken = !e.removed && newerIn(e, [...marks, ...elsewhere]);
   e.placed = !e.taken && !e.removed;
   if (!e.placed) return takeOutWhere(held.list, mine);
   if (marks.includes(e.mark)) return false;
@@ -188,16 +204,40 @@ function tellChanges(s: State): void {
 function apply(s: State, held: HeldList | null): boolean {
   const live = s.entries.filter((one) => !one.inert);
   if (!held) for (const e of live) [e.placed, e.taken] = [false, false];
-  const changed = held ? live.map((e) => applyMount(held, e)).includes(true) : false;
+  const elsewhere = marksIn(othersOf(s.roots));
+  const changed = held ? live.map((e) => applyMount(held, e, elsewhere)).includes(true) : false;
   purge(s);
   tellChanges(s);
   return changed;
 }
 
-// The mount root lies above the client's router, so the router is looked for first.
-function findRoot(deps: ClientMountsDeps): HeldList | null {
+// The farthest of the mount roots whose list was made anew the fewest times.
+function steadiest({ all, remade }: Roots): number {
+  const counts = all.map((_, place) => remade[place] ?? 0);
+  return Math.max(0, counts.indexOf(Math.min(...counts)));
+}
+
+// The mount roots lie above the client's router, so the router is looked for first.
+function findRoot(deps: ClientMountsDeps, roots: Roots): HeldList | null {
   const router = routerIn({ document: deps.document, main: deps.main() });
-  return router && mountRootAbove(router);
+  roots.all = router ? mountRootsAbove(router) : [];
+  roots.at = steadiest(roots);
+  return roots.all[roots.at] ?? null;
+}
+
+const isRemade = (root: HeldList): boolean => {
+  const now = mountRootAgain(root);
+  return now !== null && now.list !== root.list;
+};
+
+// Nothing for a list made anew: the mounts have left with the old one, so the place is chosen
+// again. A record the client renders anew makes the lists below it anew too, so each is looked at.
+function sameRoot(held: HeldList, roots: Roots): HeldList | null {
+  if (!isRemade(held)) return mountRootAgain(held);
+  roots.all.forEach((root, place) => {
+    if (isRemade(root)) roots.remade[place] = (roots.remade[place] ?? 0) + 1;
+  });
+  return null;
 }
 
 const attempt = (s: State): void => quietly(() => s.keeper.settle());
@@ -256,8 +296,10 @@ function report(s: State): ClientMountsReport {
  * @category Client mounts
  */
 export function clientMountsOver(deps: ClientMountsDeps): ClientMounts {
+  const roots: Roots = { all: [], at: 0, remade: [] };
   const s = {
     deps,
+    roots,
     drawing: drawingOf(deps.react),
     entries: [],
     listeners: new Set(),
@@ -266,8 +308,8 @@ export function clientMountsOver(deps: ClientMountsDeps): ClientMounts {
   } as unknown as State;
   s.keeper = keeperOver({
     document: deps.document,
-    find: () => findRoot(deps),
-    refresh: mountRootAgain,
+    find: () => findRoot(deps, roots),
+    refresh: (held) => sameRoot(held, roots),
     apply: (held) => apply(s, held),
     active: () => s.entries.some((e) => !e.inert),
     follow: deps.follow,

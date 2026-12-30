@@ -1,16 +1,25 @@
 // The client's class names by its own keys, in groups the package names: for drawing pieces that
 // take the client's look, and for telling which of the client's pieces a class stands for. A group
 // comes from the class maps the caller gives, or from the names recorded for the client's builds,
-// once the page's own stylesheets hold them.
+// once the page's own stylesheets hold them. The controller's focus is a group of its own: its two
+// names are the client's in every build, under no key of the client's.
 import { type ClassMap, classMapsOf, holdsKeys } from "./class-maps";
+import { type Registration, noticesOver } from "./client-reads";
 import type { VerifiedBuild } from "./criteria";
+import { readAfterChanges } from "./sheet-changes";
 import { namedInSheets } from "./stylesheets";
 
 /**
- * The groups of the client's classes the package names.
+ * The groups of the client's classes the package names; `focus` since 0.7.0.
  * @since 0.4.0
  */
-export type ClassGroupName = "libraryItem" | "gameRow" | "settingRow" | "toggle" | "dialogButton";
+export type ClassGroupName =
+  | "libraryItem"
+  | "gameRow"
+  | "settingRow"
+  | "toggle"
+  | "dialogButton"
+  | "focus";
 
 /**
  * Why a group is not handed out: no map holds its keys, more than one does with other names, or
@@ -47,6 +56,13 @@ export interface ClientClasses {
   className(group: ClassGroupName, key: string): string | undefined;
   /** The group and key a class name in the client now stands for, among the groups found. */
   keyOf(className: string): { readonly group: ClassGroupName; readonly key: string } | undefined;
+  /**
+   * Tells `listener` each time a group that was missing is found, after the document's stylesheets
+   * change; answers the remover. The document is followed only while someone listens and a group is
+   * missing.
+   * @since 0.7.0
+   */
+  subscribe(listener: () => void): () => void;
   /** What the reader finds now. */
   report(): ClientClassesReport;
 }
@@ -62,6 +78,8 @@ export interface ClassesDeps {
   readonly document: Document | null;
   /** The names recorded per build; the package's own by default. */
   readonly recorded?: readonly RecordedClasses[];
+  /** Calls a task after the current one; without it no missing group is followed. */
+  readonly later?: (task: () => void) => void;
 }
 
 /**
@@ -77,7 +95,7 @@ export interface RecordedClasses {
 
 /**
  * Each group, with the keys that tell its map from the client's others: the map of a group is the
- * one that holds them all.
+ * one that holds them all. No map holds `focus`.
  * @category Classes
  */
 export const CLASS_GROUPS: Readonly<Record<ClassGroupName, readonly string[]>> = Object.freeze({
@@ -86,6 +104,14 @@ export const CLASS_GROUPS: Readonly<Record<ClassGroupName, readonly string[]>> =
   settingRow: Object.freeze(["Field", "FieldLabel", "FieldDescription"]),
   toggle: Object.freeze(["Toggle", "ToggleRail", "ToggleSwitch"]),
   dialogButton: Object.freeze(["Button"]),
+  focus: Object.freeze(["focused"]),
+});
+
+// What the client's navigation puts on the element with the controller's focus, and on each
+// focusable element around it.
+const FOCUS_CLASSES: Readonly<Record<string, string>> = Object.freeze({
+  focused: "gpfocus",
+  within: "gpfocuswithin",
 });
 
 /**
@@ -98,6 +124,8 @@ export const RECORDED_CLASSES: readonly RecordedClasses[] = Object.freeze([
       { build: "1797291921" },
       { build: "1797451042" },
       { build: "1797808375" },
+      { build: "1797911173" },
+      { build: "1798075442" },
     ]),
     groups: Object.freeze({
       libraryItem: Object.freeze({
@@ -135,7 +163,11 @@ export const RECORDED_CLASSES: readonly RecordedClasses[] = Object.freeze([
   }),
   // The client gives these under no key of its own: they keep the keys of its earlier builds.
   Object.freeze({
-    builds: Object.freeze([{ build: "1797451042" }]),
+    builds: Object.freeze([
+      { build: "1797451042" },
+      { build: "1797911173" },
+      { build: "1798075442" },
+    ]),
     groups: Object.freeze({
       settingRow: Object.freeze({
         Field: "kwxrGJQL5-4-",
@@ -164,7 +196,7 @@ const sameNames = (a: ClassMap, b: ClassMap) =>
   JSON.stringify(a.classes) === JSON.stringify(b.classes);
 
 function fromMaps(maps: readonly ClassMap[], name: ClassGroupName): GroupRead {
-  const holding = maps.filter((map) => holdsKeys(map, CLASS_GROUPS[name]));
+  const holding = name === "focus" ? [] : maps.filter((map) => holdsKeys(map, CLASS_GROUPS[name]));
   const [first] = holding;
   if (first === undefined) return { miss: "not-found" };
   if (!holding.every((map) => sameNames(map, first))) return { miss: "ambiguous" };
@@ -181,7 +213,9 @@ function givenMaps(deps: ClassesDeps): Iterable<unknown> {
 }
 
 const recordedFor = (deps: ClassesDeps, name: ClassGroupName) =>
-  (deps.recorded ?? RECORDED_CLASSES).map((record) => record.groups[name]).find(Boolean);
+  name === "focus"
+    ? FOCUS_CLASSES
+    : (deps.recorded ?? RECORDED_CLASSES).map((record) => record.groups[name]).find(Boolean);
 
 // The names of the group's own keys stand for the rest: some classes have no rule of their own.
 function fromRecord(deps: ClassesDeps, name: ClassGroupName) {
@@ -196,6 +230,16 @@ function fromRecord(deps: ClassesDeps, name: ClassGroupName) {
 // Names recorded stand in for maps that hold none; maps that disagree stay the reason.
 const orRecorded = (given: { miss: ClassGroupMiss }, recorded: GroupRead): GroupRead =>
   "miss" in recorded && given.miss === "ambiguous" ? given : recorded;
+
+// Reads after each change of the document's stylesheets, until one read says it is done.
+function followUntil({ document, later }: ClassesDeps, done: () => boolean): Registration[] {
+  if (!document || !later) return [];
+  const read = () => {
+    if (done()) for (const one of following) one.off();
+  };
+  const following = readAfterChanges(document, read, later);
+  return following;
+}
 
 /**
  * The reader of the client's classes, over what it is given.
@@ -221,6 +265,19 @@ export function classesOver(deps: ClassesDeps): ClientClasses {
     return groups;
   }
 
+  const complete = () => found.size === GROUP_NAMES.length;
+  const notices = noticesOver<void>((tell) => {
+    read();
+    let told = found.size;
+    const readMissing = () => {
+      read();
+      if (found.size > told) tell();
+      told = found.size;
+      return complete();
+    };
+    return complete() ? [] : followUntil(deps, readMissing);
+  });
+
   const namesOf = (name: ClassGroupName) => {
     const group = read().get(name);
     return group && "names" in group ? group.names : undefined;
@@ -242,6 +299,7 @@ export function classesOver(deps: ClassesDeps): ClientClasses {
           .find(([, one]) => one) ?? [];
       return group && key ? Object.freeze({ group, key }) : undefined;
     },
+    subscribe: (listener) => notices.subscribe(() => listener()),
     report: () => {
       const groups = read();
       const lines = GROUP_NAMES.map((name) => {

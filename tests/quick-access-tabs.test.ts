@@ -1,3 +1,4 @@
+import { createContext, createElement } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { type ClientPlaces, PLACES_READ_ALONE, placesOver } from "../src/client-places";
 import type { CriteriaRecord } from "../src/criteria";
@@ -6,6 +7,7 @@ import { GAME_MENU_RECORD } from "../src/game-menu";
 import { PANEL_ROOT_RECORD } from "../src/quick-access";
 import {
   anchorPlaceOf,
+  contextsAbove,
   QUICK_ACCESS_TABS_RECORD,
   type QuickAccessAnchorPoint,
   type QuickAccessTabRows,
@@ -54,9 +56,10 @@ describe("the Quick Access tabs", () => {
     mountClient(quickAccessPanel().draw({ mounted: [5] }));
     const published = placesOver({ scope: scopeOver() });
     await published.read();
-    expect(PLACES_READ_ALONE.quickAccessTabs).toEqual([{ build: "1797035034" }]);
+    const builds = ["1797035034", "1797911173", "1798075442"];
+    expect(PLACES_READ_ALONE.quickAccessTabs.map((one) => one.build)).toEqual(builds);
     expect(published.quickAccessTabs).not.toBeNull();
-    expect(tabsLine(published)).toMatchObject({ found: true, verifiedBuilds: ["1797035034"] });
+    expect(tabsLine(published)).toMatchObject({ found: true, verifiedBuilds: builds });
     expect(validateCriteriaRecord(QUICK_ACCESS_TABS_RECORD)).toEqual([]);
 
     const unverified = placesOver({
@@ -162,6 +165,26 @@ describe("the Quick Access tabs", () => {
     expect(after.before).toBe(level.nextElementSibling);
     expect(after.navigation.value).toBe(top.navigation.value);
     expect(after.navigation.context).toBe(top.navigation.context);
+    expect(top.contexts).toContainEqual(top.navigation);
+    expect(new Set(top.contexts.map((one) => one.context)).size).toBe(top.contexts.length);
+  });
+
+  it("gives the contexts above an element, the nearest value of each first", () => {
+    const Window = createContext("none");
+    const Tree = createContext("none");
+    const inner = createElement(Tree.Provider, { value: "panel" }, createElement("p"));
+    const { container } = mountClient(
+      createElement(
+        Tree.Provider,
+        { value: "main" },
+        createElement(Window.Provider, { value: "deck" }, inner),
+      ),
+    );
+    const contexts = contextsAbove(container.querySelector("p") as Element);
+    expect(contexts.filter(({ context }) => context === Window || context === Tree)).toEqual([
+      { context: Tree, value: "panel" },
+      { context: Window, value: "deck" },
+    ]);
   });
 
   it("takes no section of any copy for a row, and puts the top point at the client's first", async () => {

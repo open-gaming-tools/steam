@@ -9,6 +9,7 @@ import {
   FocusTarget,
   Plain,
   Shell,
+  USER_AGENT,
   agentOf,
   clientRows,
   isPluginRoot,
@@ -53,6 +54,7 @@ const EVERY_MEMBER = [
   "focus.buttonCodes",
   "choice.PickerRow",
   "controls.ActionButton",
+  "controls.LabeledRow",
   "controls.ToggleRow",
   "controls.SliderRow",
   "controls.TextInput",
@@ -81,6 +83,7 @@ describe("the reader", () => {
     expect(client.map.focus?.FocusTarget).toBe(FocusTarget);
     expect(client.map.controls).toEqual({
       ActionButton: rows.ActionButton,
+      LabeledRow: rows.LabeledRow,
       ToggleRow: rows.ToggleRow,
       SliderRow: rows.SliderRow,
       TextInput: rows.TextInput,
@@ -94,6 +97,7 @@ describe("the reader", () => {
     expect(rows.touched).toEqual([]);
     expect(report).toMatchObject({
       build: BUILD,
+      buildFrom: "user-agent",
       unnamedBuild: false,
       clientsReact: true,
       reads: 1,
@@ -174,7 +178,19 @@ describe("the reader", () => {
       expect(lineOf(client, path)).toMatchObject({ found: false, reason: "several-candidates" });
       expect(lineOf(client, path).detail).toContain("2 candidates");
     }
-    expect(client.map.controls).toEqual({ ActionButton: rows.ActionButton });
+    expect(client.map.controls).toEqual({
+      ActionButton: rows.ActionButton,
+      LabeledRow: rows.LabeledRow,
+    });
+  });
+
+  it("tells the labeled row from another type of its shape mounted as often", async () => {
+    const rows = clientRows();
+    const Tile = (_props: unknown, _ref?: unknown) => h(Plain, null, "tile");
+    mountClient([...rows.all, ...repeated(Tile, 20, "tile")]);
+    const client = reader();
+    await client.read();
+    expect(client.map.controls?.LabeledRow).toBe(rows.LabeledRow);
   });
 
   it("leaves a member out when its output no longer shows a relied prop", async () => {
@@ -204,7 +220,9 @@ describe("the reader", () => {
     expect(found(client)).toEqual([
       "focus.FocusTarget",
       "focus.buttonCodes",
+      "choice.PickerRow",
       "controls.ActionButton",
+      "controls.LabeledRow",
       "controls.ToggleRow",
       "controls.SliderRow",
       "controls.TextInput",
@@ -214,10 +232,16 @@ describe("the reader", () => {
         "1795567705",
         "1797808375",
         "1797911173",
+        "1798075442",
       ]);
-    const picker = lineOf(client, "choice.PickerRow");
-    expect(picker).toMatchObject({ reason: "unverified", readsLeft: 0, verifiedBuilds: [] });
-    expect(picker.detail).toContain("1 of 2 types that passed");
+    expect(lineOf(client, "choice.PickerRow").detail).toContain("1 of 2 types that passed");
+    for (const path of ["choice.PickerRow", "controls.LabeledRow"])
+      expect(lineOf(client, path).verifiedBuilds).toEqual(["1798075442"]);
+    expect(lineOf(client, "page.ControlGroup")).toMatchObject({
+      reason: "unverified",
+      readsLeft: 0,
+      verifiedBuilds: [],
+    });
     expect(lineOf(client, "text.RichText").reason).toBe("unverified");
     await client.read();
     expect(client.report().reads).toBe(1);
@@ -278,7 +302,7 @@ describe("the reader", () => {
       record.memoizedProps = kept[at];
     });
 
-    expect(found(client)).toEqual(EVERY_MEMBER.slice(0, 4));
+    expect(found(client)).toEqual(EVERY_MEMBER.slice(0, 5));
     expect(client.map.focus?.FocusTarget).toBe(FocusTarget);
     expect(lineOf(client, "controls.ToggleRow").reason).toBe("not-read");
     await client.read();
@@ -294,11 +318,15 @@ describe("the reader", () => {
     expect(report.members.map((line) => line.reason)).toEqual(report.members.map(() => "not-read"));
   });
 
-  it("finds a member once the client mounts its place, within nine searches", async () => {
+  it("finds a member once the client mounts its place, and gives up one it never hands out", async () => {
     const rows = clientRows();
     const mounted = mountClient([rows.places.toggle]);
     const scope = scopeOver();
-    const client = reader({ scope });
+    const kept = ["focus.FocusTarget", "controls.ToggleRow", "controls.SliderRow"];
+    const records = verifiedRecords().map((record) =>
+      kept.includes(record.capability) ? record : { ...record, verified: [] },
+    );
+    const client = reader({ scope, records });
     const changes = vi.fn();
     client.subscribe(changes);
 
@@ -315,13 +343,51 @@ describe("the reader", () => {
     expect(changes).toHaveBeenCalledTimes(2);
 
     for (let i = 0; i < 12; i++) await client.read();
-    expect(lineOf(client, "text.RichText")).toMatchObject({ reason: "not-found", readsLeft: 0 });
+    expect(lineOf(client, "text.RichText")).toMatchObject({
+      reason: "not-found",
+      readsLeft: 0,
+      canJoin: false,
+    });
     // The first read and eight more, then none.
     expect(client.report().reads).toBe(9);
     const before = scope.scheduled();
     await client.read();
     expect(scope.scheduled()).toBe(before);
     expect(changes).toHaveBeenCalledTimes(2);
+  });
+
+  it("finds a row the client first draws once no read is left, at the next one asked for", async () => {
+    const rows = clientRows();
+    const mounted = mountClient(null);
+    let now = 0;
+    const waits: { ms: number; task: () => void }[] = [];
+    const after = (ms: number, task: () => void) => {
+      waits.push({ ms, task });
+      return () => {};
+    };
+    const client = reader({ scope: scopeOver(USER_AGENT, () => now), after });
+    for (let asked = 0; asked < 9; asked++) await client.read();
+    expect(client.map.controls).toBeUndefined();
+    expect(lineOf(client, "controls.ToggleRow")).toMatchObject({ readsLeft: 0, canJoin: true });
+
+    // With nobody asking, nothing is looked for.
+    const scheduled = waits.length;
+    now += 3_600_000;
+    expect([client.report().reads, waits.length]).toEqual([9, scheduled]);
+    await client.read();
+    expect(client.report().reads).toBe(10);
+
+    mounted.render(rows.places.toggle);
+    now += 500;
+    const changes = vi.fn();
+    client.subscribe(changes);
+    const asked = client.read();
+    expect(waits.map(({ ms }) => ms)).toEqual([1_500]);
+    now += 1_500;
+    waits[0]?.task();
+    await asked;
+    expect(client.map.controls?.ToggleRow).toBe(rows.ToggleRow);
+    expect(changes).toHaveBeenCalledOnce();
   });
 
   it("joins a request to the read under way", async () => {
@@ -358,7 +424,7 @@ describe("the reader", () => {
     });
   });
 
-  it("hands the recorded button codes out only on a build its record names", async () => {
+  it("confirms the button codes on a build with a record, and none on another by itself", async () => {
     mountClient(null);
     const named = reader();
     await named.read();
@@ -372,8 +438,13 @@ describe("the reader", () => {
       expect(lineOf(other, "focus.buttonCodes")).toMatchObject({
         found: false,
         reason: "unconfirmed-build",
-        readsLeft: 0,
+        detail: build
+          ? "0 of the 5 controls with a hint tied"
+          : "the client has not told its build",
+        readsLeft: 8,
+        canJoin: true,
       });
+      expect(other.map.focus?.buttonCodes).toBeUndefined();
       expect(report).toMatchObject({ build, unnamedBuild: true });
       // The components are read on a build no record names.
       expect(other.map.focus?.FocusTarget).toBe(FocusTarget);
@@ -383,10 +454,13 @@ describe("the reader", () => {
   it("takes the build from the system's details when the user agent names none", async () => {
     mountClient(null);
     const unnamed = "Mozilla/5.0 (X11; Linux x86_64; Valve Steam Client/default/0) Chrome/126.0";
-    const system = () => ({ steamVersion: Number(BUILD), osVariantId: "steamdeck" });
+    let answered = false;
+    const details = { steamVersion: Number(BUILD), osVariantId: "steamdeck" };
+    const system = () => (answered ? details : undefined);
     const client = reader({ scope: { ...scopeOver(unnamed), system } });
-    const report = await client.read();
-    expect(report).toMatchObject({ build: BUILD });
+    expect(await client.read()).toMatchObject({ build: null, buildFrom: "none" });
+    answered = true;
+    expect(await client.read()).toMatchObject({ build: BUILD, buildFrom: "system" });
     expect(client.map.focus?.buttonCodes).toEqual(RECORDED_CODES);
   });
 
@@ -403,7 +477,6 @@ describe("the reader", () => {
       "choice.ActionMenu",
       "choice.ActionMenuItem",
       "choice.Picker",
-      "controls.LabeledRow",
       "page.ContentArea",
       "page.TabStrip",
       "feedback.LoadingIndicator",
@@ -420,7 +493,8 @@ describe("the reader", () => {
     const confirmed = MEMBER_RECORDS.flatMap((record) =>
       record.confirm.by === "relied-props" ? [record.confirm.member] : [],
     );
-    expect(RELIED_PROPS.map((row) => row.path)).toEqual(confirmed);
+    // The focus target's row only types it.
+    expect(RELIED_PROPS.map((row) => row.path)).toEqual(["focus.FocusTarget", ...confirmed]);
   });
 
   it("takes a member reported failed off the map for good", async () => {

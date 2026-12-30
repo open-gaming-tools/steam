@@ -13,6 +13,7 @@ export {
   appDetailsOver,
 } from "./app-details";
 export { appIdOf, isAppId } from "./app-id";
+export { type AppLanguagesDeps, appLanguagesOf, appLanguagesOver } from "./app-languages";
 export { launchApp, offersLaunch } from "./app-launch";
 export { lifetimeOf } from "./app-lifecycle";
 export { type AppStoreDeps, achievementsOf, appOverviewOf, appStoreOver } from "./app-store";
@@ -21,6 +22,7 @@ export { clientBuildOf } from "./build";
 export {
   type ButtonCodes,
   type ButtonName,
+  type CodesBuild,
   RECORDED_CODES,
   buttonCodesFrom,
 } from "./button-codes";
@@ -33,7 +35,14 @@ export {
   type RecordedClasses,
   classesOver,
 } from "./client-classes";
-export { type ClientLookDeps, followStylesheets, lookOver } from "./client-look";
+export {
+  CLIENT_LANGUAGES,
+  type ClientLocaleDeps,
+  clientLocaleOver,
+  platformTimeZone,
+} from "./client-locale";
+export { type ClientLookDeps, lookOver } from "./client-look";
+export { followStylesheets } from "./sheet-changes";
 export { type BoundaryProps, type Drawing, drawingOf } from "./client-drawing";
 export { CLIENT_MOUNT_MARK, type ClientMountsDeps, clientMountsOver } from "./client-mounts";
 export {
@@ -46,6 +55,7 @@ export {
 } from "./client-pages";
 export { PLACES_READ_ALONE, type PlacesDeps, boxRootOf, placesOver } from "./client-places";
 export { type ClientReactDeps, clientReactOver } from "./client-react";
+export { GAME_LANGUAGES } from "./game-languages";
 export {
   type HeldList,
   type Keeper,
@@ -53,6 +63,7 @@ export {
   type RouterSearch,
   keeperOver,
   mountRootAbove,
+  mountRootsAbove,
   routerIn,
 } from "./client-router";
 export {
@@ -66,6 +77,20 @@ export {
 export { type ClientTextsDeps, clientTextOf, clientTextsOver } from "./client-texts";
 export { type PluginRoot, type ReaderDeps, outsideRoots, readerOver } from "./client-ui";
 export {
+  COLLECTION_EDITOR_BUILDS,
+  type CollectionEditorBuild,
+  type CollectionEditorDeps,
+  type CollectionKind,
+  collectionEditorOver,
+  collectionKindOf,
+  DYNAMIC_COLLECTION_BUILDS,
+} from "./collection-editor";
+export {
+  type CollectionFilterForm,
+  type CollectionFilterRefusal,
+  collectionFilterFormOf,
+} from "./collection-filter";
+export {
   type CollectionStoreDeps,
   collectionAppIdsOf,
   collectionOf,
@@ -74,6 +99,7 @@ export {
 export {
   type ConfirmationContext,
   type ConfirmationResult,
+  type CalledKind,
   type ReliedKind,
   type ReliedMember,
   clientsReact,
@@ -115,7 +141,19 @@ export {
   resolveRecord,
 } from "./criteria-evaluation";
 export { type CustomCriterionKeys, validateCriteriaRecord } from "./criteria-validation";
-export { type DownloadQueueDeps, downloadItemOf, downloadQueueOver } from "./download-queue";
+export {
+  type DownloadQueueDeps,
+  downloadItemOf,
+  downloadProgressOf,
+  downloadQueueOver,
+} from "./download-queue";
+export { type InstallFoldersDeps, installFolderOf, installFoldersOver } from "./install-folders";
+export {
+  type WishlistDeps,
+  accountWishlistOf,
+  sessionWishlistOf,
+  wishlistOver,
+} from "./wishlist";
 export { fingerprintOf } from "./fingerprint";
 export {
   type FriendStoreDeps,
@@ -127,6 +165,7 @@ export {
   GAME_MENU_PROPS,
   GAME_MENU_RECORD,
   type GameMenuProps,
+  MENU_INITIAL_ITEM,
   type MenuList,
   type MenuParts,
   type OwnElement,
@@ -135,6 +174,21 @@ export {
   menuPartsOf,
   topLevelListOf,
 } from "./game-menu";
+export { type GameMenuNoticeDeps, gameMenuNoticeOver } from "./game-menu-notice";
+export {
+  HOME_PATH,
+  HOME_PLACES,
+  HOME_SECTION_MARK,
+  type HomeColumn,
+  homeAgain,
+  homeBlocksOf,
+  homeColumnAt,
+  homeColumnIn,
+  homePointOf,
+  homeStopNear,
+  orderStops,
+} from "./home-column";
+export { type HomeSectionsDeps, homeSectionsOver } from "./home-sections";
 export {
   type DescriptorShape,
   type ValueKind,
@@ -157,6 +211,7 @@ export {
   renderSlot,
 } from "./inspect";
 export { type MainWindowDeps, focusAppRoot, mainWindowOver } from "./main-window";
+export { type ClientScreensDeps, clientScreensOver } from "./client-screens";
 export { type NativeToastsDeps, TOAST_FRAME, nativeToastsOver } from "./native-toasts";
 export { type NativeFocusDeps, focusNodeOf, nativeFocusOver } from "./native-focus";
 export {
@@ -216,6 +271,7 @@ export {
   anchorPlaceOf,
   overlayLevelOf,
   tabContentOf,
+  contextsAbove,
   tabNavigationOf,
   tabRowsOf,
   panelRootOf,
@@ -241,11 +297,18 @@ export {
   settleRecord,
   shapeOf,
 } from "./resolve";
+export { type ReducedMotionDeps, reducedMotionOver } from "./reduced-motion";
 export { type RoamingStorageDeps, roamingStorageOver } from "./roaming-storage";
 export { type ClientScope, contextScope } from "./scope";
 export { type ScreenshotsDeps, screenshotOf, screenshotsOver } from "./screenshots";
 export { type SideMenusDeps, sideMenuDocuments, sideMenusOver } from "./side-menus";
+export { type ThemePresenceDeps, themePresenceOver } from "./theme-presence";
 export { type DispatcherSlot, dispatcherSlotOf, simulateRender } from "./simulate";
+export {
+  type StoreLanguagesDeps,
+  storeLanguagesOver,
+  storeLanguageTableOf,
+} from "./store-languages";
 export { type SystemInfoDeps, systemInfoOf, systemInfoOver } from "./system-info";
 export {
   TOAST_OPENING,

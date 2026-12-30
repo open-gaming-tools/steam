@@ -278,19 +278,27 @@ export const mountRootAt = (record: unknown): HeldList | null =>
   heldAt(committedRoot(record), drawsList);
 
 /**
- * The mount root above the router: of the records above it, the farthest one that is a mount
- * root, since a record nearer the tree's root renders anew less often.
+ * The mount roots above the router, the farthest first.
  * @category Client mounts
  */
-export function mountRootAbove(router: HeldList): HeldList | null {
-  let found: HeldList | null = null;
+export function mountRootsAbove(router: HeldList): HeldList[] {
+  const found: HeldList[] = [];
   let at = asRecord(asRecord(router.record)?.return);
   for (let depth = 0; at && depth < ANCESTOR_DEPTH; depth++) {
-    found = mountRootAt(at) ?? found;
+    const root = mountRootAt(at);
+    if (root) found.unshift(root);
     at = asRecord(at.return);
   }
   return found;
 }
+
+/**
+ * The mount root farthest above the router, which holds a mount until the client makes its list
+ * anew.
+ * @category Client mounts
+ */
+export const mountRootAbove = (router: HeldList): HeldList | null =>
+  mountRootsAbove(router)[0] ?? null;
 
 /**
  * The mount root held before, read again at its record. Its list need not be drawn yet, since an

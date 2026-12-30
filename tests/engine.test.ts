@@ -1,7 +1,14 @@
 import * as React from "react";
 import { describe, expect, it, vi } from "vitest";
 import { clientBuildOf, clientIdentityOf } from "../src/build";
-import { RECORDED_CODES, buttonCodesFrom } from "../src/button-codes";
+import {
+  RECORDED_CODES,
+  buttonCodesFrom,
+  codesOn,
+  codesTied,
+  contradicts,
+  describedCodesOf,
+} from "../src/button-codes";
 import type { ConfirmationContext, ReliedMember } from "../src/confirm";
 import type { CriteriaRecord, Criterion } from "../src/criteria";
 import { type Candidate, elementsIn, outputCarries } from "../src/criteria-evaluation";
@@ -228,6 +235,17 @@ describe("the engine", () => {
     expect(validateCriteriaRecord(toggle as CriteriaRecord, {}, fewer)).toEqual([
       expect.stringContaining("changed since it was verified"),
     ]);
+  });
+
+  it("confirms the focus target by no prop its row names, and names calls of functions alone", () => {
+    const target = MEMBER_RECORDS.find((held) => held.capability === "focus.FocusTarget");
+    expect(validateCriteriaRecord(target as CriteriaRecord, {}, [])).toEqual([]);
+    for (const row of RELIED_PROPS.filter((one) => "calls" in one)) {
+      const props: Record<string, string> = row.props;
+      expect(Object.keys(row.calls).map((name) => props[name])).toEqual(
+        Object.keys(row.calls).map(() => "function"),
+      );
+    }
   });
 
   it("finds exactly one candidate and refuses zero or several", async () => {
@@ -500,7 +518,7 @@ describe("the engine", () => {
         return h("b", null, this.props.label);
       }
     }
-    const deps = { now, renderLimit: 5, slot };
+    const deps = { now: () => 0, renderLimit: 5, slot };
     const holder = (slot as { holder: Record<string, unknown>; key: string }).holder;
     const key = (slot as { key: string }).key;
     const before = holder[key];
@@ -530,7 +548,10 @@ describe("the engine", () => {
       for (;;) React.useState(0);
     };
     const start = now();
-    expect(simulateRender(looping, {}, deps)).toMatchObject({ ok: false, overran: true });
+    expect(simulateRender(looping, {}, { ...deps, now })).toMatchObject({
+      ok: false,
+      overran: true,
+    });
     expect(now() - start).toBeLessThan(500);
     expect(holder[key]).toBe(before);
     expect(simulateRender(Hooked, { label: "x" }, { ...deps, slot: null }).ok).toBe(false);
@@ -564,15 +585,31 @@ describe("the engine", () => {
     const deck = { steamVersion: 1797911173, osVariantId: "steamdeck" };
     expect(clientIdentityOf(USER_AGENT, { steamVersion: 1, osVariantId: "" })).toEqual({
       build: BUILD,
+      from: "user-agent",
       deck: true,
     });
-    expect(clientIdentityOf(unnamed, deck)).toEqual({ build: "1797911173", deck: true });
+    expect(clientIdentityOf(unnamed, deck)).toEqual({
+      build: "1797911173",
+      from: "system",
+      deck: true,
+    });
     expect(clientIdentityOf(unnamed, { steamVersion: 1797451042, osVariantId: "" })).toEqual({
       build: "1797451042",
+      from: "system",
       deck: false,
     });
     for (const system of [undefined, { steamVersion: 0 }, { steamVersion: 1.5 }, {}])
-      expect(clientIdentityOf(unnamed, system)).toEqual({ build: null, deck: false });
+      expect(clientIdentityOf(unnamed, system)).toEqual({
+        build: null,
+        from: "none",
+        deck: false,
+      });
+  });
+
+  it("knows a Deck by a user agent that says its channel too", () => {
+    const beta = USER_AGENT.replace("[Steam Deck]", "[Steam Deck Beta]");
+    expect(beta).not.toBe(USER_AGENT);
+    expect(clientIdentityOf(beta)).toEqual({ build: BUILD, from: "user-agent", deck: true });
   });
 
   it("asks the client for the system's details once, and only when the user agent names no build", async () => {
@@ -618,5 +655,39 @@ describe("the engine", () => {
     const computed = Object.defineProperty({ 1: "OK" }, "OK", { get: () => 1 });
     expect(buttonCodesFrom(computed)).toBeUndefined();
     expect(buttonCodesFrom(Object.create(whole))).toBeUndefined();
+  });
+
+  it("ties a control to the one code its description stands under", () => {
+    const target = (props: object, map: unknown) => ({
+      memoizedProps: props,
+      child: { memoizedProps: { value: { m_Properties: { actionDescriptionMap: map } } } },
+    });
+    const props = { onOKActionDescription: "Play", onMenuActionDescription: "Menu" };
+    expect(describedCodesOf(target(props, { 1: "Play", 14: "Menu" }))).toEqual([
+      ["OK", 1],
+      ["START", 14],
+    ]);
+    const alike = { onOKActionDescription: "Open", onOptionsActionDescription: "Open" };
+    expect(describedCodesOf(target(alike, { 1: "Open", 4: "Open" }))).toEqual([]);
+    expect(describedCodesOf(target(props, { 1: "Other" }))).toEqual([]);
+    for (const odd of [undefined, null, {}, target(props, null), { memoizedProps: props }])
+      expect(describedCodesOf(odd)).toEqual([]);
+  });
+
+  it("sorts every code as confirmed or not, never both", () => {
+    const some = codesTied(new Set(["OK", "CANCEL"]));
+    expect(some.confirmed).toEqual({ OK: 1, CANCEL: 2 });
+    expect(some.unconfirmed).toMatchObject({ SECONDARY: 3, DIR_UP: 9, START: 14 });
+    expect({ ...some.confirmed, ...some.unconfirmed }).toEqual(RECORDED_CODES);
+    expect(some.unconfirmed).not.toHaveProperty("CANCEL");
+    expect(codesTied(new Set()).confirmed).toEqual({});
+    expect(codesOn({ build: "1", unconfirmed: ["SELECT"] }).unconfirmed).toEqual({ SELECT: 13 });
+    expect(codesOn({ build: "1" }).unconfirmed).toEqual({});
+    expect(
+      contradicts([
+        ["OK", 1],
+        ["CANCEL", 13],
+      ]),
+    ).toBe(true);
   });
 });

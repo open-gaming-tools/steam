@@ -2,6 +2,7 @@ type AbsentReason = "not-read" | "not-found" | "several-candidates" | "confirmat
 interface AccountStore {
     user(): SignedInUser | undefined;
     clientCountryCode(): string | undefined;
+    connectionCountry(): Promise<string | undefined>;
     accounts(): readonly KnownAccount[] | undefined;
     subscribe(listener: () => void): () => void;
     report(): AccountStoreReport;
@@ -16,10 +17,13 @@ interface AccountStoreReport {
     readonly accounts: boolean;
     readonly notice: boolean;
     readonly registered: boolean;
+    readonly connectionCountry: boolean;
 }
+declare function accountWishlistOf(body: unknown): WishlistItem[] | undefined;
 declare function achievementsOf(answer: unknown): readonly AppAchievement[] | undefined;
 declare function ancestorsOf(record: unknown, depth: number): unknown[];
-declare function anchorPlaceOf(rows: QuickAccessTabRows, anchor: QuickAccessAnchor): Omit<QuickAccessAnchorPoint, "navigation"> | null;
+type AnchorPlace = Omit<QuickAccessAnchorPoint, "navigation" | "contexts">;
+declare function anchorPlaceOf(rows: QuickAccessTabRows, anchor: QuickAccessAnchor): AnchorPlace | null;
 interface AppAchievement {
     readonly achieved: boolean;
     readonly id?: string;
@@ -98,6 +102,20 @@ interface AppDetailsStore {
     report(): AppDetailsReport;
 }
 declare function appIdOf(value: unknown): number | undefined;
+interface AppLanguages {
+    languages(appId: number): readonly string[] | undefined;
+    support(appId: number, language: string): LanguageSupport;
+    report(): AppLanguagesReport;
+}
+interface AppLanguagesDeps {
+    readonly global: object;
+}
+declare function appLanguagesOf(overview: unknown): readonly string[] | undefined;
+declare function appLanguagesOver(deps: AppLanguagesDeps): AppLanguages;
+interface AppLanguagesReport {
+    readonly store: boolean;
+    readonly lookup: boolean;
+}
 type AppLaunch = {
     readonly ok: true;
 } | {
@@ -113,6 +131,7 @@ interface AppOverview {
     readonly type?: number;
     readonly visible?: boolean;
     readonly installed?: boolean;
+    readonly installedHere?: boolean;
     readonly sizeOnDisk?: number;
     readonly minutesPlayed?: number;
     readonly minutesPlayedTwoWeeks?: number;
@@ -144,13 +163,19 @@ interface AppOverview {
     readonly copies?: readonly AppCopy[];
     readonly remoteCopies?: readonly AppCopy[];
 }
-declare function appOverviewOf(raw: unknown, storeCategories?: readonly number[]): AppOverview | undefined;
+type AppOverviewField = keyof AppOverview;
+declare function appOverviewOf(raw: unknown, storeCategories?: readonly number[], fields?: readonly AppOverviewField[]): AppOverview | undefined;
 interface AppStore {
     overview(appId: number): AppOverview | undefined;
+    overview<F extends AppOverviewField>(appId: number, fields: readonly F[]): Pick<AppOverview, F | "appId"> | undefined;
     overviews(): readonly AppOverview[];
+    overviews<F extends AppOverviewField>(fields: readonly F[]): readonly Pick<AppOverview, F | "appId">[];
     tagName(tag: number): string | undefined;
+    libraryTags(): LibraryTags | undefined;
     achievements(appId: number): Promise<readonly AppAchievement[] | undefined>;
+    isPrivate(appId: number): boolean | undefined;
     subscribe(listener: () => void, registered?: () => void): () => void;
+    subscribeUnlocks(listener: () => void): () => void;
     report(): AppStoreReport;
 }
 interface AppStoreDeps {
@@ -165,7 +190,13 @@ interface AppStoreReport {
     readonly tagNames: boolean;
     readonly notices: boolean;
     readonly achievements: boolean;
+    readonly privateApps: boolean;
+    readonly unlockNotice: boolean;
 }
+type ArgumentsOf<Kinds> = Kinds extends readonly CalledKind[] ? {
+    readonly [At in keyof Kinds]: CalledValues[Kinds[At] & CalledKind];
+} : [
+];
 declare function arrayInElements(props: unknown, test: (array: unknown[]) => boolean, limit: number): unknown[] | null;
 declare function arraysIn(props: unknown): unknown[][];
 type ArtKind = "portrait" | "header" | "header2x" | "hero" | "logo" | "icon";
@@ -202,6 +233,21 @@ declare const boxRootOf: (box: QuickAccessBox) => unknown;
 type ButtonCodes = Readonly<Partial<Record<ButtonName, number>>>;
 declare function buttonCodesFrom(client: unknown, recorded?: ButtonCodes): ButtonCodes | undefined;
 type ButtonName = "OK" | "CANCEL" | "SECONDARY" | "OPTIONS" | "DIR_UP" | "DIR_DOWN" | "DIR_LEFT" | "DIR_RIGHT" | "BUMPER_LEFT" | "BUMPER_RIGHT" | "TRIGGER_LEFT" | "TRIGGER_RIGHT" | "SELECT" | "START";
+type Called<Kinds> = (...args: [
+    ...ArgumentsOf<Kinds>,
+    ...unknown[]
+]) => void;
+type CalledKind = "boolean" | "number" | "option" | "button" | "button-event";
+interface CalledValues {
+    readonly boolean: boolean;
+    readonly number: number;
+    readonly option: ClientOption;
+    readonly button: ClientButton;
+    readonly "button-event": CustomEvent<ClientButton>;
+}
+type CallsOf<Path extends string> = RowOf<Path> extends {
+    readonly calls: infer Calls;
+} ? Calls : Record<never, never>;
 interface Candidate {
     readonly value: unknown;
     readonly kind: ValueKind;
@@ -215,10 +261,11 @@ interface ClassesDeps {
     readonly maps?: () => Iterable<unknown>;
     readonly document: Document | null;
     readonly recorded?: readonly RecordedClasses[];
+    readonly later?: (task: () => void) => void;
 }
 declare function classesOver(deps: ClassesDeps): ClientClasses;
 type ClassGroupMiss = "not-found" | "ambiguous" | "not-in-page";
-type ClassGroupName = "libraryItem" | "gameRow" | "settingRow" | "toggle" | "dialogButton";
+type ClassGroupName = "libraryItem" | "gameRow" | "settingRow" | "toggle" | "dialogButton" | "focus";
 type ClassGroupSource = "given" | "recorded";
 interface ClassMap {
     readonly prefix: string;
@@ -243,6 +290,7 @@ declare const CLIENT_KEYBOARD: Readonly<{
         valid: "BIsElementValidForInput";
     }>;
 }>;
+declare const CLIENT_LANGUAGES: Readonly<Record<number, string>>;
 declare const CLIENT_MOUNT_MARK = "clientMount";
 declare const CLIENT_PAGE_FRAME_MARK = "clientPageFrame";
 declare const CLIENT_PAGE_MARK = "clientPage";
@@ -259,6 +307,12 @@ interface ClientAddressesReport {
     readonly addresses: boolean;
 }
 declare function clientBuildOf(userAgent: string): string | null;
+type ClientBuildSource = "user-agent" | "system" | "none";
+interface ClientButton {
+    readonly button: number;
+    readonly source: number;
+    readonly is_repeat: boolean;
+}
 interface ClientButtonLook {
     readonly background?: string;
     readonly text?: string;
@@ -272,6 +326,7 @@ interface ClientClasses {
         readonly group: ClassGroupName;
         readonly key: string;
     } | undefined;
+    subscribe(listener: () => void): () => void;
     report(): ClientClassesReport;
 }
 interface ClientClassesReport {
@@ -287,6 +342,26 @@ interface ClientFocusLook {
     readonly track?: string;
     readonly ring?: string;
     readonly thumbBorder?: string;
+}
+interface ClientLocale {
+    language(): string | undefined;
+    timeZone(): string | undefined;
+    timeFormat(): TimeFormat | undefined;
+    subscribe(listener: () => void): () => void;
+    report(): ClientLocaleReport;
+}
+interface ClientLocaleDeps extends ClientReturnDeps {
+    readonly timeZone: () => unknown;
+}
+declare function clientLocaleOver(deps: ClientLocaleDeps): ClientLocale;
+interface ClientLocaleReport {
+    readonly language: boolean;
+    readonly known: boolean;
+    readonly languageNotice: boolean;
+    readonly timeZoneNotice: boolean;
+    readonly timeFormat: boolean;
+    readonly timeFormatNotice: boolean;
+    readonly listening: boolean;
 }
 interface ClientLook {
     readonly accent?: string;
@@ -334,6 +409,10 @@ interface ClientMountsReport {
 type ClientMountState = "waiting" | "mounted" | "taken" | "failed";
 interface ClientNewBadgeLook {
     readonly radius?: string;
+}
+interface ClientOption {
+    readonly data: unknown;
+    readonly label: unknown;
 }
 interface ClientPage {
     readonly path: string;
@@ -401,6 +480,10 @@ interface ClientReactReport {
     readonly roots: boolean;
     readonly version: string | null;
 }
+interface ClientReturnDeps {
+    readonly global: object;
+    readonly scope: Pick<ClientScope, "now" | "later">;
+}
 interface ClientRoot {
     render(children: unknown): void;
     unmount(): void;
@@ -411,6 +494,33 @@ interface ClientScope {
     readonly system?: () => SystemInfo | undefined;
     now(): number;
     later(task: () => void): void;
+}
+type ClientScreen = {
+    readonly screen: "downloads" | "friends" | "screenshots" | "storage" | "power";
+} | {
+    readonly screen: "achievements";
+    readonly appId: number;
+} | {
+    readonly screen: "store";
+    readonly appId: number;
+} | {
+    readonly screen: "store";
+    readonly list: "wishlist" | "specials";
+};
+type ClientScreenName = "downloads" | "friends" | "screenshots" | "storage" | "power" | "achievements" | "store";
+interface ClientScreens {
+    screens(): readonly ClientScreenName[];
+    addressOf(screen: ClientScreen): string | undefined;
+    open(screen: ClientScreen): WindowMove;
+    report(): ClientScreensReport;
+}
+interface ClientScreensDeps {
+    readonly global: object;
+}
+declare function clientScreensOver(deps: ClientScreensDeps): ClientScreens;
+interface ClientScreensReport {
+    readonly pages: boolean;
+    readonly store: boolean;
 }
 interface ClientSettings {
     screensaverTimeouts(): IdleTimeouts | undefined;
@@ -463,12 +573,14 @@ interface ClientUiMap {
     readonly focus?: {
         readonly FocusTarget?: Component<"focus.FocusTarget">;
         readonly buttonCodes?: ButtonCodes;
+        readonly unconfirmedCodes?: ButtonCodes;
     };
     readonly choice?: {
-        readonly PickerRow?: unknown;
+        readonly PickerRow?: Component<"choice.PickerRow">;
     };
     readonly controls?: {
         readonly ActionButton?: Component<"controls.ActionButton">;
+        readonly LabeledRow?: Component<"controls.LabeledRow">;
         readonly ToggleRow?: Component<"controls.ToggleRow">;
         readonly SliderRow?: Component<"controls.SliderRow">;
         readonly TextInput?: Component<"controls.TextInput">;
@@ -483,6 +595,7 @@ interface ClientUiMap {
 }
 interface ClientUiReport {
     readonly build: string | null;
+    readonly buildFrom: ClientBuildSource;
     readonly unnamedBuild: boolean;
     readonly reactVersion: string | null;
     readonly clientsReact: boolean;
@@ -491,7 +604,10 @@ interface ClientUiReport {
     readonly durationMs: number;
     readonly members: readonly MemberReport[];
 }
-declare const CODES_BUILDS: readonly VerifiedBuild[];
+declare const CODES_BUILDS: readonly CodesBuild[];
+interface CodesBuild extends VerifiedBuild {
+    readonly unconfirmed?: readonly ButtonName[];
+}
 interface Collection {
     readonly id: string;
     readonly name?: string;
@@ -499,8 +615,83 @@ interface Collection {
     readonly appIds?: readonly number[];
     readonly visibleAppIds?: readonly number[];
 }
+declare const COLLECTION_EDITOR_BUILDS: readonly CollectionEditorBuild[];
 declare function collectionAppIdsOf(list: unknown): readonly number[] | undefined;
+type CollectionChange = {
+    readonly ok: true;
+    readonly result: "done" | "no-effect";
+    readonly id: string;
+} | {
+    readonly ok: true;
+    readonly result: "partial";
+    readonly id: string;
+    readonly left: readonly number[];
+} | {
+    readonly ok: false;
+    readonly reason: CollectionRefusal;
+};
+type CollectionChoice<T> = {
+    readonly all: readonly T[];
+} | {
+    readonly any: readonly T[];
+};
+interface CollectionEditor {
+    create(name: string, appIds?: readonly number[]): Promise<CollectionChange>;
+    createDynamic(name: string, filter: CollectionFilter): Promise<CollectionChange>;
+    rename(id: string, name: string): Promise<CollectionChange>;
+    add(id: string, appIds: readonly number[]): Promise<CollectionChange>;
+    remove(id: string, appIds: readonly number[]): Promise<CollectionChange>;
+    delete(id: string): Promise<CollectionChange>;
+    report(): CollectionEditorReport;
+}
+interface CollectionEditorBuild extends VerifiedBuild {
+    readonly system: "deck" | "macos";
+}
+interface CollectionEditorDeps {
+    readonly global: object;
+    readonly userAgent: string;
+    readonly builds: readonly CollectionEditorBuild[];
+    readonly dynamicBuilds: readonly CollectionEditorBuild[];
+    now(): number;
+    after(ms: number, task: () => void): () => void;
+}
+declare function collectionEditorOver(deps: CollectionEditorDeps): CollectionEditor;
+interface CollectionEditorReport {
+    readonly store: boolean;
+    readonly ready: boolean;
+    readonly confirmed?: boolean;
+    readonly confirmedDynamic?: boolean;
+    readonly create: boolean;
+    readonly createDynamic: boolean;
+    readonly rename: boolean;
+    readonly add: boolean;
+    readonly remove: boolean;
+    readonly delete: boolean;
+}
+type CollectionFeature = "controller" | "local-multiplayer" | "deck-verified" | "deck-playable" | "deck-not-unsupported" | "steamos-compatible" | "steamos-not-unsupported" | "machine-verified" | "machine-playable" | "machine-not-unsupported" | "frame-verified" | "frame-playable" | "frame-not-unsupported";
+interface CollectionFilter {
+    readonly states?: CollectionChoice<CollectionState>;
+    readonly features?: CollectionChoice<CollectionFeature>;
+    readonly tags?: CollectionChoice<number>;
+    readonly languages?: CollectionChoice<string>;
+    readonly categories?: CollectionChoice<number>;
+}
+interface CollectionFilterForm {
+    readonly nFormatVersion: 2;
+    readonly strSearchText: "";
+    readonly filterGroups: readonly {
+        readonly rgOptions: readonly number[];
+        readonly bAcceptUnion: boolean;
+    }[];
+    readonly setSuggestions: Readonly<Record<string, never>>;
+}
+declare function collectionFilterFormOf(filter: unknown): CollectionFilterForm | CollectionFilterRefusal;
+type CollectionFilterRefusal = "bad-filter" | "not-exact";
+type CollectionKind = "static" | "dynamic" | "clients" | "partners";
+declare function collectionKindOf(store: unknown, id: string): CollectionKind | undefined;
 declare function collectionOf(raw: unknown): Collection | undefined;
+type CollectionRefusal = "unconfirmed-build" | "account-changed" | "not-offered" | "not-ready" | "not-found" | "clients" | "partners" | "dynamic" | "not-editable" | "bad-name" | "name-taken" | "bad-apps" | CollectionFilterRefusal | "failed";
+type CollectionState = "installed" | "ready" | "played" | "never-played";
 interface CollectionStore {
     ready(): boolean;
     collections(): readonly Collection[];
@@ -561,6 +752,7 @@ interface ConfirmationResult {
     readonly notes: readonly string[];
 }
 declare function containerRecordOf(node: Node): unknown;
+declare const contextsAbove: (element: Element) => readonly QuickAccessContext[];
 declare function contextScope(given?: Partial<ClientScope>): ClientScope;
 interface ControllerCounts {
     readonly bound: number;
@@ -776,10 +968,24 @@ declare function documentHasRecord(document: Document): boolean;
 interface DownloadItem {
     readonly appId: number;
     readonly completed?: boolean;
+    readonly active?: boolean;
+    readonly paused?: boolean;
+    readonly queueIndex?: number;
+    readonly completedAt?: number;
 }
 declare function downloadItemOf(raw: unknown): DownloadItem | undefined;
+interface DownloadProgress {
+    readonly appId?: number;
+    readonly percent?: number;
+    readonly secondsLeft?: number;
+    readonly bytesPerSecond?: number;
+    readonly paused?: boolean;
+}
+declare function downloadProgressOf(raw: unknown): DownloadProgress | undefined;
 interface DownloadQueue {
     items(): readonly DownloadItem[];
+    progress(): DownloadProgress | undefined;
+    subscribe(listener: () => void): () => void;
     report(): DownloadQueueReport;
 }
 interface DownloadQueueDeps {
@@ -789,6 +995,8 @@ declare function downloadQueueOver(deps: DownloadQueueDeps): DownloadQueue;
 interface DownloadQueueReport {
     readonly store: boolean;
     readonly queue: boolean;
+    readonly overview: boolean;
+    readonly notice: boolean;
 }
 interface Drawing {
     readonly createElement: (type: unknown, props: object) => unknown;
@@ -800,6 +1008,7 @@ interface DrawnToast {
     readonly cleanup: () => void;
 }
 declare function drawToast(frame: ToastFrame, content: ToastContent, classes?: NativeToasterClasses): DrawnToast;
+declare const DYNAMIC_COLLECTION_BUILDS: readonly CollectionEditorBuild[];
 interface ElementLike {
     readonly type?: unknown;
     readonly key?: unknown;
@@ -880,6 +1089,7 @@ interface FriendStoreReport {
     readonly registered: boolean;
 }
 declare function functionMarkers(fn: unknown): string[];
+declare const GAME_LANGUAGES: Readonly<Record<number, string>>;
 declare const GAME_MENU_PROPS: Readonly<{
     overview: "overview";
     appId: "appid";
@@ -890,7 +1100,21 @@ interface GameMenu {
     readonly menu: unknown;
     readonly entry: unknown;
     readonly submenu: unknown;
+    readonly initialItem: Readonly<Record<string, unknown>>;
     topLevelOf(output: unknown): MenuList | null;
+}
+interface GameMenuNotice {
+    subscribe(listener: () => void): () => void;
+    report(): GameMenuNoticeReport;
+}
+interface GameMenuNoticeDeps {
+    readonly document: Document | null;
+    readonly main: () => Document | undefined;
+}
+declare function gameMenuNoticeOver(deps: GameMenuNoticeDeps): GameMenuNotice;
+interface GameMenuNoticeReport {
+    readonly manager: boolean;
+    readonly listening: boolean;
 }
 interface GameMenuProps {
     readonly overview: string;
@@ -908,6 +1132,45 @@ interface HeldList {
     readonly again: () => void;
 }
 declare const holdsKeys: (map: ClassMap, keys: readonly string[]) => boolean;
+declare const HOME_PATH = "/library/home";
+declare const HOME_PLACES: readonly HomePlace[];
+declare const HOME_SECTION_MARK = "data-home-section";
+declare function homeAgain(column: Element): HomeColumn | null;
+interface HomeBlocks {
+    readonly recents: Element | null;
+    readonly tabs: Element | null;
+}
+declare function homeBlocksOf(column: Element): HomeBlocks;
+interface HomeColumn {
+    readonly column: Element;
+    readonly navigation: QuickAccessNavigation;
+}
+declare function homeColumnAt(column: Element): HomeColumn | null;
+declare function homeColumnIn(router: HeldList): HomeColumn | null;
+type HomePlace = "top" | "before-recents" | "after-recents" | "end";
+declare function homePointOf(home: HomeColumn, place: HomePlace): SectionPoint | null;
+type HomeSectionMiss = "pending" | "unsupported" | "not-found";
+interface HomeSectionOptions {
+    readonly order?: number;
+}
+interface HomeSections {
+    offer(place: HomePlace): true | HomeSectionMiss;
+    subscribe(listener: () => void): () => void;
+    draw(place: HomePlace, node: unknown, options?: HomeSectionOptions): void;
+    blocks(): HomeBlocks;
+    stopNear(element: Element, side: "above" | "below"): Element | null;
+    stop(): void;
+}
+interface HomeSectionsDeps {
+    readonly react: unknown;
+    readonly root: (element: Element) => unknown;
+    readonly document: Document | null;
+    readonly main: Pick<MainWindow, "view" | "path" | "subscribe">;
+    readonly after: (ms: number, task: () => void) => () => void;
+    readonly now: () => number;
+}
+declare function homeSectionsOver(deps: HomeSectionsDeps): HomeSections;
+declare function homeStopNear(home: HomeColumn, element: Element, side: "above" | "below"): Element | null;
 declare function hookStates(record: unknown): unknown[];
 interface IdleTimeouts {
     readonly onPower?: number;
@@ -923,6 +1186,35 @@ declare function innerSlot(memo: object): {
     descriptor: PropertyDescriptor;
     value: unknown;
 } | null;
+interface InstallFolder {
+    readonly index: number;
+    readonly path?: string;
+    readonly label?: string;
+    readonly drive?: string;
+    readonly isDefault: boolean;
+    readonly mounted?: boolean;
+    readonly fixed?: boolean;
+    readonly capacityBytes?: number;
+    readonly freeBytes?: number;
+    readonly usedBytes?: number;
+    readonly apps?: number;
+}
+declare function installFolderOf(raw: unknown): InstallFolder | undefined;
+interface InstallFolders {
+    list(): readonly InstallFolder[] | undefined;
+    defaultFolder(): InstallFolder | undefined;
+    subscribe(listener: () => void): () => void;
+    report(): InstallFoldersReport;
+}
+interface InstallFoldersDeps {
+    readonly global: object;
+}
+declare function installFoldersOver(deps: InstallFoldersDeps): InstallFolders;
+interface InstallFoldersReport {
+    readonly store: boolean;
+    readonly listed: number;
+    readonly notice: boolean;
+}
 declare const isAppId: (value: unknown) => value is number;
 declare const isClientPath: (path: unknown) => path is string;
 declare function isDocumentLike(value: unknown): value is Document;
@@ -985,7 +1277,25 @@ interface KnownAccount {
     readonly personaName?: string;
 }
 declare function knownAccountOf(raw: unknown): KnownAccount | undefined;
+interface KnownStoreLanguages {
+    readonly version: 1;
+    readonly apps: Readonly<Record<string, StoreLanguageTable>>;
+}
+type LanguageSupport = "supported" | "unsupported" | "unknown";
 declare function launchApp(global: object, appId: number): AppLaunch;
+interface LibraryTag {
+    readonly id: number;
+    readonly name?: string;
+    readonly apps: number;
+}
+interface LibraryTags {
+    readonly tags: readonly LibraryTag[];
+    readonly apps: number;
+    readonly tagged: number;
+    readonly untagged: number;
+    readonly unread: number;
+    readonly unnamed: number;
+}
 interface Lifetime {
     readonly appId: number;
     readonly running: boolean;
@@ -999,6 +1309,8 @@ interface MainWindow {
     subscribe(listener: () => void): () => void;
     open(path: string): WindowMove;
     openApp(appId: number): WindowMove;
+    openCollection(id: string): WindowMove;
+    openWeb(address: string): WindowMove;
     back(): WindowMove;
     closeSideMenus(): WindowMove;
     focusOn(element: Element): WindowMove;
@@ -1015,6 +1327,7 @@ interface MainWindowReport {
     readonly menus: boolean;
     readonly open: boolean;
     readonly back: boolean;
+    readonly openWeb: boolean;
     readonly closeSideMenus: boolean;
     readonly focus: boolean;
 }
@@ -1025,7 +1338,7 @@ interface Mark {
 }
 declare const MEMBER_RECORDS: readonly CriteriaRecord[];
 type MemberProps<Path extends string> = {
-    readonly [Name in keyof ReliedOf<Path>]?: KindValues[Extract<ReliedOf<Path>[Name], ReliedKind>];
+    readonly [Name in keyof ReliedOf<Path>]?: Name extends keyof CallsOf<Path> ? Called<CallsOf<Path>[Name]> : KindValues[Extract<ReliedOf<Path>[Name], ReliedKind>];
 } & {
     readonly [prop: string]: unknown;
 };
@@ -1037,11 +1350,15 @@ interface MemberReport {
     readonly durationMs: number;
     readonly verifiedBuilds: readonly string[];
     readonly readsLeft: number;
+    readonly canJoin: boolean;
 }
 declare function memoizedListOf(record: unknown, inputs: number, ctx: Pick<EvaluationContext, "hookStates">): unknown[] | null;
+declare const MENU_INITIAL_ITEM: Readonly<Record<string, unknown>>;
 interface MenuList {
     readonly list: readonly unknown[];
     readonly appId: number;
+    readonly own: number;
+    readonly others: number;
 }
 declare function menuListOf(record: unknown, props?: GameMenuProps, own?: OwnElement): (MenuList & {
     readonly parts: MenuParts;
@@ -1063,7 +1380,8 @@ interface MountedIndex {
 }
 declare function mountedRecords(index: MountedIndex): Candidate[];
 declare function mountedTypes(index: MountedIndex): Candidate[];
-declare function mountRootAbove(router: HeldList): HeldList | null;
+declare const mountRootAbove: (router: HeldList) => HeldList | null;
+declare function mountRootsAbove(router: HeldList): HeldList[];
 declare const NATIVE_TOASTER: Readonly<{
     waitingMax: 5;
     retryMs: 1000;
@@ -1171,6 +1489,7 @@ declare function nativeToastsOver(deps: NativeToastsDeps): NativeToasts;
 interface NativeToastsReport {
     readonly window: boolean;
     readonly opening: boolean;
+    readonly unnamedBuild: boolean;
     readonly busy: boolean;
     readonly off: boolean;
 }
@@ -1192,6 +1511,7 @@ interface OnScreenKeyboardReport {
     readonly open: boolean;
 }
 declare function openingMessage(description: string): Uint8Array;
+declare function orderStops(home: HomeColumn): void;
 type Outcome<R extends string = SearchReason> = {
     readonly state: "found" | "degraded";
     readonly candidate: Candidate;
@@ -1264,6 +1584,7 @@ interface PlaceReport {
     readonly durationMs: number;
     readonly verifiedBuilds: readonly string[];
     readonly readsLeft: number;
+    readonly canJoin: boolean;
 }
 declare const PLACES_READ_ALONE: Readonly<Record<PlaceName, readonly VerifiedBuild[]>>;
 interface PlacesDeps {
@@ -1275,8 +1596,10 @@ interface PlacesDeps {
         readonly gameMenu: CriteriaRecord;
         readonly quickAccessTabs?: CriteriaRecord;
     };
+    readonly after?: (ms: number, task: () => void) => () => void;
 }
 declare function placesOver(deps: PlacesDeps): ClientPlaces;
+declare const platformTimeZone: () => string;
 type PluginRoot = (element: Element) => boolean;
 declare function portalContainerOf(record: unknown): Element | null;
 type PowerSource = keyof IdleTimeouts;
@@ -1285,6 +1608,10 @@ declare function propsOf(record: unknown): Record<string, unknown> | null;
 type PropToken = "$text" | "$element" | "$callback" | "$number";
 type PropValue = PropToken | string | number | boolean | null;
 declare function prototypesOf(value: object): object[];
+interface Provided {
+    readonly context: object;
+    readonly value: unknown;
+}
 type Provided = (context: unknown) => {
     readonly value: unknown;
 } | null;
@@ -1296,6 +1623,7 @@ interface QuickAccessAnchorPoint {
     readonly holder: Element;
     readonly before: Element | null;
     readonly navigation: QuickAccessNavigation;
+    readonly contexts: readonly QuickAccessContext[];
 }
 interface QuickAccessArea {
     readonly document: Document;
@@ -1307,6 +1635,10 @@ interface QuickAccessBox {
     element(): Element | null;
     panelDocument(): Document | null;
     measure(): QuickAccessMeasure | null;
+}
+interface QuickAccessContext {
+    readonly context: object;
+    readonly value: unknown;
 }
 interface QuickAccessMeasure {
     readonly shown: boolean;
@@ -1377,7 +1709,8 @@ interface ReaderDeps {
     readonly pluginRoot?: PluginRoot;
     readonly records?: readonly CriteriaRecord[];
     readonly relied?: readonly ReliedMember[];
-    readonly codesBuilds?: readonly VerifiedBuild[];
+    readonly codesBuilds?: readonly CodesBuild[];
+    readonly after?: (ms: number, task: () => void) => () => void;
 }
 declare function readerOver(deps: ReaderDeps): ClientUi;
 declare function readPanel(host: Element, panel: Document | null): PanelRead | string;
@@ -1405,7 +1738,102 @@ interface RecordLike {
     readonly memoizedState?: unknown;
 }
 declare function recordOf(node: object): unknown;
+interface ReducedMotion {
+    reduced(): boolean | undefined;
+    subscribe(listener: (reduced: boolean | undefined) => void): () => void;
+    report(): ReducedMotionReport;
+}
+interface ReducedMotionDeps extends ClientReturnDeps {
+}
+declare function reducedMotionOver(deps: ReducedMotionDeps): ReducedMotion;
+interface ReducedMotionReport {
+    readonly client?: boolean;
+    readonly system?: boolean;
+    readonly clientNotice: boolean;
+    readonly systemNotice: boolean;
+    readonly listening: boolean;
+}
 declare const RELIED_PROPS: readonly [
+    {
+        readonly path: "focus.FocusTarget";
+        readonly props: {
+            readonly onActivate: "function";
+            readonly onOKButton: "function";
+            readonly onCancelButton: "function";
+            readonly onCancel: "function";
+            readonly onButtonDown: "function";
+            readonly onSecondaryButton: "function";
+            readonly onOptionsButton: "function";
+            readonly onMenuButton: "function";
+            readonly onContextMenu: "function";
+            readonly onGamepadDirection: "function";
+            readonly onMoveUp: "function";
+            readonly onMoveDown: "function";
+            readonly onMoveLeft: "function";
+            readonly onMoveRight: "function";
+            readonly onGamepadFocus: "function";
+            readonly onFocus: "function";
+            readonly onFocusWithin: "function";
+            readonly focusable: "boolean";
+            readonly preferredFocus: "boolean";
+            readonly autoFocus: "boolean";
+            readonly noFocusRing: "boolean";
+            readonly childFocusDisabled: "boolean";
+            readonly focusableIfEmpty: "boolean";
+            readonly fnCanTakeFocus: "function";
+            readonly navEntryPreferPosition: "number";
+            readonly "flow-children": "text";
+            readonly focusClassName: "text";
+            readonly onOKActionDescription: "text";
+            readonly onSecondaryActionDescription: "text";
+            readonly onOptionsActionDescription: "text";
+            readonly onMenuActionDescription: "text";
+        };
+        readonly calls: {
+            readonly onActivate: readonly [
+                "button-event"
+            ];
+            readonly onOKButton: readonly [
+                "button-event"
+            ];
+            readonly onCancelButton: readonly [
+                "button-event"
+            ];
+            readonly onCancel: readonly [
+                "button-event"
+            ];
+            readonly onButtonDown: readonly [
+                "button-event"
+            ];
+            readonly onSecondaryButton: readonly [
+                "button-event"
+            ];
+            readonly onOptionsButton: readonly [
+                "button-event"
+            ];
+            readonly onMenuButton: readonly [
+                "button-event"
+            ];
+            readonly onGamepadDirection: readonly [
+                "button-event"
+            ];
+            readonly onMoveUp: readonly [
+                "button"
+            ];
+            readonly onMoveDown: readonly [
+                "button"
+            ];
+            readonly onMoveLeft: readonly [
+                "button"
+            ];
+            readonly onMoveRight: readonly [
+                "button"
+            ];
+            readonly onFocusWithin: readonly [
+                "boolean"
+            ];
+        };
+    },
     {
         readonly path: "choice.PickerRow";
         readonly props: {
@@ -1414,6 +1842,11 @@ declare const RELIED_PROPS: readonly [
             readonly selectedOption: "text";
             readonly onChange: "function";
             readonly disabled: "boolean";
+        };
+        readonly calls: {
+            readonly onChange: readonly [
+                "option"
+            ];
         };
     },
     {
@@ -1425,6 +1858,14 @@ declare const RELIED_PROPS: readonly [
         };
     },
     {
+        readonly path: "controls.LabeledRow";
+        readonly props: {
+            readonly label: "text";
+            readonly description: "text";
+            readonly children: "node";
+        };
+    },
+    {
         readonly path: "controls.ToggleRow";
         readonly props: {
             readonly label: "text";
@@ -1432,6 +1873,11 @@ declare const RELIED_PROPS: readonly [
             readonly checked: "boolean";
             readonly disabled: "boolean";
             readonly onChange: "function";
+        };
+        readonly calls: {
+            readonly onChange: readonly [
+                "boolean"
+            ];
         };
     },
     {
@@ -1446,6 +1892,11 @@ declare const RELIED_PROPS: readonly [
             readonly step: "number";
             readonly disabled: "boolean";
             readonly onChange: "function";
+        };
+        readonly calls: {
+            readonly onChange: readonly [
+                "number"
+            ];
         };
     },
     {
@@ -1475,6 +1926,7 @@ type ReliedKind = "text" | "number" | "boolean" | "function" | "node" | "list";
 interface ReliedMember {
     readonly path: string;
     readonly props?: Readonly<Record<string, ReliedKind>>;
+    readonly calls?: Readonly<Record<string, readonly CalledKind[]>>;
 }
 type ReliedOf<Path extends string> = [
     RowOf<Path>
@@ -1539,11 +1991,18 @@ type RowOf<Path extends string> = Extract<Row, {
 interface Screenshot {
     readonly appId: number;
     readonly path: string;
+    readonly address?: string;
+    readonly thumbnail?: string;
+    readonly takenAt?: number;
+    readonly width?: number;
+    readonly height?: number;
 }
-declare function screenshotOf(raw: unknown): Screenshot | undefined;
+declare function screenshotOf(raw: unknown, page?: string): Screenshot | undefined;
 interface Screenshots {
     count(): Promise<number | undefined>;
     range(start: number, end: number): Promise<readonly Screenshot[] | undefined>;
+    last(): Promise<Screenshot | undefined>;
+    subscribe(listener: () => void): () => void;
     report(): ScreenshotsReport;
 }
 interface ScreenshotsDeps {
@@ -1553,8 +2012,17 @@ declare function screenshotsOver(deps: ScreenshotsDeps): Screenshots;
 interface ScreenshotsReport {
     readonly count: boolean;
     readonly range: boolean;
+    readonly last: boolean;
+    readonly notice: boolean;
 }
 type SearchReason = "not-found" | "several-candidates" | "confirmation-failed" | "unverified";
+interface SectionPoint {
+    readonly holder: Element;
+    readonly before: Element | null;
+    readonly navigation: Provided;
+    readonly contexts?: readonly Provided[];
+}
+declare const sessionWishlistOf: (body: unknown) => WishlistItem[] | undefined;
 interface SettingsDeps {
     readonly global: object;
 }
@@ -1623,6 +2091,43 @@ type SpaceOpening = {
 };
 declare function spaceOver(deps: QuickAccessSpaceDeps): QuickAccessSpace;
 type SpaceRefusal = "not-found" | "closed" | "taken" | "too-narrow" | "no-writer" | "refused";
+interface StoreLanguages {
+    languages(appId: number): StoreLanguageTable | undefined;
+    support(appId: number, language: string): StoreLanguageSupport;
+    requestOverNetwork(appIds: readonly number[], options?: StoreLanguagesRequestOptions): Promise<void>;
+    subscribe(listener: (appIds: readonly number[]) => void): () => void;
+    known(): KnownStoreLanguages;
+    report(): StoreLanguagesReport;
+}
+interface StoreLanguagesDeps {
+    readonly global: object;
+    readonly time: () => number;
+    readonly after: (ms: number, task: () => void) => () => void;
+    readonly known?: unknown;
+}
+declare function storeLanguagesOver(deps: StoreLanguagesDeps): StoreLanguages;
+interface StoreLanguagesReport {
+    readonly request: boolean;
+    readonly known: number;
+    readonly asking: number;
+}
+interface StoreLanguagesRequestOptions {
+    readonly signal?: AbortSignal;
+    readonly olderThan?: number;
+}
+interface StoreLanguageSupport {
+    readonly interface: LanguageSupport;
+    readonly audio: LanguageSupport;
+    readonly subtitles: LanguageSupport;
+}
+interface StoreLanguageTable {
+    readonly at: number;
+    readonly complete: boolean;
+    readonly interface: readonly string[];
+    readonly audio: readonly string[];
+    readonly subtitles: readonly string[];
+}
+declare function storeLanguageTableOf(item: unknown, at: number): StoreLanguageTable;
 declare function submitEntryOf(store: object): {
     slot: string;
     entry: Entry;
@@ -1657,6 +2162,25 @@ declare function tabPlaceIn(list: readonly unknown[], mark: Mark): number;
 declare function tabRowsOf(content: Element): QuickAccessTabRows | null;
 declare function tabsInList(list: readonly unknown[]): QuickAccessTabName[];
 declare function tabsOver(panelRoot: unknown): QuickAccessTabs;
+interface ThemePresence {
+    present(): boolean | undefined;
+    subscribe(listener: (present: boolean | undefined) => void): () => void;
+    report(): ThemePresenceReport;
+}
+interface ThemePresenceDeps {
+    readonly document: () => Document | null;
+    readonly later: (task: () => void) => void;
+}
+declare function themePresenceOver(deps: ThemePresenceDeps): ThemePresence;
+interface ThemePresenceReport {
+    readonly clientSheets: number;
+    readonly knownClasses: number;
+    readonly otherSheets: number;
+    readonly restyling: number;
+    readonly unreadable: number;
+    readonly following: boolean;
+}
+type TimeFormat = "12h" | "24h";
 declare const TOAST_FRAME: Readonly<{
     mark: "data-native-toast";
     drawWithinMs: 1000;
@@ -1744,11 +2268,47 @@ type WindowMove = {
     readonly reason: WindowMoveRefusal;
 };
 type WindowMoveRefusal = "no-window" | "bad-path" | "not-focusable" | "not-offered" | "refused";
+interface Wishlist {
+    session(options?: WishlistReadOptions): Promise<WishlistRead>;
+    account(steamId: string, options?: WishlistReadOptions): Promise<WishlistRead>;
+    report(): WishlistReport;
+}
+interface WishlistAnswer {
+    readonly ok: boolean;
+    json(): Promise<unknown>;
+}
+interface WishlistDeps {
+    readonly fetch?: WishlistFetch;
+}
+type WishlistFetch = (address: string, init?: {
+    readonly signal?: AbortSignal;
+    readonly credentials?: "include";
+}) => Promise<WishlistAnswer>;
+interface WishlistItem {
+    readonly appId: number;
+    readonly addedAt?: number;
+}
+declare function wishlistOver(deps: WishlistDeps): Wishlist;
+type WishlistRead = {
+    readonly ok: true;
+    readonly items: readonly WishlistItem[];
+} | {
+    readonly ok: false;
+    readonly reason: WishlistRefusal;
+};
+interface WishlistReadOptions {
+    readonly signal?: AbortSignal;
+}
+type WishlistRefusal = "bad-account" | "unreachable" | "refused" | "no-list";
+interface WishlistReport {
+    readonly fetch: boolean;
+}
 declare function wrappersAmong(types: readonly unknown[], index: MountedIndex): Set<unknown>;
 export {
   AccountStoreDeps,
   AppArtDeps,
   AppDetailsDeps,
+  AppLanguagesDeps,
   AppStoreDeps,
   BatteryDeps,
   BoundaryProps,
@@ -1756,20 +2316,31 @@ export {
   ButtonName,
   CLASS_GROUPS,
   CLIENT_KEYBOARD,
+  CLIENT_LANGUAGES,
   CLIENT_MOUNT_MARK,
   CLIENT_PAGE_FRAME_MARK,
   CLIENT_PAGE_MARK,
   CODES_BUILDS,
+  COLLECTION_EDITOR_BUILDS,
+  CalledKind,
   Candidate,
   ClassMap,
   ClassesDeps,
   ClientAddressesDeps,
+  ClientLocaleDeps,
   ClientLookDeps,
   ClientMountsDeps,
   ClientPagesDeps,
   ClientReactDeps,
   ClientScope,
+  ClientScreensDeps,
   ClientTextsDeps,
+  CodesBuild,
+  CollectionEditorBuild,
+  CollectionEditorDeps,
+  CollectionFilterForm,
+  CollectionFilterRefusal,
+  CollectionKind,
   CollectionStoreDeps,
   Confirmation,
   ConfirmationContext,
@@ -1782,6 +2353,7 @@ export {
   CustomConfirmation,
   CustomCriterion,
   CustomCriterionKeys,
+  DYNAMIC_COLLECTION_BUILDS,
   DescriptorShape,
   DispatcherSlot,
   DownloadQueueDeps,
@@ -1789,15 +2361,24 @@ export {
   DrawnToast,
   EvaluationContext,
   FriendStoreDeps,
+  GAME_LANGUAGES,
   GAME_MENU_PROPS,
   GAME_MENU_RECORD,
+  GameMenuNoticeDeps,
   GameMenuProps,
   GroupResult,
+  HOME_PATH,
+  HOME_PLACES,
+  HOME_SECTION_MARK,
   HeldList,
+  HomeColumn,
+  HomeSectionsDeps,
   IdleTimer,
+  InstallFoldersDeps,
   Keeper,
   KeeperDeps,
   MEMBER_RECORDS,
+  MENU_INITIAL_ITEM,
   MainWindowDeps,
   MenuList,
   MenuParts,
@@ -1834,6 +2415,7 @@ export {
   RecordKind,
   RecordLike,
   RecordedClasses,
+  ReducedMotionDeps,
   ReliedKind,
   ReliedMember,
   Resolution,
@@ -1845,11 +2427,13 @@ export {
   SearchReason,
   SettingsDeps,
   SideMenusDeps,
+  StoreLanguagesDeps,
   SystemInfoDeps,
   TOAST_FRAME,
   TOAST_OPENING,
   TOAST_PART_MARK,
   TOAST_VIEW,
+  ThemePresenceDeps,
   ToastBox,
   ToastContent,
   ToastRecord,
@@ -1858,7 +2442,9 @@ export {
   ValueKind,
   VerifiedBuild,
   WideState,
+  WishlistDeps,
   accountStoreOver,
+  accountWishlistOf,
   achievementsOf,
   ancestorsOf,
   anchorPlaceOf,
@@ -1868,6 +2454,8 @@ export {
   appDetailsOf,
   appDetailsOver,
   appIdOf,
+  appLanguagesOf,
+  appLanguagesOver,
   appOfOverview,
   appOverviewOf,
   appStoreOver,
@@ -1887,19 +2475,25 @@ export {
   classesOver,
   clientAddressesOver,
   clientBuildOf,
+  clientLocaleOver,
   clientMountsOver,
   clientPagesOver,
   clientReactOver,
+  clientScreensOver,
   clientTextOf,
   clientTextsOver,
   clientsReact,
   collectionAppIdsOf,
+  collectionEditorOver,
+  collectionFilterFormOf,
+  collectionKindOf,
   collectionOf,
   collectionStoreOver,
   committedRoot,
   confirm,
   containerRecordOf,
   contextScope,
+  contextsAbove,
   controllersOver,
   criterionPasses,
   currentPlayersOf,
@@ -1910,6 +2504,7 @@ export {
   dispatcherSlotOf,
   documentHasRecord,
   downloadItemOf,
+  downloadProgressOf,
   downloadQueueOver,
   drawToast,
   drawingOf,
@@ -1928,14 +2523,24 @@ export {
   friendOf,
   friendStoreOver,
   functionMarkers,
+  gameMenuNoticeOver,
   hasAlternate,
   holdsKeys,
+  homeAgain,
+  homeBlocksOf,
+  homeColumnAt,
+  homeColumnIn,
+  homePointOf,
+  homeSectionsOver,
+  homeStopNear,
   hookStates,
   idleTimeoutsMessage,
   idleTimeoutsOf,
   indexMounted,
   innerOf,
   innerSlot,
+  installFolderOf,
+  installFoldersOver,
   isAppId,
   isClientPath,
   isDocumentLike,
@@ -1959,6 +2564,7 @@ export {
   menuListOf,
   menuPartsOf,
   mountRootAbove,
+  mountRootsAbove,
   mountedCount,
   mountedRecords,
   mountedTypes,
@@ -1970,6 +2576,7 @@ export {
   offersLaunch,
   onScreenKeyboardOver,
   openingMessage,
+  orderStops,
   outputCarries,
   outputShape,
   outsideRoots,
@@ -1983,6 +2590,7 @@ export {
   parameterCountOf,
   placeAbove,
   placesOver,
+  platformTimeZone,
   portalContainerOf,
   propsOf,
   prototypesOf,
@@ -1993,6 +2601,7 @@ export {
   readerOver,
   receivedProps,
   recordOf,
+  reducedMotionOver,
   renderPasses,
   renderSlot,
   resolveRecord,
@@ -2002,6 +2611,7 @@ export {
   routerIn,
   screenshotOf,
   screenshotsOver,
+  sessionWishlistOf,
   settingsOver,
   settleRecord,
   shapeOf,
@@ -2011,6 +2621,8 @@ export {
   simulateRender,
   slideshowScreenshotsOf,
   spaceOver,
+  storeLanguageTableOf,
+  storeLanguagesOver,
   submitEntryOf,
   systemInfoOf,
   systemInfoOver,
@@ -2023,6 +2635,7 @@ export {
   tabRowsOf,
   tabsInList,
   tabsOver,
+  themePresenceOver,
   toastBoxOf,
   toastContainerOf,
   toastRecordOf,
@@ -2033,5 +2646,6 @@ export {
   validateCriteriaRecord,
   walk,
   wideStateOf,
+  wishlistOver,
   wrappersAmong,
 };

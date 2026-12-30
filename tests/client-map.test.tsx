@@ -30,11 +30,19 @@ describe("the map's members", () => {
     const ToggleRow = present(map.controls?.ToggleRow);
     const SliderRow = present(map.controls?.SliderRow);
     const TextInput = present(map.controls?.TextInput);
+    const LabeledRow = present(map.controls?.LabeledRow);
+    const PickerRow = present(map.choice?.PickerRow);
     const told: unknown[] = [];
 
     mounted.render(
       <div data-test-plugin="org.example.plugin">
-        <FocusTarget role="group">
+        <FocusTarget
+          role="group"
+          focusable
+          flow-children="row"
+          onActivate={(event) => told.push(event.detail.button + 1)}
+          onMoveDown={({ button, is_repeat }) => told.push(is_repeat ? 0 : button)}
+        >
           <ActionButton onClick={() => told.push("pressed")} disabled={false}>
             Press
           </ActionButton>
@@ -43,7 +51,7 @@ describe("the map's members", () => {
           label="Sound"
           description="Plays on every press"
           checked
-          onChange={(on) => told.push(on === true)}
+          onChange={(on) => told.push(!on)}
         />
         <SliderRow
           label="Volume"
@@ -52,7 +60,17 @@ describe("the map's members", () => {
           min={0}
           max={9}
           step={1}
-          onChange={(value) => typeof value === "number" && told.push(value)}
+          onChange={(value) => told.push(value + 1)}
+        />
+        <LabeledRow label="Mine" description="A control of the caller's">
+          <em>mine</em>
+        </LabeledRow>
+        <PickerRow
+          label="Quality"
+          rgOptions={[{ data: "low", label: "Low" }]}
+          selectedOption="low"
+          onChange={({ data }) => told.push(data)}
+          inlineWrap="shift-children-below"
         />
         <TextInput
           value="deck"
@@ -68,7 +86,9 @@ describe("the map's members", () => {
     React.act(() => button.dispatchEvent(new MouseEvent("click", { bubbles: true })));
     expect(button.textContent).toBe("Press");
     expect(told).toEqual(["pressed"]);
-    expect(drawn.querySelectorAll("[data-field]")).toHaveLength(2);
+    expect(drawn.querySelectorAll("[data-field]")).toHaveLength(4);
+    expect(drawn.querySelector("em")?.textContent).toBe("mine");
+    expect(drawn.querySelectorAll("[role=combobox]")).toHaveLength(1);
     expect(drawn.querySelectorAll("[role=slider]")).toHaveLength(1);
     expect(drawn.querySelector("input")).toMatchObject({
       value: "deck",
@@ -82,9 +102,11 @@ describe("the map's members", () => {
     const map = await readMap();
     const SliderRow = present(map.controls?.SliderRow);
     const ToggleRow = present(map.controls?.ToggleRow);
+    const TextInput = present(map.controls?.TextInput);
 
     const taken = [
       <SliderRow key="none" />,
+      <SliderRow key="more" onChange={(value, other) => [value + 1, typeof other]} />,
       <SliderRow key="other" value={3} some-other-prop="as the client reads it" />,
     ];
     const refused = [
@@ -92,8 +114,10 @@ describe("the map's members", () => {
       <SliderRow key="kind" value="3" />,
       // @ts-expect-error a number where the reader confirms a function
       <ToggleRow key="function" onChange={5} />,
-      // @ts-expect-error what the client calls back with is not confirmed, so a caller checks it
-      <SliderRow key="argument" onChange={(value: number) => value} />,
+      // @ts-expect-error a flag read as a number
+      <ToggleRow key="flag" onChange={(on: number) => on} />,
+      // @ts-expect-error what the client calls this one with is not known, so a caller checks it
+      <TextInput key="argument" onChange={(event: Event) => event} />,
     ];
 
     expect(taken.concat(refused).every(React.isValidElement)).toBe(true);
@@ -102,9 +126,9 @@ describe("the map's members", () => {
   it("stay unknown where the reader hands none out yet", async () => {
     mountClient(clientRows().all);
     const map = await readMap();
-    const PickerRow = map.choice?.PickerRow;
+    const ControlGroup = map.page?.ControlGroup;
 
     // @ts-expect-error not typed until the reader hands it out
-    expect(() => <PickerRow />).not.toThrow();
+    expect(() => <ControlGroup />).not.toThrow();
   });
 });

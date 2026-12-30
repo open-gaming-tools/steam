@@ -8,9 +8,12 @@ import {
   idOf,
   listIn,
   listenOn,
+  listenWith,
+  madeOf,
   memberOf,
   noticesOver,
   offers,
+  type Registration,
   textOf,
 } from "./client-reads";
 
@@ -70,10 +73,11 @@ export interface CollectionStore {
   /** Whether the user hid an app; undefined when the client does not say. */
   hidden(appId: number): boolean | undefined;
   /**
-   * Tells each time the store says its collections changed. The first listener listens to the
-   * store, the last one to leave stops. A store that offers no notice of a change, as the client's
-   * current builds hold it, tells nothing: the listener is kept and never called, and the report
-   * says `notices: false` and `registered: false`. Read the collections again when you need them.
+   * Tells each time one of the user's collections is made, changed or deleted, here or on another
+   * device, as the client takes it in; one change may tell more than once. The apps installed here
+   * change with no notice of this one: the app store's tells them. The first listener listens to
+   * the store, the last one to leave stops. A store that offers no notice tells nothing, and the
+   * report says `notices: false`.
    */
   subscribe(listener: () => void): () => void;
   /** What the client offers now. */
@@ -91,10 +95,20 @@ export interface CollectionStoreDeps {
 
 const STORE = "collectionStore";
 const ALL = ["allAppsCollection", "allGamesCollection"];
-const STORED = "m_mapCollectionsFromStorage";
+export const STORED = "m_mapCollectionsFromStorage";
 const LOCAL = "localGamesCollection";
 const LOOKUP = "GetCollection";
 const HIDDEN = "BIsHidden";
+
+// The client's list of the user's collections tells each change of its own; a store with a notice
+// is heard through it instead.
+function followChanges(store: unknown, tell: () => void): Registration[] {
+  const said = listenOn(store, "change", tell);
+  return madeOf(said ?? listenWith(memberOf(store, STORED), "observe_", tell));
+}
+
+const offersChanges = (store: unknown): boolean =>
+  (offers(store, "on") && offers(store, "off")) || offers(memberOf(store, STORED), "observe_");
 
 const appIdOfItem = (item: unknown) => idOf(item) ?? idOf(memberOf(item, "appid"));
 
@@ -126,7 +140,7 @@ export function collectionOf(raw: unknown): Collection | undefined {
   });
 }
 
-function isReady(store: unknown): boolean {
+export function isReady(store: unknown): boolean {
   const all = ALL.map((name) => memberOf(store, name)).find((one) => one !== undefined);
   return memberOf(all, "apps") !== undefined;
 }
@@ -145,10 +159,7 @@ function collectionsIn(store: unknown): readonly Collection[] {
 export function collectionStoreOver(deps: CollectionStoreDeps): CollectionStore {
   const { global } = deps;
   const store = () => memberOf(global, STORE);
-  const notices = noticesOver<void>((tell) => {
-    const made = listenOn(store(), "change", () => tell());
-    return made ? [made] : [];
-  });
+  const notices = noticesOver<void>((tell) => followChanges(store(), () => tell()));
   return {
     ready: () => isReady(store()),
     collections: () => (isReady(store()) ? collectionsIn(store()) : Object.freeze([])),
@@ -162,7 +173,7 @@ export function collectionStoreOver(deps: CollectionStoreDeps): CollectionStore 
       stored: listIn(memberOf(store(), STORED)) !== undefined,
       lookup: offers(store(), LOOKUP),
       hidden: offers(store(), HIDDEN),
-      notices: offers(store(), "on") && offers(store(), "off"),
+      notices: offersChanges(store()),
       registered: notices.live() > 0,
     }),
   };

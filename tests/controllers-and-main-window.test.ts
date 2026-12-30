@@ -113,6 +113,7 @@ describe("the main window reader", () => {
       menus: true,
       open: false,
       back: false,
+      openWeb: false,
       closeSideMenus: false,
       focus: false,
     });
@@ -156,6 +157,7 @@ describe("the main window reader", () => {
       menus: false,
       open: false,
       back: false,
+      openWeb: false,
       closeSideMenus: false,
       focus: false,
     });
@@ -234,6 +236,26 @@ describe("the main window's moves", () => {
     expect(moves).toEqual([]);
   });
 
+  it("opens a page of Steam's sites in the window's web view, and nothing but one", () => {
+    const { global, instance, moves } = moving();
+    instance.NavigateToSteamWeb = function (this: unknown, address: string) {
+      moves.push(`web ${address} ${this === instance}`);
+    };
+    const main = createMainWindow({ global });
+    expect(main.openWeb("https://store.example/specials/")).toEqual({ ok: true });
+    for (const address of [
+      "/library",
+      "http://store.example/",
+      "not an address",
+      7 as unknown as string,
+    ])
+      expect(main.openWeb(address)).toEqual({ ok: false, reason: "bad-path" });
+    expect(moves).toEqual(["web https://store.example/specials/ true"]);
+    expect(main.report().openWeb).toBe(true);
+    delete instance.NavigateToSteamWeb;
+    expect(main.openWeb("https://store.example/")).toEqual({ ok: false, reason: "not-offered" });
+  });
+
   it("says why a move was not taken", () => {
     const { global, instance } = moving();
     const main = createMainWindow({ global });
@@ -279,6 +301,20 @@ describe("opening an app's page", () => {
     expect(main.openApp(620)).toEqual({ ok: true });
     expect(main.openApp(3_000_000_001)).toEqual({ ok: true });
     expect(moves).toEqual(["push /library/app/620 true", "push /library/app/3000000001 true"]);
+  });
+
+  it("shows a collection's page, whatever its id holds", () => {
+    const { global, moves } = moving();
+    const main = createMainWindow({ global });
+    expect(main.openCollection("favorite")).toEqual({ ok: true });
+    expect(main.openCollection("uc-a/b+c=")).toEqual({ ok: true });
+    expect(moves).toEqual([
+      "push /library/collection/favorite true",
+      "push /library/collection/uc-a%2Fb%2Bc%3D true",
+    ]);
+    for (const id of ["", 7 as unknown as string])
+      expect(main.openCollection(id)).toEqual({ ok: false, reason: "bad-path" });
+    expect(moves).toHaveLength(2);
   });
 
   it("sends nothing for what is no app id", () => {

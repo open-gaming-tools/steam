@@ -168,7 +168,13 @@ describe("showing a native toast", () => {
       document: client.shared,
       userAgent: USER_AGENT,
     });
-    expect(toasts.report()).toEqual({ window: true, opening: true, busy: false, off: false });
+    expect(toasts.report()).toEqual({
+      window: true,
+      opening: true,
+      unnamedBuild: false,
+      busy: false,
+      off: false,
+    });
     const sent = toasts.show({ title: "Saved" }, () => undefined);
     vi.advanceTimersByTime(TOAST_FRAME.drawWithinMs + TOAST_FRAME.recheckMs);
     await expect(sent.ok && sent.outcome).resolves.toBe("unknown");
@@ -187,9 +193,9 @@ describe("showing a native toast", () => {
 });
 
 describe("what a toast is refused for", () => {
-  it("refuses a client without the opening kind on record, or not the Deck", () => {
+  it("refuses a client that names no build, is not the Deck or lacks a piece", () => {
     const client = makeClient();
-    for (const userAgent of [agentOf("1"), agentOf(null)])
+    for (const userAgent of [agentOf(null), USER_AGENT.replace(" [Steam Deck]", "")])
       expect(toastsOver(client, userAgent).show({ title: "x" }, () => undefined)).toEqual({
         ok: false,
         reason: "unsupported",
@@ -218,11 +224,27 @@ describe("what a toast is refused for", () => {
       });
   });
 
+  it("refuses a Deck that names no build", () => {
+    const unnamed = "Mozilla/5.0 (X11; Linux x86_64; Valve Steam Client/default/0) Chrome/126.0";
+    const client = makeClient();
+    const toasts = toastsOver(client, unnamed, () => ({ osVariantId: "steamdeck" }));
+    expect(toasts.report()).toMatchObject({ opening: false, unnamedBuild: true });
+    expect(toasts.show({ title: "x" }, () => undefined).ok).toBe(false);
+    expect(client.submitted).toEqual([]);
+  });
+
   it("opens the toast window on each build its record names", () => {
-    for (const build of ["1795048523", "1797376590", "1797808375", "1797911173"])
+    for (const build of ["1795048523", "1797376590", "1797808375", "1797911173", "1798075442"])
       expect(
         toastsOver(makeClient(), agentOf(build)).show({ title: "x" }, () => undefined),
       ).toEqual(expect.objectContaining({ ok: true }));
+  });
+
+  it("opens it on a build with no record too, and says the build is unnamed", () => {
+    const toasts = toastsOver(makeClient(), agentOf("1999999999"));
+    expect(toasts.ready()).toBe(true);
+    expect(toasts.report()).toMatchObject({ opening: true, unnamedBuild: true });
+    expect(toasts.show({ title: "x" }, () => undefined).ok).toBe(true);
   });
 
   it("refuses an empty title and a key already taken", () => {
@@ -256,6 +278,44 @@ describe("what a toast is refused for", () => {
     const toasts = toastsOver(client);
     expect(toasts.ready()).toBe(false);
     expect(toasts.show({ title: "One" }, () => undefined)).toEqual({ ok: false, reason: "busy" });
+  });
+
+  it("turns off at the first toast never shown on a build with no record", () => {
+    const client = makeClient();
+    const toasts = toastsOver(client, agentOf("1999999999"));
+    toasts.show({ title: "x" }, () => undefined);
+    vi.advanceTimersByTime(TOAST_FRAME.drawWithinMs);
+    expect(toasts.report().off).toBe(true);
+    expect(toasts.ready()).toBe(false);
+    expect(client.submitted).toHaveLength(1);
+  });
+
+  it("turns off there too when the client names the toast and leaves no room for it", () => {
+    const client = makeClient();
+    const toasts = toastsOver(client, agentOf("1999999999"));
+    toasts.show({ title: "x" }, () => undefined);
+    client.show(client.submitted[0]?.id ?? null, false);
+    vi.advanceTimersByTime(TOAST_FRAME.drawWithinMs);
+    expect(frameIn(client)).toBeNull();
+    expect(toasts.report().off).toBe(true);
+    client.show(null);
+    expect(toasts.show({ title: "y" }, () => undefined)).toEqual({ ok: false, reason: "failed" });
+    expect(client.submitted).toHaveLength(1);
+  });
+
+  it("goes by the three toasts there once one was shown", () => {
+    const client = makeClient();
+    const toasts = toastsOver(client, agentOf("1999999999"));
+    const sent = toasts.show({ title: "x" }, () => undefined);
+    client.show(client.submitted[0]?.id ?? null);
+    vi.advanceTimersByTime(TOAST_FRAME.recheckMs);
+    expect(frameIn(client)).not.toBeNull();
+    if (sent.ok) sent.end();
+    client.show(null);
+    toasts.show({ title: "y" }, () => undefined);
+    vi.advanceTimersByTime(TOAST_FRAME.drawWithinMs);
+    expect(client.submitted).toHaveLength(2);
+    expect(toasts.report().off).toBe(false);
   });
 
   it("turns off after an entry that throws, and after three toasts never shown", () => {

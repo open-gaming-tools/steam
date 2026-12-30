@@ -39,6 +39,14 @@ describe("the current players", () => {
   it("says why there is no count", async () => {
     const error = createCurrentPlayers({ fetch: answering(false, {}).fetch });
     expect(await error.read(620)).toEqual({ ok: false, reason: "refused" });
+    const uncounted = createCurrentPlayers({
+      fetch: answering(false, { response: { result: 42 } }).fetch,
+    });
+    expect(await uncounted.read(2)).toEqual({ ok: false, reason: "no-count" });
+    const unreadableError = createCurrentPlayers({
+      fetch: async () => ({ ok: false, json: () => Promise.reject(new SyntaxError("x")) }),
+    });
+    expect(await unreadableError.read(620)).toEqual({ ok: false, reason: "refused" });
     for (const body of [{ response: { result: 42 } }, { response: { result: 1 } }, null, "x"]) {
       const none = createCurrentPlayers({ fetch: answering(true, body).fetch });
       expect(await none.read(620)).toEqual({ ok: false, reason: "no-count" });
@@ -47,6 +55,12 @@ describe("the current players", () => {
       fetch: () => Promise.reject(new TypeError("blocked")),
     });
     expect(await thrown.read(620)).toEqual({ ok: false, reason: "unreachable" });
+    const throwing = createCurrentPlayers({
+      fetch: () => {
+        throw new TypeError("blocked");
+      },
+    });
+    expect(await throwing.read(620)).toEqual({ ok: false, reason: "unreachable" });
     const unreadable = createCurrentPlayers({
       fetch: async () => ({ ok: true, json: () => Promise.reject(new SyntaxError("x")) }),
     });

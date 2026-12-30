@@ -1,7 +1,8 @@
 // The apps the client knows, from its app store: each one's overview as the client keeps it, the
-// names of the store's tags, the notice the scripting object sends when an overview changes and the
-// signed-in user's achievements in an app. Everything is read anew at each ask and handed out as a
-// frozen copy; nothing the client holds is changed.
+// names of the store's tags and the tags the library carries, the notice the scripting object sends
+// when an overview changes, the signed-in user's achievements in an app and the notice of one being
+// unlocked. Everything is read anew at each ask and handed out as a frozen copy; nothing the client
+// holds is changed.
 import {
   answerOf,
   callOf,
@@ -9,13 +10,19 @@ import {
   held,
   idOf,
   itemsOf,
+  listIn,
+  listenWith,
+  madeOf,
   memberOf,
   noticesOver,
   numberOf,
   offers,
+  type Registration,
   registerWith,
   textOf,
+  wholeListOf,
 } from "./client-reads";
+import { type LibraryTags, libraryTagsOf } from "./library-tags";
 
 /**
  * One copy of an app the client tracks: this device's or another of the account's devices'.
@@ -56,8 +63,16 @@ export interface AppOverview {
   readonly type?: number;
   /** False when the user hid the app from the library's lists. */
   readonly visible?: boolean;
-  /** Whether the app is installed on this device. */
+  /**
+   * The client's mark that the app is installed, on this device or on another of the account's.
+   * {@link AppOverview.installedHere} tells this device alone.
+   */
   readonly installed?: boolean;
+  /**
+   * Whether this device's copy is installed; absent when the client gives no list of copies.
+   * @since 0.7.0
+   */
+  readonly installedHere?: boolean;
   /** Bytes; the client keeps them as a number or as a text. */
   readonly sizeOnDisk?: number;
   /** The minutes played, on every device. */
@@ -120,17 +135,26 @@ export interface AppOverview {
   readonly storeArtTime?: number;
   /** The file name of the app's portrait art among the client's copies. */
   readonly capsuleFile?: string;
-  /** The store's feature ids, absent when the overview keeps no list and none was asked. */
+  /**
+   * The store's feature ids, absent when the overview keeps no list and none was asked, or when the
+   * list it keeps cannot be read.
+   */
   readonly storeCategories?: readonly number[];
-  /** The store's tag ids. */
+  /** The store's tag ids, absent when the client gives no list of them. */
   readonly storeTags?: readonly number[];
-  /** The store's content descriptor ids. */
+  /** The store's content descriptor ids, absent when the client gives no list of them. */
   readonly contentDescriptors?: readonly number[];
   /** The copies the client tracks for this account, this device's among them. */
   readonly copies?: readonly AppCopy[];
   /** The copies on the account's other devices, when the client lists them apart. */
   readonly remoteCopies?: readonly AppCopy[];
 }
+
+/**
+ * The name of a field of an {@link AppOverview}.
+ * @since 0.7.0
+ */
+export type AppOverviewField = keyof AppOverview;
 
 /**
  * How far the user is toward an achievement that counts progress, as the client gives it.
@@ -192,6 +216,16 @@ export interface AppStoreReport {
   readonly notices: boolean;
   /** Whether the scripting object offers the user's achievements in an app. */
   readonly achievements: boolean;
+  /**
+   * Whether the client has the account's list of private apps, without which none is known to be.
+   * @since 0.7.0
+   */
+  readonly privateApps: boolean;
+  /**
+   * Whether the scripting object offers the notice of an achievement being unlocked.
+   * @since 0.7.0
+   */
+  readonly unlockNotice: boolean;
 }
 
 /**
@@ -201,22 +235,58 @@ export interface AppStoreReport {
 export interface AppStore {
   /** The overview of one app, or undefined when the client does not know it. */
   overview(appId: number): AppOverview | undefined;
+  /**
+   * The same with the fields named alone, and the app's id. The client is read for nothing else.
+   * @since 0.7.0
+   */
+  overview<F extends AppOverviewField>(
+    appId: number,
+    fields: readonly F[],
+  ): Pick<AppOverview, F | "appId"> | undefined;
   /** Every app the store lists, in its order; an entry with no id is left out. */
   overviews(): readonly AppOverview[];
+  /**
+   * The same with the fields named alone, and each app's id; an empty list of fields gives the
+   * ids. It costs what its fields cost, so name the ones you use when the library is large.
+   * @since 0.7.0
+   */
+  overviews<F extends AppOverviewField>(
+    fields: readonly F[],
+  ): readonly Pick<AppOverview, F | "appId">[];
   /** A store tag's name in the user's language. */
   tagName(tag: number): string | undefined;
+  /**
+   * The store's tags the library's apps carry, read from every app at each ask; undefined while the
+   * client lists no app, since a library it has not loaded yet looks like an empty one.
+   * @since 0.7.0
+   */
+  libraryTags(): LibraryTags | undefined;
   /**
    * The signed-in user's achievements in an app; undefined when the client offers none or does
    * not answer.
    */
   achievements(appId: number): Promise<readonly AppAchievement[] | undefined>;
   /**
-   * Tells each time the client says an overview changed. The first listener registers with the
-   * client, the last one to leave takes the registration off where the client lets it. The client
+   * Whether the user marked an app as private; undefined while the client does not have the
+   * account's list of them, which is not a no: treat such an app as private wherever others see it.
+   * @since 0.7.0
+   */
+  isPrivate(appId: number): boolean | undefined;
+  /**
+   * Tells each time the client says an overview changed, or its list of private apps did. The first
+   * listener registers with the client, the last one to leave takes the registration off where the
+   * client lets it. The client
    * tells once as it registers; `registered` is called when this call made a new registration,
    * and never for a registration the client kept from before.
    */
   subscribe(listener: () => void, registered?: () => void): () => void;
+  /**
+   * Tells each time the client announces that the user unlocked an achievement, as it does in a
+   * running game; read the app's achievements again to see which. The first listener registers
+   * with the client, the last one to leave takes the registration off.
+   * @since 0.7.0
+   */
+  subscribeUnlocks(listener: () => void): () => void;
   /** What the client offers now. */
   report(): AppStoreReport;
 }
@@ -240,6 +310,10 @@ const SCRIPTING = "SteamClient";
 const APPS = "Apps";
 const NOTICE = "RegisterForAppOverviewChanges";
 const ACHIEVEMENTS = "GetMyAchievementsForApp";
+const SESSIONS = "GameSessions";
+const UNLOCK_NOTICE = "RegisterForAchievementNotification";
+const PRIVATE = "BIsAppPrivate";
+const PRIVATE_LIST = "m_privateAppsObserver";
 // The client has kept whether its cloud holds the app's saves under each of these names.
 const CLOUD = ["bCloudAvailable", "cloud_available", "b_cloud_available"];
 
@@ -302,8 +376,10 @@ function sizeOf(value: unknown): number | undefined {
   return numberOf(size);
 }
 
-const numbersIn = (list: unknown): readonly number[] =>
-  Object.freeze(itemsOf(list).flatMap((item) => numberOf(item) ?? []));
+function numbersIn(value: unknown): readonly number[] | undefined {
+  const list = wholeListOf(value);
+  return list && Object.freeze(list.flatMap((item) => numberOf(item) ?? []));
+}
 
 function copyOf(raw: unknown): AppCopy {
   const id = memberOf(raw, "clientid");
@@ -319,6 +395,12 @@ function copiesOf(raw: unknown, name: string): readonly AppCopy[] | undefined {
   return list === undefined ? undefined : Object.freeze(itemsOf(list).map(copyOf));
 }
 
+// The client's id for this device among an app's copies.
+const HERE = "0";
+
+const installedHereOf = (copies: readonly AppCopy[] | undefined) =>
+  copies?.some((copy) => copy.clientId === HERE && copy.installed === true);
+
 function categoriesOf(raw: unknown, asked: readonly number[]): readonly number[] | undefined {
   const listed = memberOf(raw, "m_setStoreCategories");
   if (listed !== undefined) return numbersIn(listed);
@@ -332,45 +414,63 @@ function categoriesOf(raw: unknown, asked: readonly number[]): readonly number[]
   }
 }
 
-const tagsOf = (raw: unknown) => {
-  const tags = callOf(raw, "GetStoreTags");
-  return tags === undefined ? undefined : numbersIn(tags);
-};
-
-const listOf = (raw: unknown, name: string) => {
-  const list = memberOf(raw, name);
-  return list === undefined ? undefined : numbersIn(list);
-};
-
 const cloudOf = (raw: unknown) =>
   CLOUD.map((name) => flagOf(memberOf(raw, name))).find((flag) => flag !== undefined);
 
+type FieldReader<F extends AppOverviewField> = (
+  raw: unknown,
+  storeCategories: readonly number[],
+) => AppOverview[F];
+
+const readersOf = <N extends Readonly<Record<string, string>>, T>(
+  names: N,
+  read: (value: unknown) => T,
+) =>
+  Object.fromEntries(
+    Object.entries(names).map(([field, name]) => [
+      field,
+      (raw: unknown) => read(memberOf(raw, name)),
+    ]),
+  ) as { readonly [F in keyof N]: (raw: unknown) => T };
+
+const copiesHere = (raw: unknown) => copiesOf(raw, "per_client_data");
+
+const READERS: { readonly [F in AppOverviewField]-?: FieldReader<F> } = {
+  appId: (raw) => idOf(memberOf(raw, "appid")) as number,
+  ...readersOf(TEXTS, textOf),
+  ...readersOf(NUMBERS, numberOf),
+  visible: (raw) => flagOf(memberOf(raw, "visible_in_game_list")),
+  installed: (raw) => flagOf(memberOf(raw, "installed")),
+  installedHere: (raw) => installedHereOf(copiesHere(raw)),
+  sizeOnDisk: (raw) => sizeOf(memberOf(raw, "size_on_disk")),
+  cloudAvailable: cloudOf,
+  borrowed: (raw) => flagOf(callOf(raw, "BIsBorrowed")),
+  cacheVersion: (raw) => versionOf(memberOf(raw, "local_cache_version")),
+  storeCategories: categoriesOf,
+  storeTags: (raw) => numbersIn(callOf(raw, "GetStoreTags")),
+  contentDescriptors: (raw) => numbersIn(memberOf(raw, "m_setContentDescriptors")),
+  copies: copiesHere,
+  remoteCopies: (raw) => copiesOf(raw, "remote_per_client_data"),
+};
+
+const ALL_FIELDS = Object.keys(READERS) as AppOverviewField[];
+
 /**
- * An overview of the client's as an `AppOverview`; undefined for one with no app id.
+ * An overview of the client's as an `AppOverview`, with every field or the ones given; undefined
+ * for one with no app id.
  * @category App store
  */
 export function appOverviewOf(
   raw: unknown,
   storeCategories: readonly number[] = [],
+  fields: readonly AppOverviewField[] = ALL_FIELDS,
 ): AppOverview | undefined {
   const appId = idOf(memberOf(raw, "appid"));
   if (appId === undefined) return undefined;
-  return held({
-    appId,
-    ...readAll(raw, TEXTS, textOf),
-    ...readAll(raw, NUMBERS, numberOf),
-    visible: flagOf(memberOf(raw, "visible_in_game_list")),
-    installed: flagOf(memberOf(raw, "installed")),
-    sizeOnDisk: sizeOf(memberOf(raw, "size_on_disk")),
-    cloudAvailable: cloudOf(raw),
-    borrowed: flagOf(callOf(raw, "BIsBorrowed")),
-    cacheVersion: versionOf(memberOf(raw, "local_cache_version")),
-    storeCategories: categoriesOf(raw, storeCategories),
-    storeTags: tagsOf(raw),
-    contentDescriptors: listOf(raw, "m_setContentDescriptors"),
-    copies: copiesOf(raw, "per_client_data"),
-    remoteCopies: copiesOf(raw, "remote_per_client_data"),
-  });
+  const read = fields
+    .filter((field) => Object.hasOwn(READERS, field))
+    .map((field) => [field, READERS[field](raw, storeCategories)]);
+  return held({ appId, ...Object.fromEntries(read) });
 }
 
 // A whole number of seconds above zero, as the client gives an unlock time; zero means locked.
@@ -419,11 +519,52 @@ export function achievementsOf(answer: unknown): readonly AppAchievement[] | und
   return Object.freeze(items.map((one) => achievementOf(one, shares)));
 }
 
+const tagNameOf = (store: unknown, tag: number) => textOf(callOf(store, TAG_NAME, tag));
+
+function libraryTags(store: unknown): LibraryTags | undefined {
+  return libraryTagsOf(itemsOf(memberOf(store, LISTED)), (tag) => tagNameOf(store, tag));
+}
+
 const appsOf = (global: object) => memberOf(memberOf(global, SCRIPTING), APPS);
+const sessionsOf = (global: object) => memberOf(memberOf(global, SCRIPTING), SESSIONS);
 
 async function achievements(global: object, appId: number) {
   if (idOf(appId) === undefined) return undefined;
   return achievementsOf(await answerOf(() => callOf(appsOf(global), ACHIEVEMENTS, String(appId))));
+}
+
+// The account's list of private apps as the client got it; undefined until it did, while the
+// client's own lookup says no of every app. A list that only stands for the one still to come, or
+// that holds anything but ids, tells nothing.
+function privateListOf(store: unknown): readonly number[] | undefined {
+  const answer = callOf(memberOf(store, PRIVATE_LIST), "getCurrentResult");
+  if (memberOf(answer, "isPlaceholderData") === true) return undefined;
+  const list = listIn(memberOf(answer, "data"));
+  return list?.every((one): one is number => idOf(one) !== undefined) ? list : undefined;
+}
+
+// Private when either the list or the lookup says so: one may be ahead of the other.
+function isPrivate(store: unknown, appId: number): boolean | undefined {
+  const list = privateListOf(store);
+  const answer = flagOf(callOf(store, PRIVATE, appId));
+  if (idOf(appId) === undefined || list === undefined || answer === undefined) return undefined;
+  return answer || list.includes(appId);
+}
+
+// The list tells only an object the client itself listens to already: the first listener of one
+// would make it ask for the list.
+function followPrivate(store: unknown, tell: () => void): Registration[] {
+  const list = memberOf(store, PRIVATE_LIST);
+  if (callOf(list, "hasListeners") !== true) return [];
+  let last = privateListOf(store)?.join();
+  return madeOf(
+    listenWith(list, "subscribe", () => {
+      const now = privateListOf(store)?.join();
+      if (now === last) return;
+      last = now;
+      tell();
+    }),
+  );
 }
 
 /**
@@ -433,24 +574,39 @@ async function achievements(global: object, appId: number) {
 export function appStoreOver(deps: AppStoreDeps): AppStore {
   const { global, storeCategories = [] } = deps;
   const store = () => memberOf(global, STORE);
+  const privacy = noticesOver<void>((tell) => followPrivate(store(), () => tell()));
+  // The client may make its store, or follow the list, after the first listener came.
+  const heard = (tell: () => void) => () => {
+    privacy.retry();
+    tell();
+  };
   const notices = noticesOver<void>((tell) =>
-    [registerWith(appsOf(global), NOTICE, () => tell())].flatMap((made) => made ?? []),
+    madeOf(registerWith(appsOf(global), NOTICE, heard(tell))),
   );
+  const unlocks = noticesOver<void>((tell) =>
+    madeOf(registerWith(sessionsOf(global), UNLOCK_NOTICE, () => tell())),
+  );
+  // Anything but a list, as the index a list's own calls hand over, asks for every field.
+  const read = (raw: unknown, fields: unknown) =>
+    appOverviewOf(raw, storeCategories, Array.isArray(fields) ? fields : undefined);
   return {
-    overview: (appId) =>
-      idOf(appId) === undefined
-        ? undefined
-        : appOverviewOf(callOf(store(), LOOKUP, appId), storeCategories),
-    overviews: () =>
-      Object.freeze(
-        itemsOf(memberOf(store(), LISTED)).flatMap(
-          (raw) => appOverviewOf(raw, storeCategories) ?? [],
-        ),
-      ),
-    tagName: (tag) =>
-      numberOf(tag) === undefined ? undefined : textOf(callOf(store(), TAG_NAME, tag)),
+    overview: (appId: number, fields?: unknown) =>
+      idOf(appId) === undefined ? undefined : read(callOf(store(), LOOKUP, appId), fields),
+    overviews: (fields?: unknown) =>
+      Object.freeze(itemsOf(memberOf(store(), LISTED)).flatMap((raw) => read(raw, fields) ?? [])),
+    tagName: (tag) => (numberOf(tag) === undefined ? undefined : tagNameOf(store(), tag)),
+    libraryTags: () => libraryTags(store()),
     achievements: (appId) => achievements(global, appId),
-    subscribe: notices.subscribe,
+    isPrivate: (appId) => isPrivate(store(), appId),
+    subscribe: (listener, registered) => {
+      const leave = notices.subscribe(listener, registered);
+      const leavePrivacy = privacy.subscribe(listener);
+      return () => {
+        leave();
+        leavePrivacy();
+      };
+    },
+    subscribeUnlocks: (listener) => unlocks.subscribe(() => listener()),
     report: () => ({
       store: memberOf(global, STORE) !== undefined,
       listed: itemsOf(memberOf(store(), LISTED)).length,
@@ -458,6 +614,8 @@ export function appStoreOver(deps: AppStoreDeps): AppStore {
       tagNames: offers(store(), TAG_NAME),
       notices: offers(appsOf(global), NOTICE),
       achievements: offers(appsOf(global), ACHIEVEMENTS),
+      privateApps: offers(store(), PRIVATE) && privateListOf(store()) !== undefined,
+      unlockNotice: offers(sessionsOf(global), UNLOCK_NOTICE),
     }),
   };
 }

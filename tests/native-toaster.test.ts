@@ -399,7 +399,7 @@ describe("the toaster the package makes", () => {
     const options = { global: client.global, document: client.shared, userAgent: USER_AGENT };
     const toaster = createNativeToaster(options);
     expect(toaster.report()).toEqual({
-      toasts: { window: true, opening: true, busy: false, off: false },
+      toasts: { window: true, opening: true, unnamedBuild: false, busy: false, off: false },
       waiting: 0,
       dropped: 0,
       lastRefusal: null,

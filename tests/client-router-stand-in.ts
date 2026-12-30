@@ -55,7 +55,11 @@ export const PATHS = ["/library/app/:appid", "/library", "/settings", "/"];
 
 // The client's app at `at`, with a route for each path, the router's list given through its
 // props so it can be written, as in the client's own builds.
-export function clientWithRouter(at = "/library", paths: readonly string[] = PATHS) {
+export function clientWithRouter(
+  at = "/library",
+  paths: readonly string[] = PATHS,
+  around: (app: React.ReactElement) => React.ReactElement = (app) => app,
+) {
   const history = React.createRef<History>();
   const draw = (generation = 0) => {
     const routes = paths.map((path) =>
@@ -67,7 +71,7 @@ export function clientWithRouter(at = "/library", paths: readonly string[] = PAT
         h("aside", { key: "aside" }, "aside"),
       ],
     });
-    return h(History, { ref: history, at }, frame);
+    return h(History, { ref: history, at }, around(frame));
   };
   const mounted = mountClient(draw());
   return {
@@ -75,6 +79,37 @@ export function clientWithRouter(at = "/library", paths: readonly string[] = PAT
     text: () => mounted.container.textContent ?? "",
     remake: (generation: number) => mounted.render(draw(generation)),
     go: (to: string) => React.act(() => history.current?.go(to)),
+  };
+}
+
+class Remade extends React.Component<{ draw: (generation: number) => React.ReactNode }> {
+  generation = 0;
+  again() {
+    this.generation++;
+    this.forceUpdate();
+  }
+  render() {
+    return this.props.draw(this.generation);
+  }
+}
+
+// The client's app with a list of children around the router and another around that one, where
+// `remakeOuter` makes the far list anew and leaves the near one as it is.
+export function clientWithTwoLists() {
+  const remade = React.createRef<Remade>();
+  const routes = PATHS.map((path) => h(Route, { key: path, path }, `client ${path}`));
+  const near = h(Frame, {
+    key: "near",
+    children: [h(Router, { key: "router", children: routes }), h("aside", { key: "aside" })],
+  });
+  const draw = (generation: number) =>
+    h(Frame, { children: [near, h("footer", { key: "footer" }, `outer ${generation}`)] });
+  const mounted = mountClient(
+    h(Location.Provider, { value: "/library" }, h(Remade, { ref: remade, draw })),
+  );
+  return {
+    text: () => mounted.container.textContent ?? "",
+    remakeOuter: () => React.act(() => remade.current?.again()),
   };
 }
 

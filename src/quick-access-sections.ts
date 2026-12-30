@@ -5,7 +5,7 @@
 // client's tabs and only the panel window's visibility is heard. Sections of other copies of the
 // package at the same anchor share its place in one order, read from the marks on their elements.
 import type { ClientPlaces } from "./client-places";
-import { readProperty } from "./inspect";
+import { quietly } from "./client-reads";
 import {
   type QuickAccessAnchor,
   type QuickAccessAnchorPoint,
@@ -14,11 +14,24 @@ import {
   type QuickAccessTabs,
   SECTION_MARK,
 } from "./quick-access-tabs";
+import {
+  type PlacedSection,
+  type SectionRank,
+  dropSection,
+  finiteOr0,
+  firstCalm,
+  isClientChange,
+  madeSection,
+  newArrival,
+  notePushes,
+  putSection,
+} from "./section-elements";
 
 /** Why an anchor takes no node now: the tabs place not read yet, not handed out on this build, or
  *  not found with no reads left; the panel's root gone; the tab not in the strip;
  *  the performance tab not drawn since the client started, or drawn with no level control; or the
- *  anchor missing from its shown tab earlier in the life of these sections.
+ *  anchor missing from its shown tab earlier in the life of these sections, or what was drawn there
+ *  taken out of the page by another party again and again.
  * @since 0.4.0
  */
 export type QuickAccessSectionMiss =
@@ -56,7 +69,8 @@ export interface QuickAccessSections {
   /**
    * Draws `node` at the anchor while the open panel shows its tab, inside the tab's gamepad
    * navigation and mounted anew at each showing; null takes it away. Another node replaces it in
-   * place and keeps its turn among the sections drawn at the same anchor.
+   * place and keeps its turn among the sections drawn at the same anchor. At a lost anchor it does
+   * nothing.
    */
   draw(
     tab: QuickAccessTabName,
@@ -77,9 +91,6 @@ export interface SectionsDeps {
   readonly root: (element: Element) => unknown;
 }
 
-const ORDER = "data-quick-access-section-order";
-const ARRIVAL = "data-quick-access-section-arrival";
-
 // The anchors placed by the performance overlay's level control.
 const LEVEL_ANCHORS: ReadonlySet<QuickAccessAnchor> = new Set([
   "before-overlay-level",
@@ -89,39 +100,29 @@ const LEVEL_ANCHORS: ReadonlySet<QuickAccessAnchor> = new Set([
 // Misses that mean the shown tab lacks what the anchor names, rather than a tab not drawn yet.
 const LACKS: ReadonlySet<QuickAccessTabMiss> = new Set(["no-level-control", "no-navigation"]);
 
-// Where a section stands among the others at its anchor. Every copy of the package reads the same
-// clock, so the time of the first draw orders sections across copies; its random fraction keeps
-// two drawn in the same millisecond apart, the same way for every copy and every showing.
-interface Rank {
-  readonly order: number;
-  readonly arrival: number;
-}
-
-interface Wanted extends Rank {
+interface Wanted extends SectionRank {
   readonly tab: QuickAccessTabName;
   readonly anchor: QuickAccessAnchor;
   readonly node: unknown;
 }
 
-interface Placed {
-  readonly element: HTMLElement;
-  readonly root: unknown;
-  drawn?: { readonly node: unknown; readonly value: object };
-}
-
 // What is heard while the panel is open and a node is wanted: the client's changes in the panel's
-// document, and the height of each tab holding an anchor, which is none while the tab is hidden.
+// document, the focus moving in it, and the height of each tab holding an anchor, which is none
+// while the tab is hidden.
 interface Heard {
   readonly page: Document;
   readonly changes?: MutationObserver;
   readonly sizes?: ResizeObserver;
   readonly holders: Set<Element>;
+  readonly unfocus: () => void;
+  /** Cancels the look at the sections that wait for the calm. */
+  unwait?: () => void;
 }
 
 interface State {
   readonly deps: SectionsDeps;
   readonly wanted: Map<string, Wanted>;
-  readonly placed: Map<string, Placed>;
+  readonly placed: Map<string, PlacedSection>;
   readonly lost: Set<string>;
   readonly listeners: Set<() => void>;
   readonly level: { seen: boolean };
@@ -137,30 +138,15 @@ const keyOf = (tab: QuickAccessTabName, anchor: QuickAccessAnchor) => `${tab}/${
 /** A tab the panel shows has a height; a hidden one keeps its rows with none. */
 const isShown = (element: Element) => (element as HTMLElement).offsetHeight > 0;
 
-const methodOf = (value: unknown, name: string): ((...args: unknown[]) => unknown) | undefined => {
-  if (typeof value !== "object" || value === null) return undefined;
-  const read = readProperty(value, name);
-  const method = read.ok ? read.value : undefined;
-  return typeof method === "function" ? (...args) => method.apply(value, args) : undefined;
-};
-
-function tried(call: () => void): void {
-  try {
-    call();
-  } catch {
-    // A throw of the client's root leaves the tab as it is.
-  }
-}
-
 function tell(s: State): void {
-  for (const listener of Array.from(s.listeners)) tried(listener);
+  for (const listener of Array.from(s.listeners)) quietly(listener);
 }
 
 // Without the tabs place: why the reader has not handed it out.
 function placeMiss(places: ClientPlaces): QuickAccessSectionMiss {
   const read = places.report().places.find((place) => place.name === "quickAccessTabs");
   if (read?.reason === "unverified") return "unverified";
-  return read?.readsLeft === 0 ? "not-found" : "not-read";
+  return read?.canJoin === false ? "not-found" : "not-read";
 }
 
 // The level control, once found, stays offered until a read of a mounted performance tab finds
@@ -197,31 +183,20 @@ function drop(s: State, key: string): void {
   const at = s.placed.get(key);
   if (!at) return;
   s.placed.delete(key);
-  tried(() => methodOf(at.root, "unmount")?.());
-  at.element.remove();
+  dropSection(at);
 }
 
 function unhear(s: State): void {
   s.heard?.changes?.disconnect();
   s.heard?.sizes?.disconnect();
+  s.heard?.unfocus();
+  s.heard?.unwait?.();
   s.heard = undefined;
 }
 
 function close(s: State): void {
   for (const key of Array.from(s.placed.keys())) drop(s, key);
   unhear(s);
-}
-
-// One of the package's elements, placed now or just taken away.
-const ours = (s: State, node: Node) =>
-  (node as Partial<Element>).hasAttribute?.(SECTION_MARK) === true ||
-  Array.from(s.placed.values()).some((at) => at.element.contains(node));
-
-// A change of the client's, not one of the nodes' own drawing or placing.
-function isClients(s: State, record: MutationRecord): boolean {
-  if (ours(s, record.target)) return false;
-  const nodes = [...Array.from(record.addedNodes), ...Array.from(record.removedNodes)];
-  return !nodes.every((node) => ours(s, node));
 }
 
 function schedule(s: State): void {
@@ -233,17 +208,31 @@ function schedule(s: State): void {
   });
 }
 
+function hasClientChange(s: State, records: readonly MutationRecord[]): boolean {
+  const placed = Array.from(s.placed.values());
+  return records.some((record) => isClientChange(record, SECTION_MARK, placed));
+}
+
+// The client tells its rows which navigation is the active one with no change of an element, and
+// it matters to a section only once the focus moves.
+function heardFocus(s: State, page: Document): () => void {
+  const moved = () => schedule(s);
+  page.addEventListener("focusin", moved);
+  return () => page.removeEventListener("focusin", moved);
+}
+
 function heardIn(s: State, page: Document): Heard {
   const view = page.defaultView;
   const changes = view
     ? new view.MutationObserver((records) => {
-        if (records.some((record) => isClients(s, record))) schedule(s);
+        const pushed = notePushes(records, Array.from(s.placed.values()));
+        if (pushed || hasClientChange(s, records)) schedule(s);
       })
     : undefined;
   if (page.body) changes?.observe(page.body, { childList: true, subtree: true });
   const Sizes = view?.ResizeObserver;
   const sizes = typeof Sizes === "function" ? new Sizes(() => schedule(s)) : undefined;
-  return { page, changes, sizes, holders: new Set() };
+  return { page, changes, sizes, holders: new Set(), unfocus: heardFocus(s, page) };
 }
 
 // Without the tabs, or with a strip read from a panel root the client has since made anew.
@@ -274,102 +263,25 @@ function follow(s: State, next: Document | undefined): void {
   s.unheard = () => next.removeEventListener("visibilitychange", heard);
 }
 
-function made(s: State, key: string, page: Document): Placed | undefined {
-  const element = page.createElement("div");
-  element.setAttribute(SECTION_MARK, key);
-  let root: unknown;
-  tried(() => {
-    root = s.deps.root(element);
-  });
-  if (!methodOf(root, "render")) return undefined;
-  const at = { element, root };
-  s.placed.set(key, at);
+function made(s: State, key: string, page: Document): PlacedSection | undefined {
+  const at = madeSection(page, SECTION_MARK, key, s.deps.root);
+  if (at) s.placed.set(key, at);
   return at;
 }
 
-const orderOf = (options: QuickAccessSectionOptions | undefined) => {
-  const order = options?.order;
-  return typeof order === "number" && Number.isFinite(order) ? order : 0;
-};
-
-const numberIn = (element: Element, name: string, otherwise: number) => {
-  const value = Number.parseFloat(element.getAttribute(name) ?? "");
-  return Number.isFinite(value) ? value : otherwise;
-};
-
-const rankOf = (element: Element): Rank => ({
-  order: numberIn(element, ORDER, 0),
-  arrival: numberIn(element, ARRIVAL, Number.POSITIVE_INFINITY),
-});
-
-const goesAfter = (one: Rank, other: Rank) =>
-  one.order === other.order ? one.arrival > other.arrival : one.order > other.order;
-
-const isSection = (element: Element | null, key: string) =>
-  element?.getAttribute(SECTION_MARK) === key;
-
-// The client's own node the anchor's sections sit before: the point's, past any of theirs.
-function endOf(key: string, before: Element | null): Element | null {
-  let end = before;
-  while (end && isSection(end, key)) end = end.nextElementSibling;
-  return end;
-}
-
-// The anchor's sections in the holder, in the page's order, from any copy of the package.
-function sectionsBefore(key: string, holder: Element, end: Element | null): Element[] {
-  const group: Element[] = [];
-  let at = end ? end.previousElementSibling : holder.lastElementChild;
-  while (at && isSection(at, key)) {
-    group.unshift(at);
-    at = at.previousElementSibling;
-  }
-  return group;
-}
-
-// In place when it sits among the anchor's sections and none on either side is out of order with
-// it; sections of the same rank keep the page's order.
-function inPlace(element: Element, group: readonly Element[]): boolean {
-  const at = group.indexOf(element);
-  if (at < 0) return false;
-  const rank = rankOf(element);
-  const earlier = group.filter((_, i) => i < at);
-  const later = group.filter((_, i) => i > at);
-  return (
-    earlier.every((other) => !goesAfter(rankOf(other), rank)) &&
-    later.every((other) => !goesAfter(rank, rankOf(other)))
-  );
-}
-
-function settle(element: HTMLElement, key: string, point: QuickAccessAnchorPoint): void {
-  const end = endOf(key, point.before);
-  const group = sectionsBefore(key, point.holder, end);
-  if (inPlace(element, group)) return;
-  const rank = rankOf(element);
-  const next = group.find((other) => other !== element && goesAfter(rankOf(other), rank));
-  point.holder.insertBefore(element, next ?? end);
-}
-
-function mark(element: HTMLElement, rank: Rank): void {
-  element.setAttribute(ORDER, String(rank.order));
-  element.setAttribute(ARRIVAL, String(rank.arrival));
-}
-
-function render(s: State, at: Placed, point: QuickAccessAnchorPoint, node: unknown): void {
-  const { context, value } = point.navigation;
-  if (at.drawn?.node === node && at.drawn?.value === value) return;
-  at.drawn = { node, value };
-  tried(() => {
-    const tree = methodOf(s.deps.react, "createElement")?.(context, { value }, node);
-    methodOf(at.root, "render")?.(tree);
-  });
+// A lost anchor stays so for the life of the sections: what was drawn there ends.
+function lose(s: State, key: string): void {
+  drop(s, key);
+  s.wanted.delete(key);
+  s.lost.add(key);
+  tell(s);
 }
 
 function put(s: State, key: string, point: QuickAccessAnchorPoint, wanted: Wanted): void {
   const at = s.placed.get(key) ?? made(s, key, point.holder.ownerDocument);
   if (!at) return;
-  mark(at.element, wanted);
-  settle(at.element, key, point);
-  render(s, at, point, wanted.node);
+  putSection(at, point, wanted, s.deps.react);
+  if (at.pushes.waits && !at.element.isConnected) lose(s, key);
 }
 
 function tabShown(s: State, tab: QuickAccessTabName): boolean {
@@ -380,9 +292,7 @@ function tabShown(s: State, tab: QuickAccessTabName): boolean {
 function missed(s: State, key: string, wanted: Wanted, miss: QuickAccessTabMiss): void {
   drop(s, key);
   if (miss === "gone") void s.deps.places.read();
-  if (!LACKS.has(miss) || !tabShown(s, wanted.tab)) return;
-  s.lost.add(key);
-  tell(s);
+  if (LACKS.has(miss) && tabShown(s, wanted.tab)) lose(s, key);
 }
 
 function hold(heard: Heard, holder: Element): void {
@@ -409,16 +319,45 @@ function openPage(s: State): Document | undefined {
   return s.page && !s.page.hidden ? s.page : undefined;
 }
 
+const untold = (heard: Heard): readonly MutationRecord[] => heard.changes?.takeRecords() ?? [];
+
+// Looks again once a pushed section has had its calm.
+function waitForCalm(s: State, heard: Heard): void {
+  heard.unwait?.();
+  heard.unwait = undefined;
+  const ms = firstCalm(Array.from(s.placed.values(), (at) => at.pushes));
+  const view = heard.page.defaultView;
+  if (ms === undefined || !view) return;
+  const timer = view.setTimeout(() => schedule(s), ms);
+  heard.unwait = () => view.clearTimeout(timer);
+}
+
+function placeWanted(s: State, heard: Heard): void {
+  for (const [key, wanted] of Array.from(s.wanted)) syncAnchor(s, key, wanted, heard);
+  for (const key of Array.from(s.placed.keys())) if (!s.wanted.has(key)) drop(s, key);
+}
+
 function placeAll(s: State, page: Document): void {
   if (s.heard?.page !== page) s.heard = heardIn(s, page);
-  for (const [key, wanted] of s.wanted) syncAnchor(s, key, wanted, s.heard);
-  for (const key of Array.from(s.placed.keys())) if (!s.wanted.has(key)) drop(s, key);
+  const { heard } = s;
+  notePushes(untold(heard), Array.from(s.placed.values()));
+  placeWanted(s, heard);
+  // Taken here, the placing itself is never told as another party's.
+  if (hasClientChange(s, untold(heard))) schedule(s);
+  waitForCalm(s, heard);
 }
 
 function sync(s: State): void {
   const page = openPage(s);
   if (page && s.wanted.size > 0) placeAll(s, page);
   else close(s);
+}
+
+function want(s: State, key: string, wanted: Wanted): void {
+  if (s.lost.has(key)) return;
+  if (wanted.node === null || wanted.node === undefined) s.wanted.delete(key);
+  else s.wanted.set(key, wanted);
+  schedule(s);
 }
 
 export function sectionsOver(deps: SectionsDeps): QuickAccessSections {
@@ -459,10 +398,8 @@ export function sectionsOver(deps: SectionsDeps): QuickAccessSections {
     draw(tab, anchor, node, options) {
       start();
       const key = keyOf(tab, anchor);
-      const arrival = s.wanted.get(key)?.arrival ?? Date.now() + Math.random();
-      if (node === null || node === undefined) s.wanted.delete(key);
-      else s.wanted.set(key, { tab, anchor, node, order: orderOf(options), arrival });
-      schedule(s);
+      const arrival = s.wanted.get(key)?.arrival ?? newArrival();
+      want(s, key, { tab, anchor, node, order: finiteOr0(options?.order), arrival });
     },
     stop() {
       s.stopped = true;

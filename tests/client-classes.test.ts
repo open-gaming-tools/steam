@@ -92,6 +92,7 @@ describe("the client's classes", () => {
         settingRow: "not-in-page",
         toggle: "not-in-page",
         dialogButton: "not-in-page",
+        focus: "not-in-page",
       },
     });
   });
@@ -143,6 +144,7 @@ describe("the client's classes", () => {
       settingRow: "not-in-page",
       toggle: "not-in-page",
       dialogButton: "not-in-page",
+      focus: "not-in-page",
     });
     expect(classes.keyOf(String(names[1]))).toEqual({ group: "gameRow", key: "CarouselGameLabel" });
   });
@@ -153,6 +155,8 @@ describe("the client's classes", () => {
       "1797291921",
       "1797451042",
       "1797808375",
+      "1797911173",
+      "1798075442",
     ]);
   });
 
@@ -212,5 +216,92 @@ describe("the client's classes", () => {
     });
     expect(classesOver({ document: page }).report().maps).toBe(0);
     expect(createClientClasses().report().groups.gameRow).toBe("not-in-page");
+  });
+});
+
+describe("the controller's focus", () => {
+  it("gives the two names once a stylesheet names the first, whatever the maps hold", () => {
+    const classes = classesOver({
+      maps: () => [{ focused: "a1-", within: "b2-" }],
+      document: sheetWith("gpfocus"),
+    });
+    expect(classes.group("focus")).toEqual({ focused: "gpfocus", within: "gpfocuswithin" });
+    expect(classes.keyOf("gpfocuswithin")).toEqual({ group: "focus", key: "within" });
+  });
+
+  it("gives none on a page whose stylesheets name neither, and touches no element", () => {
+    const before = document.documentElement.outerHTML;
+    const classes = classesOver({ document });
+    expect(classes.group("focus")).toBeUndefined();
+    expect(classes.report().groups.focus).toBe("not-in-page");
+    expect(document.documentElement.outerHTML).toBe(before);
+  });
+});
+
+const everyName = (): string[] =>
+  RECORDED_CLASSES.flatMap((record) =>
+    Object.values(record.groups).flatMap((names) => Object.values(names)),
+  );
+
+describe("a group that comes late", () => {
+  // The tasks asked for, run by hand.
+  function followed() {
+    const tasks: (() => void)[] = [];
+    const classes = classesOver({ document, later: (task) => void tasks.push(task) });
+    return { classes, tasks, run: () => tasks.splice(0).forEach((task) => task()) };
+  }
+  const changes = () => new Promise((done) => setTimeout(done, 0));
+
+  it("tells once in the task after the stylesheet that names it", async () => {
+    const { classes, run } = followed();
+    let told = 0;
+    onTestFinished(classes.subscribe(() => told++));
+    sheetWith("other");
+    await changes();
+    run();
+    expect(told).toBe(0);
+    sheetWith("gpfocus");
+    await changes();
+    run();
+    expect(told).toBe(1);
+    expect(classes.report().groups.focus).toBe("recorded");
+  });
+
+  it("tells of a group an ask found first", async () => {
+    const { classes, run } = followed();
+    let told = 0;
+    onTestFinished(classes.subscribe(() => told++));
+    sheetWith("gpfocus");
+    expect(classes.group("focus")).toBeDefined();
+    await changes();
+    run();
+    expect(told).toBe(1);
+  });
+
+  it("follows nothing once no group is missing, or with no listener left", async () => {
+    const { classes, tasks, run } = followed();
+    const leave = classes.subscribe(() => {});
+    leave();
+    sheetWith("other");
+    await changes();
+    expect(tasks).toHaveLength(0);
+    onTestFinished(classes.subscribe(() => {}));
+    sheetWith("gpfocus", ...everyName());
+    await changes();
+    run();
+    sheetWith("another");
+    await changes();
+    expect(tasks).toHaveLength(0);
+  });
+
+  it("follows nothing with every group found, and keeps the groups through a theme", async () => {
+    sheetWith("gpfocus", ...everyName());
+    const { classes, tasks } = followed();
+    const before = classes.group("toggle");
+    onTestFinished(classes.subscribe(() => {}));
+    sheetWith(String(before?.Toggle));
+    await changes();
+    expect(tasks).toHaveLength(0);
+    expect(classes.group("toggle")).toBe(before);
   });
 });

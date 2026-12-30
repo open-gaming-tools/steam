@@ -2,6 +2,7 @@
 // path, as data; the ones found among the mounted types and for the others why none is searched. A
 // searched record carries the fingerprint it was verified with, so one that changes is verified
 // again.
+import type { CodesBuild } from "./button-codes";
 import type { ReliedMember } from "./confirm";
 import type { CriteriaGroup, CriteriaRecord, Criterion, VerifiedBuild } from "./criteria";
 
@@ -10,6 +11,9 @@ const UNVERIFIED: readonly VerifiedBuild[] = Object.freeze([]);
 // A client build whose interface runs as ES modules.
 const ES_BUILD: VerifiedBuild = Object.freeze({ build: "1795048523" });
 const ON_ES_BUILD: readonly VerifiedBuild[] = Object.freeze([ES_BUILD]);
+
+// The build the labeled row and the picker row are verified on.
+const ROW_BUILDS: readonly VerifiedBuild[] = Object.freeze([{ build: "1798075442" }]);
 
 // The builds the focus target's records are verified on.
 const FOCUS_BUILDS: readonly VerifiedBuild[] = Object.freeze([
@@ -140,10 +144,35 @@ export const MEMBER_RECORDS: readonly CriteriaRecord[] = Object.freeze<CriteriaR
     verified: ON_ES_BUILD,
     fingerprint: "12ee6468",
   },
-  withheld(
-    "controls.LabeledRow",
-    "its simulated render drops the child it is given, so a plugin's own control would not draw",
-  ),
+  {
+    // The row every setting of the client's is drawn in, given a label and any content. What it
+    // receives changes from one record to the next, and pieces of a page may be as many, so a
+    // render that keeps the label and the content tells it apart.
+    capability: "controls.LabeledRow",
+    target: "mounted-type",
+    mountsOnShow: true,
+    needs: ["react"],
+    optional: true,
+    renders: 4,
+    groups: [
+      verifiedGroup(
+        "shape",
+        ROW_BUILDS,
+        { is: "kind", oneOf: ["function"] },
+        { is: "parameters", count: 2 },
+      ),
+      verifiedGroup("place", ROW_BUILDS, { is: "mounted", min: 12, chain: ["function"] }),
+      verifiedGroup("output", ROW_BUILDS, {
+        is: "render",
+        props: { label: "$text", children: "$element" },
+        expect: { carries: ["$text", "$element"] },
+      }),
+    ],
+    required: 3,
+    confirm: { by: "relied-props", member: "controls.LabeledRow" },
+    verified: ROW_BUILDS,
+    fingerprint: "e60756d1",
+  },
   {
     // The client's own toggles draw it and are functions, so it is the one class that passes.
     capability: "controls.ToggleRow",
@@ -285,10 +314,63 @@ export const MEMBER_RECORDS: readonly CriteriaRecord[] = Object.freeze<CriteriaR
 
 /**
  * The props a caller relies on each component taking: the client's own props, which a plugin
- * drawing the component passes. The types of the map's members are read off this table.
+ * drawing the component passes, and what the client calls them with. The types of the map's
+ * members are read off this table. The focus target's row types it and confirms nothing.
  * @category Member table
  */
 export const RELIED_PROPS = Object.freeze([
+  {
+    path: "focus.FocusTarget",
+    props: {
+      onActivate: "function",
+      onOKButton: "function",
+      onCancelButton: "function",
+      onCancel: "function",
+      onButtonDown: "function",
+      onSecondaryButton: "function",
+      onOptionsButton: "function",
+      onMenuButton: "function",
+      onContextMenu: "function",
+      onGamepadDirection: "function",
+      onMoveUp: "function",
+      onMoveDown: "function",
+      onMoveLeft: "function",
+      onMoveRight: "function",
+      onGamepadFocus: "function",
+      onFocus: "function",
+      onFocusWithin: "function",
+      focusable: "boolean",
+      preferredFocus: "boolean",
+      autoFocus: "boolean",
+      noFocusRing: "boolean",
+      childFocusDisabled: "boolean",
+      focusableIfEmpty: "boolean",
+      fnCanTakeFocus: "function",
+      navEntryPreferPosition: "number",
+      "flow-children": "text",
+      focusClassName: "text",
+      onOKActionDescription: "text",
+      onSecondaryActionDescription: "text",
+      onOptionsActionDescription: "text",
+      onMenuActionDescription: "text",
+    },
+    calls: {
+      onActivate: ["button-event"],
+      onOKButton: ["button-event"],
+      onCancelButton: ["button-event"],
+      onCancel: ["button-event"],
+      onButtonDown: ["button-event"],
+      onSecondaryButton: ["button-event"],
+      onOptionsButton: ["button-event"],
+      onMenuButton: ["button-event"],
+      onGamepadDirection: ["button-event"],
+      onMoveUp: ["button"],
+      onMoveDown: ["button"],
+      onMoveLeft: ["button"],
+      onMoveRight: ["button"],
+      onFocusWithin: ["boolean"],
+    },
+  },
   {
     path: "choice.PickerRow",
     props: {
@@ -298,10 +380,15 @@ export const RELIED_PROPS = Object.freeze([
       onChange: "function",
       disabled: "boolean",
     },
+    calls: { onChange: ["option"] },
   },
   {
     path: "controls.ActionButton",
     props: { onClick: "function", disabled: "boolean", children: "node" },
+  },
+  {
+    path: "controls.LabeledRow",
+    props: { label: "text", description: "text", children: "node" },
   },
   {
     path: "controls.ToggleRow",
@@ -312,6 +399,7 @@ export const RELIED_PROPS = Object.freeze([
       disabled: "boolean",
       onChange: "function",
     },
+    calls: { onChange: ["boolean"] },
   },
   {
     path: "controls.SliderRow",
@@ -326,6 +414,7 @@ export const RELIED_PROPS = Object.freeze([
       disabled: "boolean",
       onChange: "function",
     },
+    calls: { onChange: ["number"] },
   },
   {
     path: "controls.TextInput",
@@ -340,6 +429,7 @@ const CONTROL_BUILDS: readonly VerifiedBuild[] = Object.freeze([
   { build: "1795567705" },
   { build: "1797808375" },
   { build: "1797911173" },
+  { build: "1798075442" },
 ]);
 
 /**
@@ -349,6 +439,8 @@ const CONTROL_BUILDS: readonly VerifiedBuild[] = Object.freeze([
  */
 export const READ_ALONE: Readonly<Record<string, readonly VerifiedBuild[]>> = Object.freeze({
   "focus.FocusTarget": Object.freeze([ES_BUILD, ...CONTROL_BUILDS]),
+  "choice.PickerRow": ROW_BUILDS,
+  "controls.LabeledRow": ROW_BUILDS,
   "controls.ActionButton": CONTROL_BUILDS,
   "controls.ToggleRow": CONTROL_BUILDS,
   "controls.SliderRow": CONTROL_BUILDS,
@@ -356,10 +448,12 @@ export const READ_ALONE: Readonly<Record<string, readonly VerifiedBuild[]>> = Ob
 });
 
 /**
- * The builds whose button enumeration holds the recorded codes.
+ * The builds with the button codes on record, each with the controls not confirmed on it.
  * @category Member table
  */
-export const CODES_BUILDS: readonly VerifiedBuild[] = Object.freeze([
+export const CODES_BUILDS: readonly CodesBuild[] = Object.freeze<CodesBuild[]>([
   ES_BUILD,
   { build: "1797291921" },
+  { build: "1797911173" },
+  { build: "1798075442", unconfirmed: ["TRIGGER_LEFT", "TRIGGER_RIGHT"] },
 ]);

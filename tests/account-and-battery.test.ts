@@ -9,11 +9,11 @@ const ID = "76561198000000001";
 describe("the account reader", () => {
   it("gives the signed-in user's id and country", () => {
     const global = {
-      App: { GetCurrentUser: () => ({ strSteamID: ID, strCountryCode: "BR" }) },
+      App: { GetCurrentUser: () => ({ strSteamID: ID, strCountryCode: "NO" }) },
       g_strCountryCode: "US",
     };
     const account = createAccountStore({ global });
-    expect(account.user()).toEqual({ steamId: ID, countryCode: "BR" });
+    expect(account.user()).toEqual({ steamId: ID, countryCode: "NO" });
     expect(account.clientCountryCode()).toBe("US");
     expect(account.report()).toEqual({
       state: true,
@@ -21,6 +21,7 @@ describe("the account reader", () => {
       accounts: false,
       notice: false,
       registered: false,
+      connectionCountry: false,
     });
   });
 
@@ -52,6 +53,7 @@ describe("the account reader", () => {
       accounts: false,
       notice: false,
       registered: false,
+      connectionCountry: false,
     });
   });
 
@@ -82,6 +84,24 @@ const kept = (steamId: string, personaName?: unknown) => ({
 
 const accountsOf = (loginStore: unknown) => createAccountStore({ global: { loginStore } });
 
+describe("the country of the connection", () => {
+  it("is the two letters the client answers with, and nothing for another answer", async () => {
+    const answering = (answer: () => unknown) =>
+      createAccountStore({ global: { SteamClient: { User: { GetIPCountry: answer } } } });
+    const account = answering(async () => "NO");
+    expect(await account.connectionCountry()).toBe("NO");
+    expect(account.report().connectionCountry).toBe(true);
+    for (const answer of [
+      async () => "",
+      async () => "BRA",
+      async () => 7,
+      () => Promise.reject(new Error("x")),
+    ])
+      expect(await answering(answer).connectionCountry()).toBeUndefined();
+    expect(await createAccountStore({ global: {} }).connectionCountry()).toBeUndefined();
+  });
+});
+
 describe("the accounts kept on the device", () => {
   it("gives the one account with its name", () => {
     const list = [kept(ID, "Ana")];
@@ -93,6 +113,7 @@ describe("the accounts kept on the device", () => {
       accounts: true,
       notice: false,
       registered: false,
+      connectionCountry: false,
     });
   });
 

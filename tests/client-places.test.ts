@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { type ClientPlaces, PLACES_READ_ALONE, placesOver } from "../src/client-places";
 import type { CriteriaRecord } from "../src/criteria";
 import { validateCriteriaRecord } from "../src/criteria-validation";
-import { GAME_MENU_RECORD, menuPartsOf, topLevelListOf } from "../src/game-menu";
+import { GAME_MENU_RECORD, MENU_INITIAL_ITEM, menuPartsOf, topLevelListOf } from "../src/game-menu";
 import { memoizedListOf, indexMounted } from "../src/mounted";
 import { PANEL_ROOT_RECORD, panelChain, readPanel } from "../src/quick-access";
 import { hookStates, rootContainersOf } from "../src/tree";
@@ -142,9 +142,11 @@ describe("the places reader", () => {
       "1795567705",
       "1797808375",
       "1797911173",
+      "1798075442",
     ]);
-    expect(lineOf(published, "gameMenu").verifiedBuilds).toEqual(["1795567705"]);
-    expect(PLACES_READ_ALONE.gameMenu).toEqual([{ build: "1795567705" }]);
+    expect(lineOf(published, "gameMenu").verifiedBuilds).toEqual(["1795567705", "1798075442"]);
+    expect(PLACES_READ_ALONE.gameMenu).toEqual([{ build: "1795567705" }, { build: "1798075442" }]);
+    expect(GAME_MENU_RECORD.verified).toEqual([{ build: "1795567705" }, { build: "1798075442" }]);
     expect(validateCriteriaRecord(PANEL_ROOT_RECORD)).toEqual([]);
     expect(validateCriteriaRecord(GAME_MENU_RECORD)).toEqual([]);
   });
@@ -181,7 +183,7 @@ describe("the places reader", () => {
     expect(places.gameMenu).not.toBeNull();
   });
 
-  it("finds a place once the client mounts it, within nine searches", async () => {
+  it("finds a place once the client mounts it, while reads are left", async () => {
     const panel = quickAccessPanel();
     const menu = gameMenu();
     const mounted = mountClient(null);
@@ -200,6 +202,67 @@ describe("the places reader", () => {
     await places.read();
     expect(places.gameMenu).toBeNull();
     expect(scope.scheduled()).toBe(before);
+  });
+
+  it("finds the panel again however often the client makes it anew", async () => {
+    const mounted = mountClient(quickAccessPanel().draw());
+    const scope = scopeOver();
+    const places = reader({ scope });
+    await places.read();
+    for (let turn = 0; turn < 12; turn++) {
+      mounted.render(null);
+      await places.read();
+      expect(places.quickAccessTabs).toBeNull();
+      mounted.render(quickAccessPanel().draw());
+      const { reads } = places.report();
+      await places.read();
+      expect(places.quickAccess).not.toBeNull();
+      expect(places.quickAccessTabs).not.toBeNull();
+      expect(places.report().reads).toBe(reads + 1);
+    }
+    const before = scope.scheduled();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(scope.scheduled()).toBe(before);
+  });
+
+  it("still looks for a panel that stays away, later once no read is left", async () => {
+    let now = 0;
+    const waits: { ms: number; task: () => void }[] = [];
+    const after = (ms: number, task: () => void) => {
+      waits.push({ ms, task });
+      return () => {};
+    };
+    const mounted = mountClient([quickAccessPanel().draw(), gameMenu().draw()]);
+    const places = reader({ scope: scopeOver(undefined, () => now), after });
+    await places.read();
+    mounted.render(null);
+    for (let asked = 0; asked < 9; asked++) await places.read();
+    const { reads } = places.report();
+    expect(lineOf(places, "quickAccess")).toMatchObject({ readsLeft: 0, canJoin: true });
+    expect(waits).toEqual([]);
+
+    // Back within the rest: the one ask made then is the one that finds it.
+    now += 500;
+    mounted.render(quickAccessPanel().draw());
+    const asked = Array.from({ length: 50 }, () => places.read());
+    expect(waits.map(({ ms }) => ms)).toEqual([1_500]);
+    expect(places.report().reads).toBe(reads);
+    now += 1_500;
+    waits[0]?.task();
+    await Promise.all(asked);
+    expect(places.report().reads).toBe(reads + 1);
+    expect(places.quickAccess).not.toBeNull();
+    expect(places.quickAccessTabs).not.toBeNull();
+  });
+
+  it("says when a place can no longer join", async () => {
+    mountClient(null);
+    const places = reader();
+    for (let asked = 0; asked < 9; asked++) await places.read();
+    expect(lineOf(places, "quickAccess")).toMatchObject({ readsLeft: 0, canJoin: false });
+    const { reads } = places.report();
+    await places.read();
+    expect(places.report().reads).toBe(reads);
   });
 
   it("reports counts and kinds on a named and an unnamed build", async () => {
@@ -534,6 +597,16 @@ describe("the game menu", () => {
     expect(told.gameMenu?.entry).toBe(menu.MenuEntry);
   });
 
+  it("gives the frozen props that make an item the one the focus starts on", async () => {
+    const menu = gameMenu();
+    mountClient(menu.draw());
+    const places = reader();
+    await places.read();
+    expect(places.gameMenu?.initialItem).toEqual({ preferredFocus: true });
+    expect(places.gameMenu?.initialItem).toBe(MENU_INITIAL_ITEM);
+    expect(Object.isFrozen(MENU_INITIAL_ITEM)).toBe(true);
+  });
+
   it("keeps the parts found after the menu closes", async () => {
     const menu = gameMenu();
     const mounted = mountClient(menu.draw());
@@ -555,7 +628,7 @@ describe("the top-level list check", () => {
 
   it("finds each list with its app, the caller's own elements left out", () => {
     const list = menu.listOf();
-    expect(topLevelListOf(list, parts)).toEqual({ list, appId: 400 });
+    expect(topLevelListOf(list, parts)).toEqual({ list, appId: 400, own: 0, others: 4 });
     const shortcut = menu.listOf({ appId: 4_241_608_999 });
     expect(topLevelListOf(shortcut, parts)?.appId).toBe(4_241_608_999);
     const withOwn = [
@@ -570,6 +643,28 @@ describe("the top-level list check", () => {
     expect(topLevelListOf([...list, ...entries(61)], parts)).toBeNull();
     const ownPadding = entries(70).map((entry) => ({ ...entry, key: "own:entry" }));
     expect(topLevelListOf([...list, ...ownPadding], parts, undefined, menu.own)).not.toBeNull();
+  });
+
+  it("finds the list the same with an entry or a submenu marked as the initial item", () => {
+    const [play, manage, ...rest] = menu.listOf() as React.ReactElement<object>[];
+    const initial = (element: React.ReactElement<object>) =>
+      React.cloneElement(element, MENU_INITIAL_ITEM);
+    const counted = { appId: 400, own: 0, others: 4 };
+    expect(topLevelListOf([play, initial(manage), ...rest], parts)).toMatchObject(counted);
+    expect(topLevelListOf([initial(play), manage, ...rest], parts)).toMatchObject(counted);
+  });
+
+  it("counts the caller's own elements apart from the client's and other parties'", () => {
+    const mine = h(menu.OwnEntry, { key: "own:entry", overview: { appid: 7 } });
+    const own = [mine, mine];
+    const list = [...menu.listOf(), ...entries(2)];
+    const counts = (now: readonly unknown[]) => {
+      const found = topLevelListOf(now, parts, undefined, menu.own);
+      return [found?.own, found?.others];
+    };
+    expect(counts(list)).toEqual([0, 6]);
+    expect(counts([...own, ...list])).toEqual([2, 6]);
+    expect(counts([...own, ...list.slice(0, -1)])).toEqual([2, 5]);
   });
 
   it("names no app from two apps, none, or values that are no app id", () => {

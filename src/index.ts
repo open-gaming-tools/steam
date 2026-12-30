@@ -1,26 +1,38 @@
 import { type AccountStore, accountStoreOver } from "./account-store";
 import { type AppArtReader, appArtOver } from "./app-art";
 import { type AppDetailsStore, appDetailsOver } from "./app-details";
+import { type AppLanguages, appLanguagesOver } from "./app-languages";
 import { type AppLifecycle, type LifecycleNotice, lifecycleOver } from "./app-lifecycle";
 import { type AppStore, appStoreOver } from "./app-store";
 import { type Battery, batteryOver } from "./battery";
 import { type ClientAddresses, clientAddressesOver } from "./client-addresses";
 import { type ClientClasses, classesOver } from "./client-classes";
+import { type ClientLocale, clientLocaleOver, platformTimeZone } from "./client-locale";
 import { type ClientLookReader, lookOver } from "./client-look";
 import { type ClientMounts, clientMountsOver } from "./client-mounts";
 import { type ClientPages, type ClientPagesDeps, clientPagesOver } from "./client-pages";
 import { type ClientPlaces, placesOver } from "./client-places";
 import { type ClientReact, clientReactOver } from "./client-react";
 import { documentIn } from "./client-router";
+import { type ClientScreens, clientScreensOver } from "./client-screens";
 import { type ClientSettings, settingsOver } from "./client-settings";
 import { type ClientTexts, clientTextsOver } from "./client-texts";
 import { type ClientUi, type PluginRoot, readerOver } from "./client-ui";
+import {
+  COLLECTION_EDITOR_BUILDS,
+  type CollectionEditor,
+  collectionEditorOver,
+  DYNAMIC_COLLECTION_BUILDS,
+} from "./collection-editor";
 import { type CollectionStore, collectionStoreOver } from "./collection-store";
 import { type CompatibilityMark, compatibilityMarkOver } from "./compatibility-mark";
 import { type Controllers, controllersOver } from "./controllers";
 import { type DownloadQueue, downloadQueueOver } from "./download-queue";
 import { type FriendStore, friendStoreOver } from "./friend-store";
 import type { OwnElement } from "./game-menu";
+import { type GameMenuNotice, gameMenuNoticeOver } from "./game-menu-notice";
+import { type HomeSections, homeSectionsOver } from "./home-sections";
+import { type InstallFolders, installFoldersOver } from "./install-folders";
 import { type MainWindow, focusAppRoot, mainWindowOver } from "./main-window";
 import { type NativeFocus, nativeFocusOver } from "./native-focus";
 import {
@@ -34,15 +46,30 @@ import { type OnScreenKeyboard, onScreenKeyboardOver } from "./on-screen-keyboar
 import { type QuickAccessSections, sectionsOver } from "./quick-access-sections";
 import { type QuickAccessSpace, followSpace, spaceOver } from "./quick-access-space";
 import { type QuickAccessTab, followDocument, quickAccessTabOver } from "./quick-access-tab";
+import { type ReducedMotion, reducedMotionOver } from "./reduced-motion";
 import { type RoamingStorage, roamingStorageOver } from "./roaming-storage";
 import { contextScope, globalObject, timerAfter } from "./scope";
 import { type Screenshots, screenshotsOver } from "./screenshots";
 import { type SideMenus, sideMenusOver } from "./side-menus";
+import { type StoreLanguages, storeLanguagesOver } from "./store-languages";
 import { type SystemInfoReader, systemInfoOver } from "./system-info";
+import { type ThemePresence, themePresenceOver } from "./theme-presence";
 import type { NativeToasterClasses } from "./toast-drawing";
 import { TOAST_OPENING, toastWindowOf } from "./toast-window";
 import { rootContainersOf } from "./tree";
+import { type Wishlist, type WishlistFetch, wishlistOver } from "./wishlist";
 
+export type { AppLanguages, AppLanguagesReport } from "./app-languages";
+export type { LanguageSupport } from "./game-languages";
+export type {
+  KnownStoreLanguages,
+  StoreLanguages,
+  StoreLanguagesReport,
+  StoreLanguagesRequestOptions,
+  StoreLanguageSupport,
+  StoreLanguageTable,
+} from "./store-languages";
+export type { ClientBuildSource } from "./build";
 export type {
   AbsentReason,
   ClientUi,
@@ -51,7 +78,7 @@ export type {
   MemberReport,
   PluginRoot,
 } from "./client-ui";
-export type { ClientComponent, MemberProps } from "./member-types";
+export type { ClientButton, ClientComponent, ClientOption, MemberProps } from "./member-types";
 export type {
   CompatibilityMark,
   CompatibilityMarkProps,
@@ -72,6 +99,7 @@ export type {
 export type {
   QuickAccessAnchor,
   QuickAccessAnchorPoint,
+  QuickAccessContext,
   QuickAccessNavigation,
   QuickAccessTabMiss,
   QuickAccessTabName,
@@ -96,6 +124,9 @@ export type {
   SpaceRefusal,
 } from "./quick-access-space";
 export type { MenuList, OwnElement } from "./game-menu";
+export type { GameMenuNotice, GameMenuNoticeReport } from "./game-menu-notice";
+export type { HomeBlocks, HomePlace } from "./home-column";
+export type { HomeSectionMiss, HomeSectionOptions, HomeSections } from "./home-sections";
 export type {
   AppLifecycle,
   AppLifecycleEvent,
@@ -110,9 +141,11 @@ export type {
   AppAchievementProgress,
   AppCopy,
   AppOverview,
+  AppOverviewField,
   AppStore,
   AppStoreReport,
 } from "./app-store";
+export type { LibraryTag, LibraryTags } from "./library-tags";
 export type {
   CurrentPlayers,
   CurrentPlayersAnswer,
@@ -130,6 +163,18 @@ export type {
 } from "./account-store";
 export type { Battery, BatteryReport, BatteryStateReport } from "./battery";
 export type {
+  CollectionChange,
+  CollectionEditor,
+  CollectionEditorReport,
+  CollectionRefusal,
+} from "./collection-editor";
+export type {
+  CollectionChoice,
+  CollectionFeature,
+  CollectionFilter,
+  CollectionState,
+} from "./collection-filter";
+export type {
   Collection,
   CollectionStore,
   CollectionStoreReport,
@@ -142,7 +187,23 @@ export type {
   AppDetailsStore,
 } from "./app-details";
 export { APP_ART_ORIGINS, type AppArt, type AppArtReader, type ArtKind } from "./app-art";
-export type { DownloadItem, DownloadQueue, DownloadQueueReport } from "./download-queue";
+export type {
+  DownloadItem,
+  DownloadProgress,
+  DownloadQueue,
+  DownloadQueueReport,
+} from "./download-queue";
+export type { InstallFolder, InstallFolders, InstallFoldersReport } from "./install-folders";
+export type {
+  Wishlist,
+  WishlistAnswer,
+  WishlistFetch,
+  WishlistItem,
+  WishlistRead,
+  WishlistReadOptions,
+  WishlistRefusal,
+  WishlistReport,
+} from "./wishlist";
 export type {
   Friend,
   FriendGroup,
@@ -181,6 +242,8 @@ export type {
 } from "./on-screen-keyboard";
 export type { Screenshot, Screenshots, ScreenshotsReport } from "./screenshots";
 export type { ClientTexts, ClientTextsReport } from "./client-texts";
+export type { ClientLocale, ClientLocaleReport, TimeFormat } from "./client-locale";
+export type { ReducedMotion, ReducedMotionReport } from "./reduced-motion";
 export type { ClientAddresses, ClientAddressesReport } from "./client-addresses";
 export type { SystemInfo, SystemInfoReader, SystemInfoReport } from "./system-info";
 export type { ControllerCounts, Controllers, ControllersReport } from "./controllers";
@@ -190,6 +253,13 @@ export type {
   WindowMove,
   WindowMoveRefusal,
 } from "./main-window";
+export {
+  CLIENT_SCREEN_PAGES,
+  type ClientScreen,
+  type ClientScreenName,
+  type ClientScreens,
+  type ClientScreensReport,
+} from "./client-screens";
 export type {
   NativeFocus,
   NativeFocusMove,
@@ -219,6 +289,7 @@ export type {
   ClientNewBadgeLook,
   ClientToggleLook,
 } from "./client-look";
+export type { ThemePresence, ThemePresenceReport } from "./theme-presence";
 export type { RoamingStorage, RoamingStorageReport } from "./roaming-storage";
 export type {
   ClientPage,
@@ -405,8 +476,8 @@ export interface AppStoreOptions extends ClientStoreOptions {
 
 /**
  * Makes a reader of the apps the client knows: each app's overview, the names of the store's tags,
- * the signed-in user's achievements in an app and the notice of an overview changing. Each ask
- * reads the client anew and answers a frozen copy.
+ * the tags the library carries, the signed-in user's achievements in an app and the notice of an
+ * overview changing. Each ask reads the client anew and answers a frozen copy.
  *
  * @example
  * ```ts
@@ -476,6 +547,33 @@ export function createCollectionStore(options: ClientStoreOptions = {}): Collect
 }
 
 /**
+ * Makes an editor of the static collections the user made: it makes one, renames it, puts apps in,
+ * takes them out and deletes it, each only when asked; and it makes dynamic ones. The client syncs
+ * collections with the account, so a change reaches every device of the user's: ask the user before
+ * each. On a client build the package has no record of, every change answers `unconfirmed-build`.
+ *
+ * @example
+ * ```ts
+ * const editor = createCollectionEditor();
+ * const made = await editor.create("Rainy days", [620, 400]);
+ * if (made.ok) await editor.remove(made.id, [400]);
+ * else console.log(made.reason); // "name-taken", "unconfirmed-build", …
+ * ```
+ * @since 0.7.0
+ */
+export function createCollectionEditor(options: ClientStoreOptions = {}): CollectionEditor {
+  const { userAgent, now } = contextScope();
+  return collectionEditorOver({
+    global: options.global ?? globalObject(),
+    userAgent,
+    builds: COLLECTION_EDITOR_BUILDS,
+    dynamicBuilds: DYNAMIC_COLLECTION_BUILDS,
+    now,
+    after: timerAfter,
+  });
+}
+
+/**
  * Makes a reader of the details and descriptions the client has loaded for an app, and the asks
  * that make it load them.
  *
@@ -489,6 +587,57 @@ export function createCollectionStore(options: ClientStoreOptions = {}): Collect
  */
 export function createAppDetailsStore(options: ClientStoreOptions = {}): AppDetailsStore {
   return appDetailsOver({ global: options.global ?? globalObject() });
+}
+
+/**
+ * Makes a reader of the languages the apps of the library come in, from what the client has
+ * already loaded. It does not tell the interface, the audio and the subtitles apart; for that see
+ * {@link createStoreLanguages}.
+ *
+ * @example
+ * ```ts
+ * const languages = createAppLanguages();
+ * languages.languages(620); // ["en", "de", "fr", …]
+ * languages.support(620, "pt-BR"); // "supported"
+ * ```
+ * @since 0.7.0
+ */
+export function createAppLanguages(options: ClientStoreOptions = {}): AppLanguages {
+  return appLanguagesOver({ global: options.global ?? globalObject() });
+}
+
+/**
+ * What `createStoreLanguages` takes; every option may be left out.
+ * @since 0.7.0
+ */
+export interface StoreLanguagesOptions extends ClientStoreOptions {
+  /**
+   * What an earlier reader's `known()` gave, read back from where you kept it. Anything of another
+   * form is left out.
+   */
+  readonly known?: unknown;
+}
+
+/**
+ * Makes a reader of the languages Steam's store lists for a game, with the interface, the audio
+ * and the subtitles apart. Only its `requestOverNetwork` goes to the network.
+ *
+ * @example
+ * ```ts
+ * const languages = createStoreLanguages({ known: saved });
+ * if (online) await languages.requestOverNetwork([620]);
+ * languages.support(620, "pt-BR").audio; // "unsupported"
+ * saved = languages.known();
+ * ```
+ * @since 0.7.0
+ */
+export function createStoreLanguages(options: StoreLanguagesOptions = {}): StoreLanguages {
+  return storeLanguagesOver({
+    global: options.global ?? globalObject(),
+    known: options.known,
+    time: Date.now,
+    after: timerAfter,
+  });
 }
 
 /**
@@ -570,6 +719,41 @@ export function createFriendStore(options: ClientStoreOptions = {}): FriendStore
  */
 export function createScreenshots(options: ClientStoreOptions = {}): Screenshots {
   return screenshotsOver({ global: options.global ?? globalObject() });
+}
+
+/**
+ * Makes a reader of the folders the client installs apps into: each one's drive, its free space as
+ * the client last read it, how many apps it holds and which one new apps go to.
+ *
+ * @example
+ * ```ts
+ * const folders = createInstallFolders();
+ * const drive = folders.defaultFolder();
+ * const free = drive?.freeBytes;
+ * const freeShare = free && drive.capacityBytes ? free / drive.capacityBytes : undefined;
+ * const stop = folders.subscribe(() => console.log(folders.list()?.length));
+ * ```
+ * @since 0.7.0
+ */
+export function createInstallFolders(options: ClientStoreOptions = {}): InstallFolders {
+  return installFoldersOver({ global: options.global ?? globalObject() });
+}
+
+/**
+ * Makes an opener of the client's own screens: its downloads, friends, the screenshots on the
+ * device, the storage and power sections of its settings, an app's achievements and the store.
+ *
+ * @example
+ * ```ts
+ * const screens = createClientScreens();
+ * screens.screens(); // ["downloads", "friends", ..., "store"]
+ * screens.open({ screen: "downloads" }); // { ok: true }
+ * screens.open({ screen: "store", list: "wishlist" });
+ * ```
+ * @since 0.7.0
+ */
+export function createClientScreens(options: ClientStoreOptions = {}): ClientScreens {
+  return clientScreensOver({ global: options.global ?? globalObject() });
 }
 
 /**
@@ -709,6 +893,37 @@ export function createCurrentPlayers(options: CurrentPlayersOptions = {}): Curre
 }
 
 /**
+ * What `createWishlist` takes; every option may be left out.
+ * @since 0.7.0
+ */
+export interface WishlistOptions {
+  /** The function that asks Steam; the global `fetch` by default. */
+  readonly fetch?: WishlistFetch;
+}
+
+/**
+ * Makes a reader of wishlists: the signed-in user's, as the store gives it to the session the
+ * client keeps, and any account's with the day each app was added, from Steam's public Web API.
+ * Each read is one ask; it keeps nothing between reads. Prices are not here.
+ *
+ * @example
+ * ```ts
+ * const wishlist = createWishlist();
+ * await wishlist.session(); // { ok: true, items: [{ appId: 620 }, ...] }
+ * const user = createAccountStore().user();
+ * if (user) await wishlist.account(user.steamId);
+ * // { ok: true, items: [{ appId: 620, addedAt: 1765000000 }] }
+ * ```
+ * @since 0.7.0
+ */
+export function createWishlist(options: WishlistOptions = {}): Wishlist {
+  const global = globalObject() as { fetch?: WishlistFetch };
+  const fetch =
+    options.fetch ?? (typeof global.fetch === "function" ? global.fetch.bind(global) : undefined);
+  return wishlistOver({ fetch });
+}
+
+/**
  * What `createSideMenus` takes; every option may be left out.
  * @since 0.4.0
  */
@@ -731,6 +946,27 @@ export interface SideMenusOptions extends ClientStoreOptions {
  */
 export function createSideMenus(options: SideMenusOptions = {}): SideMenus {
   return sideMenusOver({ global: options.global ?? globalObject(), scope: contextScope(options) });
+}
+
+/**
+ * Makes the notice that a game menu may be showing. A game menu is found only by a read made while
+ * one shows: ask the places reader for one each time this tells.
+ *
+ * @example
+ * ```ts
+ * const menus = createGameMenu();
+ * const stop = menus.subscribe(() => void places.read());
+ * menus.report(); // { manager: true, listening: true }
+ * stop();
+ * ```
+ * @since 0.7.0
+ */
+export function createGameMenu(options: SideMenusOptions = {}): GameMenuNotice {
+  const main = mainWindowOver({ global: options.global ?? globalObject() });
+  return gameMenuNoticeOver({
+    document: contextScope(options).document,
+    main: () => main.view()?.document,
+  });
 }
 
 /**
@@ -879,6 +1115,46 @@ export function createClientReact(options: ClientReactOptions = {}): ClientReact
 }
 
 /**
+ * Makes a reader of the language the client's interface is in and of the system's time zone, for
+ * dates and texts of your own that go beside the client's, and of when either changes.
+ *
+ * @example
+ * ```ts
+ * const locale = createClientLocale();
+ * const date = () =>
+ *   new Date().toLocaleDateString(locale.language(), { timeZone: locale.timeZone() });
+ * const stop = locale.subscribe(() => console.log(date()));
+ * stop();
+ * ```
+ * @since 0.7.0
+ */
+export function createClientLocale(options: ClientStoreOptions = {}): ClientLocale {
+  return clientLocaleOver({
+    global: options.global ?? globalObject(),
+    scope: contextScope(),
+    timeZone: platformTimeZone,
+  });
+}
+
+/**
+ * Makes a reader of whether the user asked for less motion, in the client's settings or in the
+ * system's, and of when that changes. It moves and stops nothing: what you do with it is yours.
+ *
+ * @example
+ * ```ts
+ * const motion = createReducedMotion();
+ * const dress = (reduced = false) => panel.classList.toggle("still", reduced);
+ * dress(motion.reduced());
+ * const stop = motion.subscribe(dress);
+ * stop();
+ * ```
+ * @since 0.7.0
+ */
+export function createReducedMotion(options: ClientStoreOptions = {}): ReducedMotion {
+  return reducedMotionOver({ global: options.global ?? globalObject(), scope: contextScope() });
+}
+
+/**
  * What `createClientClasses` takes; every option may be left out.
  * @since 0.4.0
  */
@@ -894,6 +1170,12 @@ export interface ClientClassesOptions {
    * default.
    */
   readonly document?: Document;
+  /**
+   * Calls a task after the current one, for {@link ClientClasses.subscribe}; a zero timeout by
+   * default.
+   * @since 0.7.0
+   */
+  readonly later?: (task: () => void) => void;
 }
 
 /**
@@ -909,7 +1191,14 @@ export interface ClientClassesOptions {
  * @since 0.4.0
  */
 export function createClientClasses(options: ClientClassesOptions = {}): ClientClasses {
-  return classesOver({ maps: options.maps, document: contextScope(options).document });
+  const { document, later } = contextScope(options);
+  return classesOver({ maps: options.maps, document, later });
+}
+
+// The document given, or the main window's as it is at each ask.
+function documentGiven(options: ClientStoreOptions & { readonly document?: Document }) {
+  const main = mainWindowOver({ global: options.global ?? globalObject() });
+  return () => options.document ?? main.view()?.document ?? null;
 }
 
 /**
@@ -951,11 +1240,41 @@ export interface ClientLookOptions extends ClientStoreOptions {
  * @since 0.5.0
  */
 export function createClientLook(options: ClientLookOptions = {}): ClientLookReader {
-  const given = options.document;
-  const main = mainWindowOver({ global: options.global ?? globalObject() });
   return lookOver({
-    document: () => given ?? main.view()?.document ?? null,
+    document: documentGiven(options),
     maps: options.maps,
+    later: contextScope(options).later,
+  });
+}
+
+/**
+ * What `createThemePresence` takes; every option may be left out.
+ * @since 0.7.0
+ */
+export interface ThemePresenceOptions extends ClientStoreOptions {
+  /** The document of the client's window to read; the main window's by default. */
+  readonly document?: Document;
+  /** Calls a task after the current one; a zero timeout by default. */
+  readonly later?: (task: () => void) => void;
+}
+
+/**
+ * Makes a reader of whether another party's visual theme is on in a document of the client's, and
+ * of when that changes with the client running. A theme may dress one window and not another, so
+ * each reader is of one document.
+ *
+ * @example
+ * ```ts
+ * const theme = createThemePresence({ document: panel.ownerDocument });
+ * theme.present(); // false
+ * const stop = theme.subscribe((present) => console.log(present));
+ * stop();
+ * ```
+ * @since 0.7.0
+ */
+export function createThemePresence(options: ThemePresenceOptions = {}): ThemePresence {
+  return themePresenceOver({
+    document: documentGiven(options),
     later: contextScope(options).later,
   });
 }
@@ -1013,6 +1332,50 @@ export function createQuickAccessSections(
   options: QuickAccessSectionsOptions,
 ): QuickAccessSections {
   return sectionsOver(options);
+}
+
+/**
+ * What `createHomeSections` takes.
+ * @since 0.7.0
+ */
+export interface HomeSectionsOptions extends ClientStoreOptions {
+  /** The client's React: the nodes are drawn inside a provider of the Home's navigation. */
+  readonly react: unknown;
+  /** Makes a React root of the client's in an element: an object with `render` and `unmount`. */
+  readonly root: (element: Element) => unknown;
+}
+
+/**
+ * Places nodes of your own in the column of the client's gamepad Home: at its top, right before or
+ * right after the recent games, or after its last block. A node shows while the Home is on screen,
+ * inside its gamepad navigation, and the client's blocks are neither changed nor mounted again.
+ * While another page shows only the main window's moves and its closing are heard, and nothing at
+ * all while no node is drawn and nobody listens. Nothing is read until the first call. Nodes that
+ * plugins draw at the same place, each with its own copy of the package, keep one order: a lower
+ * `order` first, then the one drawn earlier.
+ *
+ * @example
+ * ```tsx
+ * const home = createHomeSections({ react: React, root: (element) => portalRoot(element) });
+ * const stop = home.subscribe(() => console.log(home.offer("after-recents"))); // true
+ * home.draw("after-recents", <MyRow />);
+ * const stopAbove = home.stopNear(row, "above"); // where the focus goes before the row leaves
+ * home.draw("after-recents", null);
+ * stop();
+ * ```
+ * @since 0.7.0
+ */
+export function createHomeSections(options: HomeSectionsOptions): HomeSections {
+  const global = options.global ?? globalObject();
+  const scope = contextScope({ document: documentIn(global) });
+  return homeSectionsOver({
+    react: options.react,
+    root: options.root,
+    document: scope.document,
+    main: mainWindowOver({ global }),
+    after: timerAfter,
+    now: scope.now,
+  });
 }
 
 /**

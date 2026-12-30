@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { clientTextOf } from "../src/client-texts";
 import {
   createClientAddresses,
@@ -38,7 +38,78 @@ describe("the screenshots reader", () => {
     expect(read).toEqual([{ appId: 620, path: "https://shots/1.jpg" }]);
     expect(Object.isFrozen(read)).toBe(true);
     expect(asked).toEqual([[0, 3]]);
-    expect(shots.report()).toEqual({ count: true, range: true });
+    expect(shots.report()).toEqual({ count: true, range: true, last: false, notice: false });
+  });
+
+  it("gives the whole addresses of a picture and its thumbnail, under the client's page", async () => {
+    const taken = {
+      nAppID: 620,
+      strUrl: "screenshots/12/screenshots/20251201_1.jpg",
+      nCreated: 1765000000,
+      nWidth: 1280,
+      nHeight: 720,
+    };
+    const shots = createScreenshots({
+      global: {
+        location: { origin: "https://steamloopback.host" },
+        ...scripting({
+          Screenshots: {
+            GetAllAppsLocalScreenshotsRange: async () => [taken],
+            GetLastScreenshotTaken: async () => taken,
+          },
+        }),
+      },
+    });
+    const read = {
+      appId: 620,
+      path: "screenshots/12/screenshots/20251201_1.jpg",
+      address: "https://steamloopback.host/screenshots/12/screenshots/20251201_1.jpg",
+      thumbnail: "https://steamloopback.host/screenshots/12/screenshots/thumbnails/20251201_1.jpg",
+      takenAt: 1765000000,
+      width: 1280,
+      height: 720,
+    };
+    expect(await shots.range(0, 0)).toEqual([read]);
+    expect(await shots.last()).toEqual(read);
+    expect(shots.report()).toMatchObject({ last: true });
+  });
+
+  it("gives no whole address without a page it serves from, nor a thumbnail outside the folder", async () => {
+    const raw = { nAppID: 620, strUrl: "pictures/1.jpg", nCreated: 0, nWidth: -1 };
+    expect(screenshotOf(raw)).toEqual({ appId: 620, path: "pictures/1.jpg" });
+    expect(screenshotOf(raw, "https://steamloopback.host/")).toEqual({
+      appId: 620,
+      path: "pictures/1.jpg",
+      address: "https://steamloopback.host/pictures/1.jpg",
+    });
+    for (const origin of ["file://", undefined, 5]) {
+      const global = {
+        location: { origin },
+        ...scripting({ Screenshots: { GetLastScreenshotTaken: async () => raw } }),
+      };
+      expect(await createScreenshots({ global }).last()).not.toHaveProperty("address");
+    }
+  });
+
+  it("tells each screenshot taken, and leaves the client's notice with the last listener", () => {
+    const heard = new Set<() => void>();
+    const shots = createScreenshots({
+      global: scripting({
+        GameSessions: {
+          RegisterForScreenshotNotification: (listener: () => void) => {
+            heard.add(listener);
+            return { unregister: () => heard.delete(listener) };
+          },
+        },
+      }),
+    });
+    const taken = vi.fn();
+    const stop = shots.subscribe(taken);
+    for (const one of heard) one();
+    expect(taken).toHaveBeenCalledTimes(1);
+    expect(shots.report().notice).toBe(true);
+    stop();
+    expect(heard.size).toBe(0);
   });
 
   it("asks nothing for a range that is none", async () => {
@@ -74,7 +145,8 @@ describe("the screenshots reader", () => {
     expect(await odd.count()).toBeUndefined();
     const none = createScreenshots({ global: {} });
     expect(await none.count()).toBeUndefined();
-    expect(none.report()).toEqual({ count: false, range: false });
+    expect(none.report()).toEqual({ count: false, range: false, last: false, notice: false });
+    expect(await none.last()).toBeUndefined();
     expect(screenshotOf(throwingOn({ strUrl: "x" }, "nAppID"))).toBeUndefined();
   });
 });

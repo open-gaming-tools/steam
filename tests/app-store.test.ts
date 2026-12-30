@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { achievementsOf, appOverviewOf } from "../src/app-store";
 import { createAppStore } from "../src/index";
 
@@ -65,6 +65,7 @@ describe("an app's overview", () => {
       type: 1,
       visible: true,
       installed: true,
+      installedHere: true,
       sizeOnDisk: 12884901888,
       minutesPlayed: 754,
       minutesPlayedTwoWeeks: 0,
@@ -80,6 +81,49 @@ describe("an app's overview", () => {
       copies: [{ clientId: "0", installed: true, displayStatus: 11, availableHere: true }],
     });
     expect(Object.isFrozen(read)).toBe(true);
+  });
+
+  it("tells an app installed on this device from one installed on another", () => {
+    const here = (...copies: unknown[]) =>
+      appOverviewOf(overview({ per_client_data: copies }))?.installedHere;
+    expect(here({ clientid: "71", installed: true })).toBe(false);
+    expect(here({ clientid: "71", installed: true }, { clientid: "0", installed: false })).toBe(
+      false,
+    );
+    expect(here({ clientid: "71", installed: false }, { clientid: "0", installed: true })).toBe(
+      true,
+    );
+    expect(here()).toBe(false);
+    const unlisted = appOverviewOf(overview({ per_client_data: undefined }));
+    expect(unlisted?.installed).toBe(true);
+    expect(unlisted).not.toHaveProperty("installedHere");
+  });
+
+  it("reads the fields asked for and nothing else of the client's", () => {
+    const tags = vi.fn(() => [492]);
+    const global = standIn([overview({ GetStoreTags: tags }), overview({ appid: 7 })]);
+    const apps = createAppStore({ global });
+    expect(apps.overview(620, ["name", "installedHere"])).toEqual({
+      appId: 620,
+      name: "Portal 2",
+      installedHere: true,
+    });
+    expect(apps.overviews(["minutesPlayed"])).toEqual([
+      { appId: 620, minutesPlayed: 754 },
+      { appId: 7, minutesPlayed: 754 },
+    ]);
+    expect(apps.overviews([])).toEqual([{ appId: 620 }, { appId: 7 }]);
+    expect(tags).not.toHaveBeenCalled();
+    expect(apps.overview(620, ["storeTags", "toString" as "name"])).toEqual({
+      appId: 620,
+      storeTags: [492],
+    });
+  });
+
+  it("gives the whole overview when a list hands its index over", () => {
+    const apps = createAppStore({ global: standIn() });
+    const [read] = [620].map(apps.overview as (id: number) => unknown);
+    expect(read).toEqual(apps.overview(620));
   });
 
   it("leaves out what is missing or of another kind, and never throws", () => {
@@ -107,6 +151,35 @@ describe("an app's overview", () => {
       expect(read).not.toHaveProperty(field);
     for (const field of ["storeCategories", "storeTags", "borrowed", "copies"])
       expect(read).not.toHaveProperty(field);
+  });
+
+  it("leaves out the store's lists the client gives as another kind or fails to give", () => {
+    const failing = {
+      *values() {
+        yield 5;
+        throw new Error("not yet");
+      },
+    };
+    for (const list of ["19", 19, null, {}, failing]) {
+      const raw = overview({
+        GetStoreTags: () => list,
+        m_setStoreCategories: list,
+        m_setContentDescriptors: list,
+      });
+      const read = appOverviewOf(raw, [2]);
+      for (const field of ["storeTags", "storeCategories", "contentDescriptors"])
+        expect(read).not.toHaveProperty(field);
+    }
+  });
+
+  it("gives the store's lists that are empty as empty", () => {
+    const raw = overview({
+      GetStoreTags: () => [],
+      m_setStoreCategories: new Set(),
+      m_setContentDescriptors: new Map(),
+    });
+    const empty = { storeTags: [], storeCategories: [], contentDescriptors: [] };
+    expect(appOverviewOf(raw)).toMatchObject(empty);
   });
 
   it("gives none for an entry without an app id", () => {
@@ -190,6 +263,8 @@ describe("the app store reader", () => {
       tagNames: false,
       notices: false,
       achievements: false,
+      privateApps: false,
+      unlockNotice: false,
     });
   });
 
@@ -233,6 +308,123 @@ describe("the app store reader", () => {
     heard[0]?.();
     expect(heard).toHaveLength(1);
     expect(told).toBe(1);
+  });
+
+  describe("which apps are private", () => {
+    // The client's list as it holds it: nothing until it came, then a set, told to its listeners.
+    function privateList(listens = true) {
+      const listeners = new Set<() => void>();
+      const state = {
+        data: undefined as unknown,
+        marked: new Set<number>(),
+        placeholder: false,
+        listens,
+      };
+      const list = {
+        getCurrentResult: () => ({ data: state.data, isPlaceholderData: state.placeholder }),
+        hasListeners: () => state.listens,
+        subscribe: (listener: () => void) => {
+          listeners.add(listener);
+          return () => void listeners.delete(listener);
+        },
+      };
+      const global = standIn();
+      Object.assign(global.appStore, {
+        m_privateAppsObserver: list,
+        BIsAppPrivate: (appId: number) => state.marked.has(appId),
+      });
+      const come = (...appIds: number[]) => {
+        state.data = new Set(appIds);
+        for (const listener of listeners) listener();
+      };
+      return { apps: createAppStore({ global }), state, listeners, come, global };
+    }
+
+    it("is not known before the client has the list", () => {
+      const { apps, come } = privateList();
+      expect(apps.isPrivate(620)).toBeUndefined();
+      expect(apps.report().privateApps).toBe(false);
+      come(400);
+      expect(apps.isPrivate(620)).toBe(false);
+      expect(apps.isPrivate(400)).toBe(true);
+      expect(apps.report().privateApps).toBe(true);
+    });
+
+    it("is not known from a list of something else, or one that only stands for it", () => {
+      const { apps, state, come } = privateList();
+      for (const items of [["620"], [{ appid: 620 }], [400, null]]) {
+        state.data = new Set<unknown>(items);
+        expect(apps.isPrivate(620)).toBeUndefined();
+        expect(apps.report().privateApps).toBe(false);
+      }
+      come(400);
+      state.placeholder = true;
+      expect(apps.isPrivate(620)).toBeUndefined();
+      expect(apps.report().privateApps).toBe(false);
+    });
+
+    it("tells of the list to who listened before the client held or followed it", () => {
+      const heard: (() => void)[] = [];
+      const Apps = {
+        RegisterForAppOverviewChanges: (listener: () => void) => void heard.push(listener),
+      };
+      const { global: whole, state, listeners, come } = privateList();
+      const global: { appStore?: unknown; SteamClient: unknown } = { SteamClient: { Apps } };
+      const apps = createAppStore({ global });
+      const seen: unknown[] = [];
+      const stop = apps.subscribe(() => seen.push(apps.isPrivate(400)));
+      const overviewChanged = () => {
+        for (const listener of heard) listener();
+      };
+
+      state.listens = false;
+      global.appStore = whole.appStore;
+      overviewChanged();
+      expect(listeners.size).toBe(0);
+      state.listens = true;
+      overviewChanged();
+      overviewChanged();
+      expect(listeners.size).toBe(1);
+      come(400);
+      expect(seen).toEqual([undefined, undefined, undefined, true]);
+      stop();
+      expect(listeners.size).toBe(0);
+    });
+
+    it("says so when the client's list and its answer differ", () => {
+      const { apps, state, come } = privateList();
+      come();
+      state.marked.add(620);
+      expect(apps.isPrivate(620)).toBe(true);
+    });
+
+    it("is not known for an odd id, or where the client says nothing", () => {
+      const { apps, come, global } = privateList();
+      come(400);
+      for (const appId of [0, -1, 1.5, Number.NaN]) expect(apps.isPrivate(appId)).toBeUndefined();
+      Object.assign(global.appStore, { BIsAppPrivate: () => "no" });
+      expect(apps.isPrivate(620)).toBeUndefined();
+      expect(createAppStore({ global: {} }).isPrivate(620)).toBeUndefined();
+    });
+
+    it("tells when the list comes or changes, and not when it says the same", () => {
+      const { apps, listeners, come } = privateList();
+      let told = 0;
+      const stop = apps.subscribe(() => told++);
+      come();
+      come();
+      expect(told).toBe(1);
+      come(620);
+      expect(told).toBe(2);
+      stop();
+      expect(listeners.size).toBe(0);
+    });
+
+    it("listens to no list the client does not listen to itself", () => {
+      const { apps, listeners } = privateList(false);
+      apps.subscribe(() => {});
+      expect(listeners.size).toBe(0);
+    });
   });
 
   it("subscribes without a notice to register for", () => {
@@ -325,5 +517,30 @@ describe("the app store reader", () => {
     expect(await createAppStore({ global: standIn() }).achievements(620)).toBeUndefined();
     expect(await createAppStore({ global: standIn() }).achievements(-1)).toBeUndefined();
     expect(achievementsOf({ data: {} })).toBeUndefined();
+  });
+});
+
+describe("the notice of an achievement unlocked", () => {
+  it("registers with the first listener, tells each unlock and leaves with the last", () => {
+    const heard = new Set<() => void>();
+    const apps = createAppStore({
+      global: {
+        SteamClient: {
+          GameSessions: {
+            RegisterForAchievementNotification: (listener: () => void) => {
+              heard.add(listener);
+              return { unregister: () => heard.delete(listener) };
+            },
+          },
+        },
+      },
+    });
+    expect(apps.report().unlockNotice).toBe(true);
+    const unlocked = vi.fn();
+    const stop = apps.subscribeUnlocks(unlocked);
+    for (const one of heard) one();
+    expect(unlocked).toHaveBeenCalledTimes(1);
+    stop();
+    expect(heard.size).toBe(0);
   });
 });

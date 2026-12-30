@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { downloadItemOf } from "../src/download-queue";
+import { describe, expect, it, vi } from "vitest";
+import { downloadItemOf, downloadProgressOf } from "../src/download-queue";
 import { friendOf } from "../src/friend-store";
 import { createDownloadQueue, createFriendStore } from "../src/index";
 import { throwingOn } from "./throwing";
@@ -23,7 +23,23 @@ describe("the download queue reader", () => {
     const items = queue.items();
     expect(items).toEqual([{ appId: 620, completed: false }, { appId: 7 }]);
     expect(Object.isFrozen(items)).toBe(true);
-    expect(queue.report()).toEqual({ store: true, queue: true });
+    expect(queue.report()).toEqual({ store: true, queue: true, overview: false, notice: false });
+  });
+
+  it("tells which item downloads, which is queued and which is done", () => {
+    const here = [
+      { appid: 620, active: true, paused: false, completed: false, queue_index: 0 },
+      { appid: 7, active: false, paused: true, completed: false, queue_index: 1 },
+      { appid: 8, active: false, completed: true, queue_index: -1, completed_time: 1765000000 },
+    ];
+    expect(createDownloadQueue({ global: downloads(here) }).items()).toEqual([
+      { appId: 620, active: true, paused: false, completed: false, queueIndex: 0 },
+      { appId: 7, active: false, paused: true, completed: false, queueIndex: 1 },
+      { appId: 8, active: false, completed: true, completedAt: 1765000000 },
+    ]);
+    expect(downloadItemOf({ appid: 9, queue_index: 1.5, completed_time: 0 })).toEqual({
+      appId: 9,
+    });
   });
 
   it("leaves out an entry with no app id, and a field of another kind", () => {
@@ -43,12 +59,97 @@ describe("the download queue reader", () => {
   it("answers an empty queue on a client without the store or this device's queue", () => {
     const missing = [{}, { downloadsStore: {} }, downloads(null), downloads(5)];
     for (const global of missing) expect(createDownloadQueue({ global }).items()).toEqual([]);
-    expect(createDownloadQueue({ global: {} }).report()).toEqual({ store: false, queue: false });
+    expect(createDownloadQueue({ global: {} }).report()).toEqual({
+      store: false,
+      queue: false,
+      overview: false,
+      notice: false,
+    });
     const throwing = { downloadsStore: throwingOn({}, "m_DownloadItems") };
-    expect(createDownloadQueue({ global: throwing }).report()).toEqual({
+    expect(createDownloadQueue({ global: throwing }).report()).toMatchObject({
       store: true,
       queue: false,
     });
+  });
+});
+
+const OVERVIEW = {
+  update_appid: 620,
+  overall_percent_complete: 42.5,
+  overall_estimated_time_remaining_sec: 90,
+  update_network_bytes_per_second: 1_000_000,
+  paused: false,
+};
+
+describe("the current download", () => {
+  it("gives the app, how far it is, the time left and the speed", () => {
+    const global = { downloadsStore: { LocalDownloadOverview: OVERVIEW } };
+    const queue = createDownloadQueue({ global });
+    expect(queue.progress()).toEqual({
+      appId: 620,
+      percent: 42.5,
+      secondsLeft: 90,
+      bytesPerSecond: 1_000_000,
+      paused: false,
+    });
+    expect(queue.report().overview).toBe(true);
+  });
+
+  it("leaves out what the client gives as none or out of range", () => {
+    const idle = {
+      update_appid: 0,
+      overall_percent_complete: 0,
+      overall_estimated_time_remaining_sec: -1,
+    };
+    expect(downloadProgressOf(idle)).toEqual({ percent: 0 });
+    expect(downloadProgressOf({ overall_percent_complete: 101, paused: "no" })).toEqual({});
+    for (const raw of [undefined, null, 5, "x"]) expect(downloadProgressOf(raw)).toBeUndefined();
+    const failing = { downloadsStore: throwingOn({}, "LocalDownloadOverview") };
+    expect(createDownloadQueue({ global: failing }).progress()).toBeUndefined();
+  });
+});
+
+describe("the notice of the queue changing", () => {
+  // The store's own callback list, whose registration hands back `Unregister`.
+  function store() {
+    const heard = new Set<() => void>();
+    const downloadsStore = {
+      RegisterForDownloadItemsUpdate: (listener: () => void) => {
+        heard.add(listener);
+        return { Unregister: () => heard.delete(listener) };
+      },
+    };
+    const tell = () => {
+      for (const one of heard) one();
+    };
+    return { global: { downloadsStore }, heard, tell };
+  }
+
+  it("registers with the first listener, tells each change and leaves with the last", () => {
+    const { global, heard, tell } = store();
+    const queue = createDownloadQueue({ global });
+    expect(queue.report().notice).toBe(true);
+    const first = vi.fn();
+    const second = vi.fn(() => {
+      throw new Error("mine");
+    });
+    const stopFirst = queue.subscribe(first);
+    const stopSecond = queue.subscribe(second);
+    expect(heard.size).toBe(1);
+    tell();
+    expect([first.mock.calls.length, second.mock.calls.length]).toEqual([1, 1]);
+    stopFirst();
+    stopSecond();
+    expect(heard.size).toBe(0);
+    tell();
+    expect(first).toHaveBeenCalledTimes(1);
+  });
+
+  it("hears nothing from a client without the notice", () => {
+    const queue = createDownloadQueue({ global: { downloadsStore: {} } });
+    const stop = queue.subscribe(vi.fn());
+    expect(queue.report().notice).toBe(false);
+    stop();
   });
 });
 

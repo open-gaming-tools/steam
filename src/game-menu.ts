@@ -32,6 +32,18 @@ export interface GameMenuProps {
 }
 
 /**
+ * The props that make an entry or a submenu of the client's menus the one the focus starts on
+ * each time its menu or submenu opens. Give them to one per list: the client takes the first it
+ * meets. A disabled one is passed over, and the focus starts on the first entry that can take it,
+ * as it does without them.
+ * @category Game menu
+ * @since 0.7.0
+ */
+export const MENU_INITIAL_ITEM: Readonly<Record<string, unknown>> = Object.freeze({
+  preferredFocus: true,
+});
+
+/**
  * The client's entry and submenu components.
  * @category Game menu
  */
@@ -51,6 +63,18 @@ export interface MenuList {
   readonly list: readonly unknown[];
   /** The app the menu is about. */
   readonly appId: number;
+  /**
+   * How many of the list's elements are yours, as `ownElement` tells them. While it is 0 your
+   * entries are not in the list.
+   * @since 0.7.0
+   */
+  readonly own: number;
+  /**
+   * How many are not: the client's and any other party's, which nothing tells apart. It stays the
+   * same through a change of yours that takes nothing of theirs out.
+   * @since 0.7.0
+   */
+  readonly others: number;
 }
 
 /**
@@ -59,7 +83,7 @@ export interface MenuList {
  */
 export type OwnElement = (element: unknown) => boolean;
 
-const OWN_MOST = 64;
+const OTHERS_MOST = 64;
 // How far into an output the check looks for the list.
 const DEPTH = 8;
 const ELEMENTS = 500;
@@ -91,7 +115,7 @@ function evidenceOf(element: unknown, props: GameMenuProps): number | "several" 
   return apps.length > 1 ? "several" : appOfOverview(apps[0], props);
 }
 
-const ownElementsOf = (list: readonly unknown[], own?: OwnElement) =>
+const othersIn = (list: readonly unknown[], own?: OwnElement) =>
   list.filter((item) => isElement(item) && own?.(item) !== true);
 
 const typeOf = (element: unknown) => read(element, "type");
@@ -117,15 +141,15 @@ function countPart(count: ListCount, type: unknown, parts: MenuParts): void {
   else if (type === parts.submenu) count.submenus++;
 }
 
-// A list's own elements counted by part, with the app they name; null once two name different
-// apps or one names several.
+// The elements that are not the caller's counted by part, with the app they name; null once two
+// name different apps or one names several.
 function countList(
-  owned: readonly unknown[],
+  others: readonly unknown[],
   parts: MenuParts,
   props: GameMenuProps,
 ): ListCount | null {
   const count: ListCount = { entries: 0, submenus: 0, app: null };
-  for (const element of owned) {
+  for (const element of others) {
     countPart(count, typeOf(element), parts);
     const joined = joinEvidence(count.app, evidenceOf(element, props));
     if (joined === "several") return null;
@@ -134,21 +158,25 @@ function countList(
   return count;
 }
 
-// Whether this very array is a top-level list: at most 64 own elements, an entry and a submenu
-// among them, and exactly one app named.
+// Whether this very array is a top-level list: at most 64 elements that are not the caller's, an
+// entry and a submenu among them, and exactly one app named.
 function listPasses(
   list: readonly unknown[],
   parts: MenuParts,
   props: GameMenuProps,
   own?: OwnElement,
 ): MenuList | null {
-  const owned = ownElementsOf(list, own);
-  if (owned.length === 0 || owned.length > OWN_MOST) return null;
-  const count = countList(owned, parts, props);
-  return count && count.entries > 0 && count.submenus > 0 && count.app !== null
-    ? { list, appId: count.app }
-    : null;
+  const others = othersIn(list, own);
+  if (others.length === 0 || others.length > OTHERS_MOST) return null;
+  const app = appOfList(countList(others, parts, props));
+  if (app === null) return null;
+  const elements = list.filter(isElement).length;
+  return { list, appId: app, own: elements - others.length, others: others.length };
 }
+
+// The app of a list that holds an entry and a submenu.
+const appOfList = (count: ListCount | null): number | null =>
+  count && count.entries > 0 && count.submenus > 0 ? count.app : null;
 
 interface ListSearch {
   readonly parts: MenuParts;
@@ -237,7 +265,7 @@ function sortPart(element: unknown, met: PartsMet): void {
 export function menuPartsOf(list: readonly unknown[], own?: OwnElement): MenuParts | string {
   const met: PartsMet = { entries: new Set(), submenus: new Set() };
   try {
-    for (const element of ownElementsOf(list, own)) sortPart(element, met);
+    for (const element of othersIn(list, own)) sortPart(element, met);
   } catch {
     return "the list could not be read";
   }
@@ -311,7 +339,10 @@ export function menuListPasses(
 }
 
 // The builds the menu's reading is verified on.
-const MENU_BUILDS: readonly VerifiedBuild[] = Object.freeze([{ build: "1795567705" }]);
+const MENU_BUILDS: readonly VerifiedBuild[] = Object.freeze([
+  { build: "1795567705" },
+  { build: "1798075442" },
+]);
 
 /**
  * A reader keeps its own list of the builds the menu is verified on as it finds it, and hands the
