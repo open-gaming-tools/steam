@@ -141,7 +141,9 @@ export interface ClientUi {
   readonly map: ClientUiMap;
   /**
    * Looks for the members still absent in what the client has mounted by now. Call it when your
-   * own content mounts or shows; it never throws, and does nothing once no member is left to find.
+   * own content mounts or shows, and again after the user opens a Quick Access tab, where the
+   * client first draws its rows; it never throws, and does nothing once no member is left to find.
+   * It may take a moment to answer.
    */
   read(): Promise<ClientUiReport>;
   /** What the reads so far found, without reading again. */
@@ -383,12 +385,18 @@ function codesCanJoin(state: ReadState, member: Member): boolean {
   return member.found || OPEN.has(member.reason);
 }
 
+// A component the client mounts only as its place first shows, which may be long after the plugin
+// starts. One with no verified build is never handed out, and so is given up like the others.
+const comesLate = ({ record }: Member): boolean =>
+  record?.mountsOnShow === true && record.verified.length > 0;
+
 const canJoin =
   (state: ReadState) =>
-  (member: Member): boolean =>
-    member.record === null
-      ? codesCanJoin(state, member)
-      : !member.found && OPEN.has(member.reason) && searchesLeft(member) > 0;
+  (member: Member): boolean => {
+    if (member.record === null) return codesCanJoin(state, member);
+    const open = !member.found && OPEN.has(member.reason);
+    return open && (searchesLeft(member) > 0 || comesLate(member));
+  };
 
 // The first line of a failure's detail, cut short; nothing when the detail is no text.
 function firstLine(detail: unknown): string {
@@ -505,6 +513,7 @@ function* search(
   const { ctx } = reading;
   const began = scope.now();
   member.searches++;
+  member.searchedAt = reading.started;
   const missing = (record.needs ?? []).find((need) => ctx.valueOf(need) == null);
   if (missing !== undefined) {
     leave(member, "not-found", `needs ${missing}`);

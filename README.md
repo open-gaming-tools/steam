@@ -135,8 +135,13 @@ function Card({ onOpen, onPin }: { onOpen: () => void; onPin: () => void }) {
 ## What it reads
 
 The client mounts a component's place only once it shows it, so members join the map over time. Call
-`read()` when your content mounts or shows; it looks only for the members still absent, at most nine
-times each, and never by itself.
+`read()` when your content mounts or shows; it looks only for the members still absent, and never by
+itself.
+
+After the client starts, its toggle row exists only once the user has opened the quick settings tab,
+and its action button once the performance tab was. Until then the map has neither, and the report
+says `not-found` with `canJoin` true: draw your own row, `subscribe`, and ask again as your content
+shows. A row still absent may join at any later read, and a read may take a moment to answer.
 
 | Member | Found |
 |---|---|

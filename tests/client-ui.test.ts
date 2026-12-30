@@ -9,6 +9,7 @@ import {
   FocusTarget,
   Plain,
   Shell,
+  USER_AGENT,
   agentOf,
   clientRows,
   isPluginRoot,
@@ -296,11 +297,15 @@ describe("the reader", () => {
     expect(report.members.map((line) => line.reason)).toEqual(report.members.map(() => "not-read"));
   });
 
-  it("finds a member once the client mounts its place, within nine searches", async () => {
+  it("finds a member once the client mounts its place, and gives up one it never hands out", async () => {
     const rows = clientRows();
     const mounted = mountClient([rows.places.toggle]);
     const scope = scopeOver();
-    const client = reader({ scope });
+    const kept = ["focus.FocusTarget", "controls.ToggleRow", "controls.SliderRow"];
+    const records = verifiedRecords().map((record) =>
+      kept.includes(record.capability) ? record : { ...record, verified: [] },
+    );
+    const client = reader({ scope, records });
     const changes = vi.fn();
     client.subscribe(changes);
 
@@ -317,13 +322,51 @@ describe("the reader", () => {
     expect(changes).toHaveBeenCalledTimes(2);
 
     for (let i = 0; i < 12; i++) await client.read();
-    expect(lineOf(client, "text.RichText")).toMatchObject({ reason: "not-found", readsLeft: 0 });
+    expect(lineOf(client, "text.RichText")).toMatchObject({
+      reason: "not-found",
+      readsLeft: 0,
+      canJoin: false,
+    });
     // The first read and eight more, then none.
     expect(client.report().reads).toBe(9);
     const before = scope.scheduled();
     await client.read();
     expect(scope.scheduled()).toBe(before);
     expect(changes).toHaveBeenCalledTimes(2);
+  });
+
+  it("finds a row the client first draws once no read is left, at the next one asked for", async () => {
+    const rows = clientRows();
+    const mounted = mountClient(null);
+    let now = 0;
+    const waits: { ms: number; task: () => void }[] = [];
+    const after = (ms: number, task: () => void) => {
+      waits.push({ ms, task });
+      return () => {};
+    };
+    const client = reader({ scope: scopeOver(USER_AGENT, () => now), after });
+    for (let asked = 0; asked < 9; asked++) await client.read();
+    expect(client.map.controls).toBeUndefined();
+    expect(lineOf(client, "controls.ToggleRow")).toMatchObject({ readsLeft: 0, canJoin: true });
+
+    // With nobody asking, nothing is looked for.
+    const scheduled = waits.length;
+    now += 3_600_000;
+    expect([client.report().reads, waits.length]).toEqual([9, scheduled]);
+    await client.read();
+    expect(client.report().reads).toBe(10);
+
+    mounted.render(rows.places.toggle);
+    now += 500;
+    const changes = vi.fn();
+    client.subscribe(changes);
+    const asked = client.read();
+    expect(waits.map(({ ms }) => ms)).toEqual([1_500]);
+    now += 1_500;
+    waits[0]?.task();
+    await asked;
+    expect(client.map.controls?.ToggleRow).toBe(rows.ToggleRow);
+    expect(changes).toHaveBeenCalledOnce();
   });
 
   it("joins a request to the read under way", async () => {
