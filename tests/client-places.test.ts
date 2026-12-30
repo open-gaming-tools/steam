@@ -182,7 +182,7 @@ describe("the places reader", () => {
     expect(places.gameMenu).not.toBeNull();
   });
 
-  it("finds a place once the client mounts it, within nine searches", async () => {
+  it("finds a place once the client mounts it, while reads are left", async () => {
     const panel = quickAccessPanel();
     const menu = gameMenu();
     const mounted = mountClient(null);
