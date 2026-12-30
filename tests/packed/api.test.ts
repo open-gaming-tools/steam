@@ -62,6 +62,7 @@ const STARTS = [
   "createCurrentPlayers",
   "createDownloadQueue",
   "createFriendStore",
+  "createGameMenu",
   "createHomeSections",
   "createMainWindow",
   "createNativeFocus",

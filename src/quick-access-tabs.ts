@@ -305,9 +305,13 @@ export function tabNavigationOf(holder: Element, content: Element): QuickAccessN
  * provider gives.
  * @category Quick Access tabs
  */
-export function contextsAbove(element: Element): readonly QuickAccessContext[] {
+export const contextsAbove = (element: Element): readonly QuickAccessContext[] =>
+  contextsAboveRecord(recordOf(element));
+
+/** The contexts provided at a record or above it, the nearest first. */
+export function contextsAboveRecord(from: unknown): readonly QuickAccessContext[] {
   const found = new Map<object, QuickAccessContext>();
-  let record = recordOf(element);
+  let record = from;
   for (let up = 0; record && up < CONTEXTS_DEPTH; up++) {
     const provided = providedBy(record);
     if (provided && !found.has(provided.context)) found.set(provided.context, provided);

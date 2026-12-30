@@ -161,6 +161,7 @@ export {
   menuPartsOf,
   topLevelListOf,
 } from "./game-menu";
+export { type GameMenuNoticeDeps, gameMenuNoticeOver } from "./game-menu-notice";
 export {
   HOME_PATH,
   HOME_PLACES,

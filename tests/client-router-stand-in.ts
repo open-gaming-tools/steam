@@ -55,7 +55,11 @@ export const PATHS = ["/library/app/:appid", "/library", "/settings", "/"];
 
 // The client's app at `at`, with a route for each path, the router's list given through its
 // props so it can be written, as in the client's own builds.
-export function clientWithRouter(at = "/library", paths: readonly string[] = PATHS) {
+export function clientWithRouter(
+  at = "/library",
+  paths: readonly string[] = PATHS,
+  around: (app: React.ReactElement) => React.ReactElement = (app) => app,
+) {
   const history = React.createRef<History>();
   const draw = (generation = 0) => {
     const routes = paths.map((path) =>
@@ -67,7 +71,7 @@ export function clientWithRouter(at = "/library", paths: readonly string[] = PAT
         h("aside", { key: "aside" }, "aside"),
       ],
     });
-    return h(History, { ref: history, at }, frame);
+    return h(History, { ref: history, at }, around(frame));
   };
   const mounted = mountClient(draw());
   return {

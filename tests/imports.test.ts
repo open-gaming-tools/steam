@@ -81,6 +81,7 @@ describe("importing the package", () => {
       "createCurrentPlayers",
       "createDownloadQueue",
       "createFriendStore",
+      "createGameMenu",
       "createHomeSections",
       "createMainWindow",
       "createNativeFocus",

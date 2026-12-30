@@ -617,7 +617,7 @@ describe("the top-level list check", () => {
 
   it("finds each list with its app, the caller's own elements left out", () => {
     const list = menu.listOf();
-    expect(topLevelListOf(list, parts)).toEqual({ list, appId: 400 });
+    expect(topLevelListOf(list, parts)).toEqual({ list, appId: 400, own: 0, others: 4 });
     const shortcut = menu.listOf({ appId: 4_241_608_999 });
     expect(topLevelListOf(shortcut, parts)?.appId).toBe(4_241_608_999);
     const withOwn = [
@@ -632,6 +632,19 @@ describe("the top-level list check", () => {
     expect(topLevelListOf([...list, ...entries(61)], parts)).toBeNull();
     const ownPadding = entries(70).map((entry) => ({ ...entry, key: "own:entry" }));
     expect(topLevelListOf([...list, ...ownPadding], parts, undefined, menu.own)).not.toBeNull();
+  });
+
+  it("counts the caller's own elements apart from the client's and other parties'", () => {
+    const mine = h(menu.OwnEntry, { key: "own:entry", overview: { appid: 7 } });
+    const own = [mine, mine];
+    const list = [...menu.listOf(), ...entries(2)];
+    const counts = (now: readonly unknown[]) => {
+      const found = topLevelListOf(now, parts, undefined, menu.own);
+      return [found?.own, found?.others];
+    };
+    expect(counts(list)).toEqual([0, 6]);
+    expect(counts([...own, ...list])).toEqual([2, 6]);
+    expect(counts([...own, ...list.slice(0, -1)])).toEqual([2, 5]);
   });
 
   it("names no app from two apps, none, or values that are no app id", () => {

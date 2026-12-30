@@ -640,6 +640,7 @@ declare function createControllers(options?: ClientStoreOptions): Controllers;
 declare function createCurrentPlayers(options?: CurrentPlayersOptions): CurrentPlayers;
 declare function createDownloadQueue(options?: ClientStoreOptions): DownloadQueue;
 declare function createFriendStore(options?: ClientStoreOptions): FriendStore;
+declare function createGameMenu(options?: SideMenusOptions): GameMenuNotice;
 declare function createHomeSections(options: HomeSectionsOptions): HomeSections;
 declare function createMainWindow(options?: ClientStoreOptions): MainWindow;
 declare function createNativeFocus(options?: ClientStoreOptions): NativeFocus;
@@ -734,6 +735,14 @@ interface GameMenu {
     readonly entry: unknown;
     readonly submenu: unknown;
     topLevelOf(output: unknown): MenuList | null;
+}
+interface GameMenuNotice {
+    subscribe(listener: () => void): () => void;
+    report(): GameMenuNoticeReport;
+}
+interface GameMenuNoticeReport {
+    readonly manager: boolean;
+    readonly listening: boolean;
 }
 interface HomeBlocks {
     readonly recents: Element | null;
@@ -845,6 +854,8 @@ interface MemberReport {
 interface MenuList {
     readonly list: readonly unknown[];
     readonly appId: number;
+    readonly own: number;
+    readonly others: number;
 }
 interface NativeFocus {
     focus(element: Element, options?: NativeFocusMoveOptions): NativeFocusMove;
@@ -1514,6 +1525,8 @@ export {
   FriendStore,
   FriendStoreReport,
   GameMenu,
+  GameMenuNotice,
+  GameMenuNoticeReport,
   HomeBlocks,
   HomePlace,
   HomeSectionMiss,
@@ -1647,6 +1660,7 @@ export {
   createCurrentPlayers,
   createDownloadQueue,
   createFriendStore,
+  createGameMenu,
   createHomeSections,
   createMainWindow,
   createNativeFocus,

@@ -264,7 +264,7 @@ const tabs = places.quickAccessTabs; // the client's tabs in the strip, a mounte
 tabs?.overlayLevel(); // the level control's row in the performance tab, or why not
 const point = tabs?.anchor("performance", "top"); // where a section of yours goes, or why not
 const menu = places.gameMenu; // the menu's class, its entry and submenu components
-menu?.topLevelOf(output); // the top-level list in what the menu's class drew, and its app
+menu?.topLevelOf(output); // the top-level list in what the menu's class drew, its app, its counts
 ```
 
 `quickAccess` and `quickAccessTabs` follow the panel's root and read null once the client remounts
@@ -287,8 +287,21 @@ the tab draws anew. It also answers `no-level-control`, or `no-navigation` when 
 rows gives the tab's navigation node. Sections placed by `createQuickAccessSections`, from any copy
 of the package, are not taken for the tab's rows.
 
-`gameMenu` is found only by a read made while a game menu shows, and stays found. `ownElement` tells
-the entries you put in a menu's list yourself, so they are not counted. `places.report()` says why a
+`gameMenu` is found only by a read made while a game menu shows, and stays found. `createGameMenu`
+tells when one may have shown, so you ask for a read then and at no other time:
+
+```ts
+import { createGameMenu } from "@open-gaming-tools/steam";
+
+const stop = createGameMenu().subscribe(() => void places.read());
+```
+
+It tells as the client shows or hides a menu over a page, a game's or not, and holds nothing in the
+client once the last listener leaves.
+
+`ownElement` tells the entries you put in a menu's list yourself. The list `topLevelOf` answers says
+how many are yours (`own`) and how many are not (`others`): add yours only while `own` is 0, and
+`others` staying the same shows you took nothing of anyone's out. `places.report()` says why a
 place is absent, by the same reasons, and the client builds its reading was verified on.
 
 ## Quick Access sections

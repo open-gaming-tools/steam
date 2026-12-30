@@ -29,6 +29,7 @@ import { type Controllers, controllersOver } from "./controllers";
 import { type DownloadQueue, downloadQueueOver } from "./download-queue";
 import { type FriendStore, friendStoreOver } from "./friend-store";
 import type { OwnElement } from "./game-menu";
+import { type GameMenuNotice, gameMenuNoticeOver } from "./game-menu-notice";
 import { type HomeSections, homeSectionsOver } from "./home-sections";
 import { type MainWindow, focusAppRoot, mainWindowOver } from "./main-window";
 import { type NativeFocus, nativeFocusOver } from "./native-focus";
@@ -120,6 +121,7 @@ export type {
   SpaceRefusal,
 } from "./quick-access-space";
 export type { MenuList, OwnElement } from "./game-menu";
+export type { GameMenuNotice, GameMenuNoticeReport } from "./game-menu-notice";
 export type { HomeBlocks, HomePlace } from "./home-column";
 export type { HomeSectionMiss, HomeSectionOptions, HomeSections } from "./home-sections";
 export type {
@@ -852,6 +854,27 @@ export interface SideMenusOptions extends ClientStoreOptions {
  */
 export function createSideMenus(options: SideMenusOptions = {}): SideMenus {
   return sideMenusOver({ global: options.global ?? globalObject(), scope: contextScope(options) });
+}
+
+/**
+ * Makes the notice that a game menu may be showing. A game menu is found only by a read made while
+ * one shows: ask the places reader for one each time this tells.
+ *
+ * @example
+ * ```ts
+ * const menus = createGameMenu();
+ * const stop = menus.subscribe(() => void places.read());
+ * menus.report(); // { manager: true, listening: true }
+ * stop();
+ * ```
+ * @since 0.7.0
+ */
+export function createGameMenu(options: SideMenusOptions = {}): GameMenuNotice {
+  const main = mainWindowOver({ global: options.global ?? globalObject() });
+  return gameMenuNoticeOver({
+    document: contextScope(options).document,
+    main: () => main.view()?.document,
+  });
 }
 
 /**

@@ -333,7 +333,9 @@ export const PANEL_MENUS = Object.freeze({
   register: "Register",
 });
 
-const isMenus = (value: unknown): value is object =>
+/** Whether a value is one of the client's menu managers: it says the menu it shows and tells its
+ *  changes. */
+export const isMenus = (value: unknown): value is object =>
   typeof value === "object" &&
   value !== null &&
   PANEL_MENUS.active in value &&

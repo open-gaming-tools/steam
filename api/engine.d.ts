@@ -717,7 +717,7 @@ interface ConfirmationResult {
     readonly notes: readonly string[];
 }
 declare function containerRecordOf(node: Node): unknown;
-declare function contextsAbove(element: Element): readonly QuickAccessContext[];
+declare const contextsAbove: (element: Element) => readonly QuickAccessContext[];
 declare function contextScope(given?: Partial<ClientScope>): ClientScope;
 interface ControllerCounts {
     readonly bound: number;
@@ -1051,6 +1051,19 @@ interface GameMenu {
     readonly submenu: unknown;
     topLevelOf(output: unknown): MenuList | null;
 }
+interface GameMenuNotice {
+    subscribe(listener: () => void): () => void;
+    report(): GameMenuNoticeReport;
+}
+interface GameMenuNoticeDeps {
+    readonly document: Document | null;
+    readonly main: () => Document | undefined;
+}
+declare function gameMenuNoticeOver(deps: GameMenuNoticeDeps): GameMenuNotice;
+interface GameMenuNoticeReport {
+    readonly manager: boolean;
+    readonly listening: boolean;
+}
 interface GameMenuProps {
     readonly overview: string;
     readonly appId: string;
@@ -1260,6 +1273,8 @@ declare function memoizedListOf(record: unknown, inputs: number, ctx: Pick<Evalu
 interface MenuList {
     readonly list: readonly unknown[];
     readonly appId: number;
+    readonly own: number;
+    readonly others: number;
 }
 declare function menuListOf(record: unknown, props?: GameMenuProps, own?: OwnElement): (MenuList & {
     readonly parts: MenuParts;
@@ -2218,6 +2233,7 @@ export {
   GAME_LANGUAGES,
   GAME_MENU_PROPS,
   GAME_MENU_RECORD,
+  GameMenuNoticeDeps,
   GameMenuProps,
   GroupResult,
   HOME_PATH,
@@ -2370,6 +2386,7 @@ export {
   friendOf,
   friendStoreOver,
   functionMarkers,
+  gameMenuNoticeOver,
   hasAlternate,
   holdsKeys,
   homeAgain,
