@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { type ClientPlaces, PLACES_READ_ALONE, placesOver } from "../src/client-places";
 import type { CriteriaRecord } from "../src/criteria";
 import { validateCriteriaRecord } from "../src/criteria-validation";
-import { GAME_MENU_RECORD, menuPartsOf, topLevelListOf } from "../src/game-menu";
+import { GAME_MENU_RECORD, MENU_INITIAL_ITEM, menuPartsOf, topLevelListOf } from "../src/game-menu";
 import { memoizedListOf, indexMounted } from "../src/mounted";
 import { PANEL_ROOT_RECORD, panelChain, readPanel } from "../src/quick-access";
 import { hookStates, rootContainersOf } from "../src/tree";
@@ -144,8 +144,9 @@ describe("the places reader", () => {
       "1797911173",
       "1798075442",
     ]);
-    expect(lineOf(published, "gameMenu").verifiedBuilds).toEqual(["1795567705"]);
-    expect(PLACES_READ_ALONE.gameMenu).toEqual([{ build: "1795567705" }]);
+    expect(lineOf(published, "gameMenu").verifiedBuilds).toEqual(["1795567705", "1798075442"]);
+    expect(PLACES_READ_ALONE.gameMenu).toEqual([{ build: "1795567705" }, { build: "1798075442" }]);
+    expect(GAME_MENU_RECORD.verified).toEqual([{ build: "1795567705" }, { build: "1798075442" }]);
     expect(validateCriteriaRecord(PANEL_ROOT_RECORD)).toEqual([]);
     expect(validateCriteriaRecord(GAME_MENU_RECORD)).toEqual([]);
   });
@@ -596,6 +597,16 @@ describe("the game menu", () => {
     expect(told.gameMenu?.entry).toBe(menu.MenuEntry);
   });
 
+  it("gives the frozen props that make an item the one the focus starts on", async () => {
+    const menu = gameMenu();
+    mountClient(menu.draw());
+    const places = reader();
+    await places.read();
+    expect(places.gameMenu?.initialItem).toEqual({ preferredFocus: true });
+    expect(places.gameMenu?.initialItem).toBe(MENU_INITIAL_ITEM);
+    expect(Object.isFrozen(MENU_INITIAL_ITEM)).toBe(true);
+  });
+
   it("keeps the parts found after the menu closes", async () => {
     const menu = gameMenu();
     const mounted = mountClient(menu.draw());
@@ -632,6 +643,15 @@ describe("the top-level list check", () => {
     expect(topLevelListOf([...list, ...entries(61)], parts)).toBeNull();
     const ownPadding = entries(70).map((entry) => ({ ...entry, key: "own:entry" }));
     expect(topLevelListOf([...list, ...ownPadding], parts, undefined, menu.own)).not.toBeNull();
+  });
+
+  it("finds the list the same with an entry or a submenu marked as the initial item", () => {
+    const [play, manage, ...rest] = menu.listOf() as React.ReactElement<object>[];
+    const initial = (element: React.ReactElement<object>) =>
+      React.cloneElement(element, MENU_INITIAL_ITEM);
+    const counted = { appId: 400, own: 0, others: 4 };
+    expect(topLevelListOf([play, initial(manage), ...rest], parts)).toMatchObject(counted);
+    expect(topLevelListOf([initial(play), manage, ...rest], parts)).toMatchObject(counted);
   });
 
   it("counts the caller's own elements apart from the client's and other parties'", () => {

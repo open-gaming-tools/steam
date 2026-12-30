@@ -24,9 +24,10 @@ function client(options: { readonly notices?: boolean } = {}) {
   const texts = callbacks("Unregister");
   const zones = callbacks("Unsubscribe");
   const wakes = callbacks("unregister");
+  const friends = callbacks("unregister");
   const state = { languages: [22] as unknown, zone: "America/Recife" as unknown };
   const manager: Record<string, unknown> = { GetELanguageFallbackOrder: () => state.languages };
-  const store: Record<string, unknown> = {};
+  const store: Record<string, unknown> = { m_FriendSettings: { b24HourClock: true } };
   if (options.notices !== false) {
     manager.GetTokensChangedCallbackList = () => ({ Register: texts.add });
     store.m_strTimeZoneID = { Subscribe: zones.add };
@@ -34,7 +35,10 @@ function client(options: { readonly notices?: boolean } = {}) {
   const global = {
     LocalizationManager: manager,
     settingsStore: store,
-    SteamClient: { User: { RegisterForResumeSuspendedGamesProgress: wakes.add } },
+    SteamClient: {
+      User: { RegisterForResumeSuspendedGamesProgress: wakes.add },
+      FriendSettings: { RegisterForSettingsChanges: friends.add },
+    },
     SteamUIStore: {
       WindowStore: { GamepadUIMainWindowInstance: { BrowserWindow: { document: page } } },
     },
@@ -48,7 +52,7 @@ function client(options: { readonly notices?: boolean } = {}) {
     visibility = now;
     page.dispatchEvent(new Event("visibilitychange"));
   };
-  return { global, locale, page, state, texts, zones, wakes, show };
+  return { global, locale, page, state, texts, zones, wakes, friends, show };
 }
 
 describe("the client's language", () => {
@@ -101,6 +105,35 @@ describe("the system's time zone", () => {
     state.zone = undefined;
     expect(locale.timeZone()).toBeUndefined();
     expect(createClientLocale({ global: {} }).timeZone()).toBe(platformTimeZone());
+  });
+});
+
+describe("the client's clock", () => {
+  it("is 24 or 12 hours as the client's own choice says, and told when it changes", () => {
+    const { global, locale, friends } = client();
+    const clock = global.settingsStore.m_FriendSettings as { b24HourClock: unknown };
+    expect(locale.timeFormat()).toBe("24h");
+    expect(locale.report()).toMatchObject({ timeFormat: true, timeFormatNotice: true });
+    const heard = vi.fn();
+    onTestFinished(locale.subscribe(heard));
+    clock.b24HourClock = false;
+    friends.tell();
+    expect(locale.timeFormat()).toBe("12h");
+    expect(heard).toHaveBeenCalledTimes(1);
+    friends.tell();
+    expect(heard).toHaveBeenCalledTimes(1);
+  });
+
+  it("is not known where the client holds no such choice", () => {
+    const { global, locale } = client();
+    for (const value of [undefined, "true", 1]) {
+      (global.settingsStore.m_FriendSettings as { b24HourClock: unknown }).b24HourClock = value;
+      expect(locale.timeFormat()).toBeUndefined();
+    }
+    expect(locale.report().timeFormat).toBe(false);
+    const none = createClientLocale({ global: {} });
+    expect(none.timeFormat()).toBeUndefined();
+    expect(none.report()).toMatchObject({ timeFormat: false, timeFormatNotice: false });
   });
 });
 
@@ -158,21 +191,21 @@ describe("the notice of a change in the language or the time zone", () => {
   });
 
   it("registers with the first listener and leaves nothing with the last", () => {
-    const { locale, state, texts, zones, wakes, show } = client();
-    const registered = () => [texts, zones, wakes].map(({ heard }) => heard.size);
-    expect(registered()).toEqual([0, 0, 0]);
+    const { locale, state, texts, zones, wakes, friends, show } = client();
+    const registered = () => [texts, zones, wakes, friends].map(({ heard }) => heard.size);
+    expect(registered()).toEqual([0, 0, 0, 0]);
     const heard = vi.fn();
     const stopFirst = locale.subscribe(() => {
       throw new Error("mine");
     });
     const stopSecond = locale.subscribe(heard);
-    expect(registered()).toEqual([1, 1, 1]);
+    expect(registered()).toEqual([1, 1, 1, 1]);
     state.languages = [0];
     texts.tell();
     expect(heard).toHaveBeenCalledTimes(1);
     stopFirst();
     stopSecond();
-    expect(registered()).toEqual([0, 0, 0]);
+    expect(registered()).toEqual([0, 0, 0, 0]);
     state.languages = [22];
     show("visible");
     expect(heard).toHaveBeenCalledTimes(1);

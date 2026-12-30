@@ -2,6 +2,7 @@ type AbsentReason = "not-read" | "not-found" | "several-candidates" | "confirmat
 interface AccountStore {
     user(): SignedInUser | undefined;
     clientCountryCode(): string | undefined;
+    connectionCountry(): Promise<string | undefined>;
     accounts(): readonly KnownAccount[] | undefined;
     subscribe(listener: () => void): () => void;
     report(): AccountStoreReport;
@@ -12,6 +13,7 @@ interface AccountStoreReport {
     readonly accounts: boolean;
     readonly notice: boolean;
     readonly registered: boolean;
+    readonly connectionCountry: boolean;
 }
 declare const APP_ART_ORIGINS: {
     readonly client: string;
@@ -175,6 +177,7 @@ interface AppStore {
     achievements(appId: number): Promise<readonly AppAchievement[] | undefined>;
     isPrivate(appId: number): boolean | undefined;
     subscribe(listener: () => void, registered?: () => void): () => void;
+    subscribeUnlocks(listener: () => void): () => void;
     report(): AppStoreReport;
 }
 interface AppStoreOptions extends ClientStoreOptions {
@@ -188,6 +191,7 @@ interface AppStoreReport {
     readonly notices: boolean;
     readonly achievements: boolean;
     readonly privateApps: boolean;
+    readonly unlockNotice: boolean;
 }
 type ArgumentsOf<Kinds> = Kinds extends readonly CalledKind[] ? {
     readonly [At in keyof Kinds]: CalledValues[Kinds[At] & CalledKind];
@@ -230,6 +234,13 @@ type CallsOf<Path extends string> = RowOf<Path> extends {
 type ClassGroupMiss = "not-found" | "ambiguous" | "not-in-page";
 type ClassGroupName = "libraryItem" | "gameRow" | "settingRow" | "toggle" | "dialogButton" | "focus";
 type ClassGroupSource = "given" | "recorded";
+declare const CLIENT_SCREEN_PAGES: Readonly<{
+    downloads: "/library/downloads";
+    friends: "/chat";
+    screenshots: "/media";
+    storage: "/settings/storage";
+    power: "/settings/power";
+}>;
 interface ClientAddresses {
     address(name: string): string | undefined;
     report(): ClientAddressesReport;
@@ -282,6 +293,7 @@ interface ClientFocusLook {
 interface ClientLocale {
     language(): string | undefined;
     timeZone(): string | undefined;
+    timeFormat(): TimeFormat | undefined;
     subscribe(listener: () => void): () => void;
     report(): ClientLocaleReport;
 }
@@ -290,6 +302,8 @@ interface ClientLocaleReport {
     readonly known: boolean;
     readonly languageNotice: boolean;
     readonly timeZoneNotice: boolean;
+    readonly timeFormat: boolean;
+    readonly timeFormatNotice: boolean;
     readonly listening: boolean;
 }
 interface ClientLook {
@@ -407,6 +421,29 @@ interface ClientReactReport {
 interface ClientRoot {
     render(children: unknown): void;
     unmount(): void;
+}
+type ClientScreen = {
+    readonly screen: "downloads" | "friends" | "screenshots" | "storage" | "power";
+} | {
+    readonly screen: "achievements";
+    readonly appId: number;
+} | {
+    readonly screen: "store";
+    readonly appId: number;
+} | {
+    readonly screen: "store";
+    readonly list: "wishlist" | "specials";
+};
+type ClientScreenName = "downloads" | "friends" | "screenshots" | "storage" | "power" | "achievements" | "store";
+interface ClientScreens {
+    screens(): readonly ClientScreenName[];
+    addressOf(screen: ClientScreen): string | undefined;
+    open(screen: ClientScreen): WindowMove;
+    report(): ClientScreensReport;
+}
+interface ClientScreensReport {
+    readonly pages: boolean;
+    readonly store: boolean;
 }
 interface ClientSettings {
     screensaverTimeouts(): IdleTimeouts | undefined;
@@ -630,6 +667,7 @@ declare function createClientMounts(options: ClientTreeOptions): ClientMounts;
 declare function createClientPages(options: ClientTreeOptions): ClientPages;
 declare function createClientPlaces(options?: ClientPlacesOptions): ClientPlaces;
 declare function createClientReact(options?: ClientReactOptions): ClientReact;
+declare function createClientScreens(options?: ClientStoreOptions): ClientScreens;
 declare function createClientSettings(options?: ClientSettingsOptions): ClientSettings;
 declare function createClientTexts(options?: ClientStoreOptions): ClientTexts;
 declare function createClientUi(options: ClientUiOptions): ClientUi;
@@ -642,6 +680,7 @@ declare function createDownloadQueue(options?: ClientStoreOptions): DownloadQueu
 declare function createFriendStore(options?: ClientStoreOptions): FriendStore;
 declare function createGameMenu(options?: SideMenusOptions): GameMenuNotice;
 declare function createHomeSections(options: HomeSectionsOptions): HomeSections;
+declare function createInstallFolders(options?: ClientStoreOptions): InstallFolders;
 declare function createMainWindow(options?: ClientStoreOptions): MainWindow;
 declare function createNativeFocus(options?: ClientStoreOptions): NativeFocus;
 declare function createNativeToaster(options?: NativeToasterOptions): NativeToaster;
@@ -657,6 +696,7 @@ declare function createSideMenus(options?: SideMenusOptions): SideMenus;
 declare function createStoreLanguages(options?: StoreLanguagesOptions): StoreLanguages;
 declare function createSystemInfo(options?: ClientStoreOptions): SystemInfoReader;
 declare function createThemePresence(options?: ThemePresenceOptions): ThemePresence;
+declare function createWishlist(options?: WishlistOptions): Wishlist;
 interface CurrentPlayers {
     read(appId: number, options?: CurrentPlayersReadOptions): Promise<CurrentPlayersRead>;
     address(appId: number): string | undefined;
@@ -689,14 +729,29 @@ interface CurrentPlayersReport {
 interface DownloadItem {
     readonly appId: number;
     readonly completed?: boolean;
+    readonly active?: boolean;
+    readonly paused?: boolean;
+    readonly queueIndex?: number;
+    readonly completedAt?: number;
+}
+interface DownloadProgress {
+    readonly appId?: number;
+    readonly percent?: number;
+    readonly secondsLeft?: number;
+    readonly bytesPerSecond?: number;
+    readonly paused?: boolean;
 }
 interface DownloadQueue {
     items(): readonly DownloadItem[];
+    progress(): DownloadProgress | undefined;
+    subscribe(listener: () => void): () => void;
     report(): DownloadQueueReport;
 }
 interface DownloadQueueReport {
     readonly store: boolean;
     readonly queue: boolean;
+    readonly overview: boolean;
+    readonly notice: boolean;
 }
 interface Friend {
     readonly steamId?: string;
@@ -734,6 +789,7 @@ interface GameMenu {
     readonly menu: unknown;
     readonly entry: unknown;
     readonly submenu: unknown;
+    readonly initialItem: Readonly<Record<string, unknown>>;
     topLevelOf(output: unknown): MenuList | null;
 }
 interface GameMenuNotice {
@@ -768,6 +824,30 @@ interface HomeSectionsOptions extends ClientStoreOptions {
 interface IdleTimeouts {
     readonly onPower?: number;
     readonly onBattery?: number;
+}
+interface InstallFolder {
+    readonly index: number;
+    readonly path?: string;
+    readonly label?: string;
+    readonly drive?: string;
+    readonly isDefault: boolean;
+    readonly mounted?: boolean;
+    readonly fixed?: boolean;
+    readonly capacityBytes?: number;
+    readonly freeBytes?: number;
+    readonly usedBytes?: number;
+    readonly apps?: number;
+}
+interface InstallFolders {
+    list(): readonly InstallFolder[] | undefined;
+    defaultFolder(): InstallFolder | undefined;
+    subscribe(listener: () => void): () => void;
+    report(): InstallFoldersReport;
+}
+interface InstallFoldersReport {
+    readonly store: boolean;
+    readonly listed: number;
+    readonly notice: boolean;
 }
 interface KeyboardInput {
     onKey(key: string): void;
@@ -821,6 +901,7 @@ interface MainWindow {
     open(path: string): WindowMove;
     openApp(appId: number): WindowMove;
     openCollection(id: string): WindowMove;
+    openWeb(address: string): WindowMove;
     back(): WindowMove;
     closeSideMenus(): WindowMove;
     focusOn(element: Element): WindowMove;
@@ -833,6 +914,7 @@ interface MainWindowReport {
     readonly menus: boolean;
     readonly open: boolean;
     readonly back: boolean;
+    readonly openWeb: boolean;
     readonly closeSideMenus: boolean;
     readonly focus: boolean;
 }
@@ -1280,15 +1362,24 @@ interface RunningApp {
 interface Screenshot {
     readonly appId: number;
     readonly path: string;
+    readonly address?: string;
+    readonly thumbnail?: string;
+    readonly takenAt?: number;
+    readonly width?: number;
+    readonly height?: number;
 }
 interface Screenshots {
     count(): Promise<number | undefined>;
     range(start: number, end: number): Promise<readonly Screenshot[] | undefined>;
+    last(): Promise<Screenshot | undefined>;
+    subscribe(listener: () => void): () => void;
     report(): ScreenshotsReport;
 }
 interface ScreenshotsReport {
     readonly count: boolean;
     readonly range: boolean;
+    readonly last: boolean;
+    readonly notice: boolean;
 }
 type SettingsRefusal = "nothing-given" | "out-of-range" | "unknown-setting" | "no-writer" | "refused";
 type SettingsWrite = {
@@ -1389,6 +1480,7 @@ interface ThemePresenceReport {
     readonly unreadable: number;
     readonly following: boolean;
 }
+type TimeFormat = "12h" | "24h";
 type ToastDraw = (frame: ToastFrame) => (() => void) | undefined;
 interface ToastFrame {
     readonly document: Document;
@@ -1404,6 +1496,40 @@ type WindowMove = {
     readonly reason: WindowMoveRefusal;
 };
 type WindowMoveRefusal = "no-window" | "bad-path" | "not-focusable" | "not-offered" | "refused";
+interface Wishlist {
+    session(options?: WishlistReadOptions): Promise<WishlistRead>;
+    account(steamId: string, options?: WishlistReadOptions): Promise<WishlistRead>;
+    report(): WishlistReport;
+}
+interface WishlistAnswer {
+    readonly ok: boolean;
+    json(): Promise<unknown>;
+}
+type WishlistFetch = (address: string, init?: {
+    readonly signal?: AbortSignal;
+    readonly credentials?: "include";
+}) => Promise<WishlistAnswer>;
+interface WishlistItem {
+    readonly appId: number;
+    readonly addedAt?: number;
+}
+interface WishlistOptions {
+    readonly fetch?: WishlistFetch;
+}
+type WishlistRead = {
+    readonly ok: true;
+    readonly items: readonly WishlistItem[];
+} | {
+    readonly ok: false;
+    readonly reason: WishlistRefusal;
+};
+interface WishlistReadOptions {
+    readonly signal?: AbortSignal;
+}
+type WishlistRefusal = "bad-account" | "unreachable" | "refused" | "no-list";
+interface WishlistReport {
+    readonly fetch: boolean;
+}
 export {
   APP_ART_ORIGINS,
   AbsentReason,
@@ -1440,6 +1566,7 @@ export {
   BatteryStateReport,
   ButtonCodes,
   ButtonName,
+  CLIENT_SCREEN_PAGES,
   ClassGroupMiss,
   ClassGroupName,
   ClassGroupSource,
@@ -1478,6 +1605,10 @@ export {
   ClientReactOptions,
   ClientReactReport,
   ClientRoot,
+  ClientScreen,
+  ClientScreenName,
+  ClientScreens,
+  ClientScreensReport,
   ClientSettings,
   ClientSettingsOptions,
   ClientSettingsReport,
@@ -1518,6 +1649,7 @@ export {
   CurrentPlayersRefusal,
   CurrentPlayersReport,
   DownloadItem,
+  DownloadProgress,
   DownloadQueue,
   DownloadQueueReport,
   Friend,
@@ -1534,6 +1666,9 @@ export {
   HomeSections,
   HomeSectionsOptions,
   IdleTimeouts,
+  InstallFolder,
+  InstallFolders,
+  InstallFoldersReport,
   KeyboardInput,
   KeyboardOpening,
   KeyboardRefusal,
@@ -1631,10 +1766,20 @@ export {
   ThemePresence,
   ThemePresenceOptions,
   ThemePresenceReport,
+  TimeFormat,
   ToastDraw,
   ToastFrame,
   WindowMove,
   WindowMoveRefusal,
+  Wishlist,
+  WishlistAnswer,
+  WishlistFetch,
+  WishlistItem,
+  WishlistOptions,
+  WishlistRead,
+  WishlistReadOptions,
+  WishlistRefusal,
+  WishlistReport,
   createAccountStore,
   createAppArt,
   createAppDetailsStore,
@@ -1650,6 +1795,7 @@ export {
   createClientPages,
   createClientPlaces,
   createClientReact,
+  createClientScreens,
   createClientSettings,
   createClientTexts,
   createClientUi,
@@ -1662,6 +1808,7 @@ export {
   createFriendStore,
   createGameMenu,
   createHomeSections,
+  createInstallFolders,
   createMainWindow,
   createNativeFocus,
   createNativeToaster,
@@ -1677,4 +1824,5 @@ export {
   createStoreLanguages,
   createSystemInfo,
   createThemePresence,
+  createWishlist,
 };

@@ -22,6 +22,7 @@ import type { Candidate, Outcome } from "./criteria-evaluation";
 import {
   GAME_MENU_PROPS,
   GAME_MENU_RECORD,
+  MENU_INITIAL_ITEM,
   type MenuList,
   type MenuParts,
   type OwnElement,
@@ -144,6 +145,12 @@ export interface GameMenu {
   readonly entry: unknown;
   /** The client's submenu component. */
   readonly submenu: unknown;
+  /**
+   * The props that make an entry or a submenu the one the focus starts on when its menu or
+   * submenu opens.
+   * @since 0.7.0
+   */
+  readonly initialItem: Readonly<Record<string, unknown>>;
   /** The menu's top-level list among the arrays of `output`, and its app; null when none is. */
   topLevelOf(output: unknown): MenuList | null;
 }
@@ -201,7 +208,10 @@ const BOX_BUILDS: readonly VerifiedBuild[] = Object.freeze([
   { build: "1798075442" },
 ]);
 
-const MENU_ALONE_BUILDS: readonly VerifiedBuild[] = Object.freeze([{ build: "1795567705" }]);
+const MENU_ALONE_BUILDS: readonly VerifiedBuild[] = Object.freeze([
+  { build: "1795567705" },
+  { build: "1798075442" },
+]);
 
 /**
  * The builds on which each place is verified as this reader finds it. A place without one is
@@ -284,6 +294,7 @@ function menuOver(menu: unknown, parts: MenuParts, own?: OwnElement): GameMenu {
     menu,
     entry: parts.entry,
     submenu: parts.submenu,
+    initialItem: MENU_INITIAL_ITEM,
     topLevelOf: (output: unknown) => topLevelListOf(output, parts, GAME_MENU_PROPS, own),
   });
 }

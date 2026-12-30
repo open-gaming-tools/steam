@@ -265,6 +265,7 @@ tabs?.overlayLevel(); // the level control's row in the performance tab, or why 
 const point = tabs?.anchor("performance", "top"); // where a section of yours goes, or why not
 const menu = places.gameMenu; // the menu's class, its entry and submenu components
 menu?.topLevelOf(output); // the top-level list in what the menu's class drew, its app, its counts
+menu?.initialItem; // the props that make an entry or a submenu the one the focus starts on
 ```
 
 `quickAccess` and `quickAccessTabs` follow the panel's root and read null once the client remounts
@@ -286,6 +287,11 @@ focus mark on it. The point holds for the tab's current render: ask again after
 the tab draws anew. It also answers `no-level-control`, or `no-navigation` when no context above the
 rows gives the tab's navigation node. Sections placed by `createQuickAccessSections`, from any copy
 of the package, are not taken for the tab's rows.
+
+Each menu and submenu of the client starts the focus on its first entry that can take it. Give
+`initialItem`'s props to one entry or submenu of a list you draw with the menu's parts, and the
+focus starts there each time that list opens; a disabled one is passed over. They change nothing
+else in how the item looks or acts.
 
 `gameMenu` is found only by a read made while a game menu shows, and stays found. `createGameMenu`
 tells when one may have shown, so you ask for a read then and at no other time:
@@ -775,6 +781,7 @@ apps.libraryTags(); // { tags: [{ id: 492, name: "Indie", apps: 31 }, …], apps
 await apps.achievements(620); // [{ achieved: true, name: "…", unlockedAt: 1734700000, globalPercent: 12.5, … }, …]
 apps.isPrivate(620); // false, true, or undefined while the client does not know
 const stop = apps.subscribe(() => console.log("an overview changed"));
+const stopUnlocks = apps.subscribeUnlocks(() => console.log("an achievement was unlocked"));
 
 const details = createAppDetailsStore();
 await details.requestDetails(620); // asks the client to load them
@@ -788,7 +795,8 @@ whether it is unlocked and, where the answer holds them, its id, name, descripti
 app hides it, when it was unlocked (seconds since 1970), the share of Steam's players who unlocked it
 (0 to 100) and, for one that counts progress, where the user is. The list holds them all, so its
 length is the app's total. A member the answer lacks is left out. Which to show next, the rarest one
-or a bar of them is the caller's.
+or a bar of them is the caller's. `subscribeUnlocks` tells each time the client announces an unlock,
+as it does in a running game; read the app's achievements again to see which.
 
 `libraryTags` gives each of the store's tags the library's apps carry, by ascending id, with its
 name in the client's language and how many apps carry it. Every app the client lists counts, hidden
@@ -974,20 +982,33 @@ import {
 } from "@open-gaming-tools/steam";
 
 createAccountStore().user(); // { steamId: "76561198000000000" }
-createAccountStore().clientCountryCode(); // undefined, or "BR"
+createAccountStore().clientCountryCode(); // undefined, or "NO"
+await createAccountStore().connectionCountry(); // "NO"
 createAccountStore().accounts(); // [{ steamId: "76561198000000000", personaName: "Ana" }]
 createFriendStore().friends(); // [{ steamId, name: "Ana", state: "online", inGame: true, … }]
-createDownloadQueue().items(); // [{ appId: 620, completed: false }]
+
+const downloads = createDownloadQueue();
+downloads.items(); // [{ appId: 620, active: true, paused: false, completed: false, queueIndex: 0 }]
+downloads.progress(); // { appId: 620, percent: 42.5, secondsLeft: 90, bytesPerSecond: 1000000 }
+const stop = downloads.subscribe(() => console.log(downloads.items().length));
 ```
 
 `user()` is `undefined` while nobody is signed in, and `friends()` until the client has made its
 list. `accounts()` gives the accounts the client keeps on this device to sign in with, each once,
 with the persona name only when the client holds one; it is `undefined` while the client holds no
 such list, and `subscribe` tells when the kept accounts may have changed. A country, the user's or
-the client's, comes only when the client holds one, and its current builds hold none.
+the client's, comes only when the client holds one, and its current builds hold none;
+`connectionCountry()` is the country the client places its connection to Steam in, by the network
+address, as two letters.
 `lastSeenPlayingAt` is when the client saw the friend stop playing, in milliseconds since the epoch;
-the client sets it only for a stop it sees, not one from before it started. The queue is this
-device's.
+the client sets it only for a stop it sees, not one from before it started.
+
+The queue is this device's, in the client's order: the item `active` is the one downloading,
+`queueIndex` places the queued ones, and `completed` the ones finished since the client started,
+with `completedAt` in seconds since 1970. `progress()` is the current download as the client's
+overview tells it, `percent` from 0 to 100; a field the client gives as none, such as a time left of
+-1, is left out. `subscribe` tells each time the client's downloads store says its queue changed,
+registering with its first listener and taking the registration off with its last.
 
 ### Presence
 
@@ -1016,13 +1037,19 @@ import { createRoamingStorage, createScreenshots } from "@open-gaming-tools/stea
 
 const screenshots = createScreenshots();
 const count = (await screenshots.count()) ?? 0;
-await screenshots.range(0, Math.min(count, 10) - 1); // [{ appId: 620, path: "https://…" }]
+await screenshots.range(0, Math.min(count, 10) - 1);
+// [{ appId: 620, path: "screenshots/…/1.jpg", address: "https://…/1.jpg", thumbnail: "https://…", takenAt, width, height }]
+await screenshots.last(); // the last one taken
+const stopShots = screenshots.subscribe(() => console.log("a screenshot was taken"));
 
 await createRoamingStorage().read("my-plugin.settings"); // the text, or undefined
 ```
 
 Both ask the client each time and settle to `undefined` when it gives nothing. A range includes
-both ends. Roaming storage is only read here.
+both ends, in the client's numbering, which is not by time: sort by `takenAt` for the newest.
+`address` and `thumbnail` are the whole addresses an image of the client's page loads, the picture
+and the client's smaller copy of it; `subscribe` tells each screenshot taken. Roaming storage is
+only read here.
 
 ### The battery, the system and controllers
 
@@ -1065,6 +1092,7 @@ main.closeSideMenus(); // { ok: true }
 main.open("/library/app/10"); // { ok: true }; back() shows the page before again
 main.openApp(620); // the app's page, as the library shows it
 main.openCollection("favorite"); // a collection's page, by the id the collections reader gives
+main.openWeb("https://store.steampowered.com/specials/"); // in the client's own web view
 main.back();
 main.focusOn(element); // the controller's focus on an element of the main window
 
@@ -1092,6 +1120,44 @@ A text the client does not know, which it answers with the token itself, is `und
 `sideMenu()` gives the client's own number for the open menu; the side menus' reader below gives its
 name.
 
+### The client's screens
+
+```ts
+import { createClientScreens } from "@open-gaming-tools/steam";
+
+const screens = createClientScreens();
+screens.screens(); // ["downloads", "friends", "screenshots", "storage", "power", "achievements", "store"]
+screens.open({ screen: "downloads" }); // { ok: true }
+screens.open({ screen: "achievements", appId: 620 });
+screens.open({ screen: "store", appId: 620 });
+screens.open({ screen: "store", list: "wishlist" }); // or "specials"
+screens.addressOf({ screen: "power" }); // "/settings/power"
+```
+
+Each screen opens as the client's own menus open it, so the client's back returns to where the user
+was: the downloads, friends, screenshots, storage and power screens and an app's achievements are
+pages of the main window, by the paths in `CLIENT_SCREEN_PAGES`, and the store's pages open in the
+client's web view from the addresses the client keeps for them. `screens()` leaves out what the
+client does not offer now; a move answers as the main window's do. When to open one is yours: never
+move the user away from what they are looking at.
+
+### Install folders
+
+```ts
+import { createInstallFolders } from "@open-gaming-tools/steam";
+
+const folders = createInstallFolders();
+folders.list(); // [{ index: 0, drive: "/home", isDefault: true, mounted: true, fixed: true, capacityBytes, freeBytes, apps: 7 }, …]
+folders.defaultFolder(); // the one new apps go to
+const stopFolders = folders.subscribe(() => console.log(folders.list()?.length));
+```
+
+Each folder comes as the client's install folder store keeps it: its path, the label the user gave
+it, its drive, whether the client installs new apps into it, whether its drive is mounted and fixed
+(a drive that comes out is not), the drive's size and free space as the client last read them, the
+bytes its apps take and how many apps it holds. `subscribe` tells when the client says a folder was
+added, taken off or changed.
+
 ### The language and the time zone
 
 ```ts
@@ -1100,14 +1166,16 @@ import { createClientLocale } from "@open-gaming-tools/steam";
 const locale = createClientLocale();
 locale.language(); // "pt-BR"
 locale.timeZone(); // "Europe/Lisbon"
+locale.timeFormat(); // "24h"
 const stop = locale.subscribe(() => console.log(locale.language(), locale.timeZone()));
 ```
 
 `language()` is the language of the client's own texts, as a BCP 47 tag, whatever the system's or
 the browser's is. It is `undefined` when the client names none, or one the package has no tag for:
-use your own default then. `timeZone()` is the system's, by its IANA name. `subscribe` tells a
-change of either, by the client's notices, when the main window comes back into view and when the
-device wakes. A client that starts its interface again to change the language makes the page anew:
+use your own default then. `timeZone()` is the system's, by its IANA name. `timeFormat()` is `12h`
+or `24h` as the client shows the time, from its own choice, and `undefined` where it holds none:
+format by the language's convention then. `subscribe` tells a change of any of them, by the
+client's notices, when the main window comes back into view and when the device wakes. A client that starts its interface again to change the language makes the page anew:
 make the reader again there. `report()` says what the client offers.
 
 ### Less motion
@@ -1206,11 +1274,31 @@ are the caller's. Steam updates the number every few minutes, so asking more oft
 
 It answers `{ ok: true, count }`, or why there is no count: `bad-app` (not a Steam app id),
 `unreachable` (the ask did not reach Steam or its answer could not be read, an abort included),
-`refused` (Steam answered with an error status) or `no-count` (Steam gave no count, as for an app it
-does not count). Pass `signal` to end an ask early.
+`refused` (Steam answered with an error status and nothing of its own) or `no-count` (Steam gave no
+count, as for an app it does not count). An app need not be owned to be counted, and a free one is.
+Pass `signal` to end an ask early.
 
 It asks with the global `fetch`. A client page may not be allowed to ask Steam's Web API across
 origins; a host that can ask from outside the page passes its own function as `fetch`.
+
+## Wishlists
+
+```ts
+import { createAccountStore, createWishlist } from "@open-gaming-tools/steam";
+
+const wishlist = createWishlist();
+await wishlist.session(); // { ok: true, items: [{ appId: 620 }, { appId: 400 }] }
+const user = createAccountStore().user();
+if (user) await wishlist.account(user.steamId);
+// { ok: true, items: [{ appId: 620, addedAt: 1765000000 }, …] }
+```
+
+`session()` asks the store for the signed-in user's wishlist with the session the client keeps
+signed in: the app ids in the store's order, with no dates.
+`account(steamId)` asks Steam's public Web API (`IWishlistService/GetWishlist`) for an account's,
+each app with when it was added, in the same order. Each read is one ask and keeps nothing; prices
+are not here. A read answers `{ ok: true, items }`, or why there is none: `bad-account`,
+`unreachable`, `refused` or `no-list`. Both ask with the global `fetch` unless you pass your own.
 
 ## The client's React
 

@@ -6,8 +6,8 @@ import { idOf, memberOf, numberOf } from "./client-reads";
 /**
  * Why a read gave no count: `bad-app`, not a Steam app id; `unreachable`, the ask did not reach
  * Steam or its answer could not be read (no network, a blocked cross-origin ask, an abort);
- * `refused`, Steam answered with an error status; `no-count`, Steam answered without a count, as
- * for an app it does not count.
+ * `refused`, Steam answered with an error status and nothing of its own; `no-count`, Steam answered
+ * without a count, as for an app it does not count, which comes with an error status.
  * @since 0.6.0
  */
 export type CurrentPlayersRefusal = "bad-app" | "unreachable" | "refused" | "no-count";
@@ -99,24 +99,37 @@ export function currentPlayersOf(body: unknown): number | undefined {
   return count !== undefined && Number.isInteger(count) && count >= 0 ? count : undefined;
 }
 
+// Steam answers an app it does not count with an error status and a result of its own.
+const refusalOf = (body: unknown): CurrentPlayersRead =>
+  numberOf(memberOf(memberOf(body, "response"), "result")) === undefined
+    ? refused("refused")
+    : refused("no-count");
+
 const addressOf = (appId: number): string | undefined =>
   idOf(appId) === undefined ? undefined : `${ENDPOINT}?appid=${appId}`;
+
+// What the answer's body holds, or undefined when it cannot be read.
+const bodyOf = (answer: CurrentPlayersAnswer): Promise<{ readonly body: unknown } | undefined> =>
+  Promise.resolve()
+    .then(() => answer.json())
+    .then(
+      (body) => ({ body }),
+      () => undefined,
+    );
 
 async function ask(
   fetch: CurrentPlayersFetch,
   address: string,
   signal: AbortSignal | undefined,
 ): Promise<CurrentPlayersRead> {
-  let answer: CurrentPlayersAnswer;
-  let body: unknown;
-  try {
-    answer = await fetch(address, signal ? { signal } : undefined);
-    if (!answer.ok) return refused("refused");
-    body = await answer.json();
-  } catch {
-    return refused("unreachable");
-  }
-  const count = currentPlayersOf(body);
+  const answer = await Promise.resolve()
+    .then(() => fetch(address, signal ? { signal } : undefined))
+    .catch(() => undefined);
+  if (answer === undefined) return refused("unreachable");
+  const read = await bodyOf(answer);
+  if (!answer.ok) return refusalOf(read?.body);
+  if (read === undefined) return refused("unreachable");
+  const count = currentPlayersOf(read.body);
   return count === undefined ? refused("no-count") : Object.freeze({ ok: true, count });
 }
 

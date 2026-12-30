@@ -141,7 +141,19 @@ export {
   resolveRecord,
 } from "./criteria-evaluation";
 export { type CustomCriterionKeys, validateCriteriaRecord } from "./criteria-validation";
-export { type DownloadQueueDeps, downloadItemOf, downloadQueueOver } from "./download-queue";
+export {
+  type DownloadQueueDeps,
+  downloadItemOf,
+  downloadProgressOf,
+  downloadQueueOver,
+} from "./download-queue";
+export { type InstallFoldersDeps, installFolderOf, installFoldersOver } from "./install-folders";
+export {
+  type WishlistDeps,
+  accountWishlistOf,
+  sessionWishlistOf,
+  wishlistOver,
+} from "./wishlist";
 export { fingerprintOf } from "./fingerprint";
 export {
   type FriendStoreDeps,
@@ -153,6 +165,7 @@ export {
   GAME_MENU_PROPS,
   GAME_MENU_RECORD,
   type GameMenuProps,
+  MENU_INITIAL_ITEM,
   type MenuList,
   type MenuParts,
   type OwnElement,
@@ -198,6 +211,7 @@ export {
   renderSlot,
 } from "./inspect";
 export { type MainWindowDeps, focusAppRoot, mainWindowOver } from "./main-window";
+export { type ClientScreensDeps, clientScreensOver } from "./client-screens";
 export { type NativeToastsDeps, TOAST_FRAME, nativeToastsOver } from "./native-toasts";
 export { type NativeFocusDeps, focusNodeOf, nativeFocusOver } from "./native-focus";
 export {

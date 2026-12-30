@@ -2,6 +2,7 @@ type AbsentReason = "not-read" | "not-found" | "several-candidates" | "confirmat
 interface AccountStore {
     user(): SignedInUser | undefined;
     clientCountryCode(): string | undefined;
+    connectionCountry(): Promise<string | undefined>;
     accounts(): readonly KnownAccount[] | undefined;
     subscribe(listener: () => void): () => void;
     report(): AccountStoreReport;
@@ -16,7 +17,9 @@ interface AccountStoreReport {
     readonly accounts: boolean;
     readonly notice: boolean;
     readonly registered: boolean;
+    readonly connectionCountry: boolean;
 }
+declare function accountWishlistOf(body: unknown): WishlistItem[] | undefined;
 declare function achievementsOf(answer: unknown): readonly AppAchievement[] | undefined;
 declare function ancestorsOf(record: unknown, depth: number): unknown[];
 type AnchorPlace = Omit<QuickAccessAnchorPoint, "navigation" | "contexts">;
@@ -172,6 +175,7 @@ interface AppStore {
     achievements(appId: number): Promise<readonly AppAchievement[] | undefined>;
     isPrivate(appId: number): boolean | undefined;
     subscribe(listener: () => void, registered?: () => void): () => void;
+    subscribeUnlocks(listener: () => void): () => void;
     report(): AppStoreReport;
 }
 interface AppStoreDeps {
@@ -187,6 +191,7 @@ interface AppStoreReport {
     readonly notices: boolean;
     readonly achievements: boolean;
     readonly privateApps: boolean;
+    readonly unlockNotice: boolean;
 }
 type ArgumentsOf<Kinds> = Kinds extends readonly CalledKind[] ? {
     readonly [At in keyof Kinds]: CalledValues[Kinds[At] & CalledKind];
@@ -341,6 +346,7 @@ interface ClientFocusLook {
 interface ClientLocale {
     language(): string | undefined;
     timeZone(): string | undefined;
+    timeFormat(): TimeFormat | undefined;
     subscribe(listener: () => void): () => void;
     report(): ClientLocaleReport;
 }
@@ -353,6 +359,8 @@ interface ClientLocaleReport {
     readonly known: boolean;
     readonly languageNotice: boolean;
     readonly timeZoneNotice: boolean;
+    readonly timeFormat: boolean;
+    readonly timeFormatNotice: boolean;
     readonly listening: boolean;
 }
 interface ClientLook {
@@ -486,6 +494,33 @@ interface ClientScope {
     readonly system?: () => SystemInfo | undefined;
     now(): number;
     later(task: () => void): void;
+}
+type ClientScreen = {
+    readonly screen: "downloads" | "friends" | "screenshots" | "storage" | "power";
+} | {
+    readonly screen: "achievements";
+    readonly appId: number;
+} | {
+    readonly screen: "store";
+    readonly appId: number;
+} | {
+    readonly screen: "store";
+    readonly list: "wishlist" | "specials";
+};
+type ClientScreenName = "downloads" | "friends" | "screenshots" | "storage" | "power" | "achievements" | "store";
+interface ClientScreens {
+    screens(): readonly ClientScreenName[];
+    addressOf(screen: ClientScreen): string | undefined;
+    open(screen: ClientScreen): WindowMove;
+    report(): ClientScreensReport;
+}
+interface ClientScreensDeps {
+    readonly global: object;
+}
+declare function clientScreensOver(deps: ClientScreensDeps): ClientScreens;
+interface ClientScreensReport {
+    readonly pages: boolean;
+    readonly store: boolean;
 }
 interface ClientSettings {
     screensaverTimeouts(): IdleTimeouts | undefined;
@@ -933,10 +968,24 @@ declare function documentHasRecord(document: Document): boolean;
 interface DownloadItem {
     readonly appId: number;
     readonly completed?: boolean;
+    readonly active?: boolean;
+    readonly paused?: boolean;
+    readonly queueIndex?: number;
+    readonly completedAt?: number;
 }
 declare function downloadItemOf(raw: unknown): DownloadItem | undefined;
+interface DownloadProgress {
+    readonly appId?: number;
+    readonly percent?: number;
+    readonly secondsLeft?: number;
+    readonly bytesPerSecond?: number;
+    readonly paused?: boolean;
+}
+declare function downloadProgressOf(raw: unknown): DownloadProgress | undefined;
 interface DownloadQueue {
     items(): readonly DownloadItem[];
+    progress(): DownloadProgress | undefined;
+    subscribe(listener: () => void): () => void;
     report(): DownloadQueueReport;
 }
 interface DownloadQueueDeps {
@@ -946,6 +995,8 @@ declare function downloadQueueOver(deps: DownloadQueueDeps): DownloadQueue;
 interface DownloadQueueReport {
     readonly store: boolean;
     readonly queue: boolean;
+    readonly overview: boolean;
+    readonly notice: boolean;
 }
 interface Drawing {
     readonly createElement: (type: unknown, props: object) => unknown;
@@ -1049,6 +1100,7 @@ interface GameMenu {
     readonly menu: unknown;
     readonly entry: unknown;
     readonly submenu: unknown;
+    readonly initialItem: Readonly<Record<string, unknown>>;
     topLevelOf(output: unknown): MenuList | null;
 }
 interface GameMenuNotice {
@@ -1134,6 +1186,35 @@ declare function innerSlot(memo: object): {
     descriptor: PropertyDescriptor;
     value: unknown;
 } | null;
+interface InstallFolder {
+    readonly index: number;
+    readonly path?: string;
+    readonly label?: string;
+    readonly drive?: string;
+    readonly isDefault: boolean;
+    readonly mounted?: boolean;
+    readonly fixed?: boolean;
+    readonly capacityBytes?: number;
+    readonly freeBytes?: number;
+    readonly usedBytes?: number;
+    readonly apps?: number;
+}
+declare function installFolderOf(raw: unknown): InstallFolder | undefined;
+interface InstallFolders {
+    list(): readonly InstallFolder[] | undefined;
+    defaultFolder(): InstallFolder | undefined;
+    subscribe(listener: () => void): () => void;
+    report(): InstallFoldersReport;
+}
+interface InstallFoldersDeps {
+    readonly global: object;
+}
+declare function installFoldersOver(deps: InstallFoldersDeps): InstallFolders;
+interface InstallFoldersReport {
+    readonly store: boolean;
+    readonly listed: number;
+    readonly notice: boolean;
+}
 declare const isAppId: (value: unknown) => value is number;
 declare const isClientPath: (path: unknown) => path is string;
 declare function isDocumentLike(value: unknown): value is Document;
@@ -1229,6 +1310,7 @@ interface MainWindow {
     open(path: string): WindowMove;
     openApp(appId: number): WindowMove;
     openCollection(id: string): WindowMove;
+    openWeb(address: string): WindowMove;
     back(): WindowMove;
     closeSideMenus(): WindowMove;
     focusOn(element: Element): WindowMove;
@@ -1245,6 +1327,7 @@ interface MainWindowReport {
     readonly menus: boolean;
     readonly open: boolean;
     readonly back: boolean;
+    readonly openWeb: boolean;
     readonly closeSideMenus: boolean;
     readonly focus: boolean;
 }
@@ -1270,6 +1353,7 @@ interface MemberReport {
     readonly canJoin: boolean;
 }
 declare function memoizedListOf(record: unknown, inputs: number, ctx: Pick<EvaluationContext, "hookStates">): unknown[] | null;
+declare const MENU_INITIAL_ITEM: Readonly<Record<string, unknown>>;
 interface MenuList {
     readonly list: readonly unknown[];
     readonly appId: number;
@@ -1907,11 +1991,18 @@ type RowOf<Path extends string> = Extract<Row, {
 interface Screenshot {
     readonly appId: number;
     readonly path: string;
+    readonly address?: string;
+    readonly thumbnail?: string;
+    readonly takenAt?: number;
+    readonly width?: number;
+    readonly height?: number;
 }
-declare function screenshotOf(raw: unknown): Screenshot | undefined;
+declare function screenshotOf(raw: unknown, page?: string): Screenshot | undefined;
 interface Screenshots {
     count(): Promise<number | undefined>;
     range(start: number, end: number): Promise<readonly Screenshot[] | undefined>;
+    last(): Promise<Screenshot | undefined>;
+    subscribe(listener: () => void): () => void;
     report(): ScreenshotsReport;
 }
 interface ScreenshotsDeps {
@@ -1921,6 +2012,8 @@ declare function screenshotsOver(deps: ScreenshotsDeps): Screenshots;
 interface ScreenshotsReport {
     readonly count: boolean;
     readonly range: boolean;
+    readonly last: boolean;
+    readonly notice: boolean;
 }
 type SearchReason = "not-found" | "several-candidates" | "confirmation-failed" | "unverified";
 interface SectionPoint {
@@ -1929,6 +2022,7 @@ interface SectionPoint {
     readonly navigation: Provided;
     readonly contexts?: readonly Provided[];
 }
+declare const sessionWishlistOf: (body: unknown) => WishlistItem[] | undefined;
 interface SettingsDeps {
     readonly global: object;
 }
@@ -2086,6 +2180,7 @@ interface ThemePresenceReport {
     readonly unreadable: number;
     readonly following: boolean;
 }
+type TimeFormat = "12h" | "24h";
 declare const TOAST_FRAME: Readonly<{
     mark: "data-native-toast";
     drawWithinMs: 1000;
@@ -2173,6 +2268,41 @@ type WindowMove = {
     readonly reason: WindowMoveRefusal;
 };
 type WindowMoveRefusal = "no-window" | "bad-path" | "not-focusable" | "not-offered" | "refused";
+interface Wishlist {
+    session(options?: WishlistReadOptions): Promise<WishlistRead>;
+    account(steamId: string, options?: WishlistReadOptions): Promise<WishlistRead>;
+    report(): WishlistReport;
+}
+interface WishlistAnswer {
+    readonly ok: boolean;
+    json(): Promise<unknown>;
+}
+interface WishlistDeps {
+    readonly fetch?: WishlistFetch;
+}
+type WishlistFetch = (address: string, init?: {
+    readonly signal?: AbortSignal;
+    readonly credentials?: "include";
+}) => Promise<WishlistAnswer>;
+interface WishlistItem {
+    readonly appId: number;
+    readonly addedAt?: number;
+}
+declare function wishlistOver(deps: WishlistDeps): Wishlist;
+type WishlistRead = {
+    readonly ok: true;
+    readonly items: readonly WishlistItem[];
+} | {
+    readonly ok: false;
+    readonly reason: WishlistRefusal;
+};
+interface WishlistReadOptions {
+    readonly signal?: AbortSignal;
+}
+type WishlistRefusal = "bad-account" | "unreachable" | "refused" | "no-list";
+interface WishlistReport {
+    readonly fetch: boolean;
+}
 declare function wrappersAmong(types: readonly unknown[], index: MountedIndex): Set<unknown>;
 export {
   AccountStoreDeps,
@@ -2203,6 +2333,7 @@ export {
   ClientPagesDeps,
   ClientReactDeps,
   ClientScope,
+  ClientScreensDeps,
   ClientTextsDeps,
   CodesBuild,
   CollectionEditorBuild,
@@ -2243,9 +2374,11 @@ export {
   HomeColumn,
   HomeSectionsDeps,
   IdleTimer,
+  InstallFoldersDeps,
   Keeper,
   KeeperDeps,
   MEMBER_RECORDS,
+  MENU_INITIAL_ITEM,
   MainWindowDeps,
   MenuList,
   MenuParts,
@@ -2309,7 +2442,9 @@ export {
   ValueKind,
   VerifiedBuild,
   WideState,
+  WishlistDeps,
   accountStoreOver,
+  accountWishlistOf,
   achievementsOf,
   ancestorsOf,
   anchorPlaceOf,
@@ -2344,6 +2479,7 @@ export {
   clientMountsOver,
   clientPagesOver,
   clientReactOver,
+  clientScreensOver,
   clientTextOf,
   clientTextsOver,
   clientsReact,
@@ -2368,6 +2504,7 @@ export {
   dispatcherSlotOf,
   documentHasRecord,
   downloadItemOf,
+  downloadProgressOf,
   downloadQueueOver,
   drawToast,
   drawingOf,
@@ -2402,6 +2539,8 @@ export {
   indexMounted,
   innerOf,
   innerSlot,
+  installFolderOf,
+  installFoldersOver,
   isAppId,
   isClientPath,
   isDocumentLike,
@@ -2472,6 +2611,7 @@ export {
   routerIn,
   screenshotOf,
   screenshotsOver,
+  sessionWishlistOf,
   settingsOver,
   settleRecord,
   shapeOf,
@@ -2506,5 +2646,6 @@ export {
   validateCriteriaRecord,
   walk,
   wideStateOf,
+  wishlistOver,
   wrappersAmong,
 };

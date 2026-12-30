@@ -264,6 +264,7 @@ describe("the app store reader", () => {
       notices: false,
       achievements: false,
       privateApps: false,
+      unlockNotice: false,
     });
   });
 
@@ -516,5 +517,30 @@ describe("the app store reader", () => {
     expect(await createAppStore({ global: standIn() }).achievements(620)).toBeUndefined();
     expect(await createAppStore({ global: standIn() }).achievements(-1)).toBeUndefined();
     expect(achievementsOf({ data: {} })).toBeUndefined();
+  });
+});
+
+describe("the notice of an achievement unlocked", () => {
+  it("registers with the first listener, tells each unlock and leaves with the last", () => {
+    const heard = new Set<() => void>();
+    const apps = createAppStore({
+      global: {
+        SteamClient: {
+          GameSessions: {
+            RegisterForAchievementNotification: (listener: () => void) => {
+              heard.add(listener);
+              return { unregister: () => heard.delete(listener) };
+            },
+          },
+        },
+      },
+    });
+    expect(apps.report().unlockNotice).toBe(true);
+    const unlocked = vi.fn();
+    const stop = apps.subscribeUnlocks(unlocked);
+    for (const one of heard) one();
+    expect(unlocked).toHaveBeenCalledTimes(1);
+    stop();
+    expect(heard.size).toBe(0);
   });
 });

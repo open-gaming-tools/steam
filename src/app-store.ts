@@ -1,7 +1,8 @@
 // The apps the client knows, from its app store: each one's overview as the client keeps it, the
 // names of the store's tags and the tags the library carries, the notice the scripting object sends
-// when an overview changes and the signed-in user's achievements in an app. Everything is read anew
-// at each ask and handed out as a frozen copy; nothing the client holds is changed.
+// when an overview changes, the signed-in user's achievements in an app and the notice of one being
+// unlocked. Everything is read anew at each ask and handed out as a frozen copy; nothing the client
+// holds is changed.
 import {
   answerOf,
   callOf,
@@ -220,6 +221,11 @@ export interface AppStoreReport {
    * @since 0.7.0
    */
   readonly privateApps: boolean;
+  /**
+   * Whether the scripting object offers the notice of an achievement being unlocked.
+   * @since 0.7.0
+   */
+  readonly unlockNotice: boolean;
 }
 
 /**
@@ -274,6 +280,13 @@ export interface AppStore {
    * and never for a registration the client kept from before.
    */
   subscribe(listener: () => void, registered?: () => void): () => void;
+  /**
+   * Tells each time the client announces that the user unlocked an achievement, as it does in a
+   * running game; read the app's achievements again to see which. The first listener registers
+   * with the client, the last one to leave takes the registration off.
+   * @since 0.7.0
+   */
+  subscribeUnlocks(listener: () => void): () => void;
   /** What the client offers now. */
   report(): AppStoreReport;
 }
@@ -297,6 +310,8 @@ const SCRIPTING = "SteamClient";
 const APPS = "Apps";
 const NOTICE = "RegisterForAppOverviewChanges";
 const ACHIEVEMENTS = "GetMyAchievementsForApp";
+const SESSIONS = "GameSessions";
+const UNLOCK_NOTICE = "RegisterForAchievementNotification";
 const PRIVATE = "BIsAppPrivate";
 const PRIVATE_LIST = "m_privateAppsObserver";
 // The client has kept whether its cloud holds the app's saves under each of these names.
@@ -511,6 +526,7 @@ function libraryTags(store: unknown): LibraryTags | undefined {
 }
 
 const appsOf = (global: object) => memberOf(memberOf(global, SCRIPTING), APPS);
+const sessionsOf = (global: object) => memberOf(memberOf(global, SCRIPTING), SESSIONS);
 
 async function achievements(global: object, appId: number) {
   if (idOf(appId) === undefined) return undefined;
@@ -567,6 +583,9 @@ export function appStoreOver(deps: AppStoreDeps): AppStore {
   const notices = noticesOver<void>((tell) =>
     madeOf(registerWith(appsOf(global), NOTICE, heard(tell))),
   );
+  const unlocks = noticesOver<void>((tell) =>
+    madeOf(registerWith(sessionsOf(global), UNLOCK_NOTICE, () => tell())),
+  );
   // Anything but a list, as the index a list's own calls hand over, asks for every field.
   const read = (raw: unknown, fields: unknown) =>
     appOverviewOf(raw, storeCategories, Array.isArray(fields) ? fields : undefined);
@@ -587,6 +606,7 @@ export function appStoreOver(deps: AppStoreDeps): AppStore {
         leavePrivacy();
       };
     },
+    subscribeUnlocks: (listener) => unlocks.subscribe(() => listener()),
     report: () => ({
       store: memberOf(global, STORE) !== undefined,
       listed: itemsOf(memberOf(store(), LISTED)).length,
@@ -595,6 +615,7 @@ export function appStoreOver(deps: AppStoreDeps): AppStore {
       notices: offers(appsOf(global), NOTICE),
       achievements: offers(appsOf(global), ACHIEVEMENTS),
       privateApps: offers(store(), PRIVATE) && privateListOf(store()) !== undefined,
+      unlockNotice: offers(sessionsOf(global), UNLOCK_NOTICE),
     }),
   };
 }

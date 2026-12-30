@@ -1,8 +1,9 @@
 // The signed-in account, from the client's own state: its SteamID64 and, where the client holds
-// one, a country; and the accounts the client keeps on this device to sign in with. Read anew at
-// each ask. The client sends no notice of a sign-in, since it starts over for one; its scripting
-// object tells when the kept accounts change.
+// one, a country; the country the client places its connection in; and the accounts the client
+// keeps on this device to sign in with. Read anew at each ask. The client sends no notice of a
+// sign-in, since it starts over for one; its scripting object tells when the kept accounts change.
 import {
+  answerOf,
   callOf,
   held,
   listIn,
@@ -53,6 +54,8 @@ export interface AccountStoreReport {
   readonly notice: boolean;
   /** Whether the reader holds a registration for that notice now. */
   readonly registered: boolean;
+  /** Whether the scripting object offers the country of the connection. @since 0.7.0 */
+  readonly connectionCountry: boolean;
 }
 
 /**
@@ -67,6 +70,12 @@ export interface AccountStore {
    * when the client holds none, as on its current builds.
    */
   clientCountryCode(): string | undefined;
+  /**
+   * The country the client places its connection to Steam in, by the network address, as a
+   * two-letter code; undefined when the client answers with none.
+   * @since 0.7.0
+   */
+  connectionCountry(): Promise<string | undefined>;
   /**
    * The accounts the client keeps on this device, each once, in the client's order; undefined
    * while the client holds no such list. An account the client names no SteamID64 for is left
@@ -98,6 +107,7 @@ const ACCOUNTS = "loginStore";
 const SCRIPTING = "SteamClient";
 const USER = "User";
 const NOTICE = "RegisterForLoginUsersChanged";
+const CONNECTION_COUNTRY = "GetIPCountry";
 const STEAM_ID = /^7656119\d{10}$/;
 // The id the client holds while nobody is signed in yet. Ids have one length, so comparing them as
 // text orders them.
@@ -171,6 +181,8 @@ export function accountStoreOver(deps: AccountStoreDeps): AccountStore {
   return {
     user,
     clientCountryCode: () => countryOf(memberOf(global, CLIENT_COUNTRY)),
+    connectionCountry: () =>
+      answerOf(() => callOf(scripting(), CONNECTION_COUNTRY)).then(countryOf),
     accounts: () => {
       const accounts = list();
       return accounts && knownAccountsOf(accounts);
@@ -182,6 +194,7 @@ export function accountStoreOver(deps: AccountStoreDeps): AccountStore {
       accounts: list() !== undefined,
       notice: offers(scripting(), NOTICE),
       registered: notices.live() > 0,
+      connectionCountry: offers(scripting(), CONNECTION_COUNTRY),
     }),
   };
 }

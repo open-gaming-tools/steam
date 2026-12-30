@@ -32,6 +32,18 @@ export interface GameMenuProps {
 }
 
 /**
+ * The props that make an entry or a submenu of the client's menus the one the focus starts on
+ * each time its menu or submenu opens. Give them to one per list: the client takes the first it
+ * meets. A disabled one is passed over, and the focus starts on the first entry that can take it,
+ * as it does without them.
+ * @category Game menu
+ * @since 0.7.0
+ */
+export const MENU_INITIAL_ITEM: Readonly<Record<string, unknown>> = Object.freeze({
+  preferredFocus: true,
+});
+
+/**
  * The client's entry and submenu components.
  * @category Game menu
  */
@@ -327,7 +339,10 @@ export function menuListPasses(
 }
 
 // The builds the menu's reading is verified on.
-const MENU_BUILDS: readonly VerifiedBuild[] = Object.freeze([{ build: "1795567705" }]);
+const MENU_BUILDS: readonly VerifiedBuild[] = Object.freeze([
+  { build: "1795567705" },
+  { build: "1798075442" },
+]);
 
 /**
  * A reader keeps its own list of the builds the menu is verified on as it finds it, and hands the

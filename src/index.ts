@@ -14,6 +14,7 @@ import { type ClientPages, type ClientPagesDeps, clientPagesOver } from "./clien
 import { type ClientPlaces, placesOver } from "./client-places";
 import { type ClientReact, clientReactOver } from "./client-react";
 import { documentIn } from "./client-router";
+import { type ClientScreens, clientScreensOver } from "./client-screens";
 import { type ClientSettings, settingsOver } from "./client-settings";
 import { type ClientTexts, clientTextsOver } from "./client-texts";
 import { type ClientUi, type PluginRoot, readerOver } from "./client-ui";
@@ -31,6 +32,7 @@ import { type FriendStore, friendStoreOver } from "./friend-store";
 import type { OwnElement } from "./game-menu";
 import { type GameMenuNotice, gameMenuNoticeOver } from "./game-menu-notice";
 import { type HomeSections, homeSectionsOver } from "./home-sections";
+import { type InstallFolders, installFoldersOver } from "./install-folders";
 import { type MainWindow, focusAppRoot, mainWindowOver } from "./main-window";
 import { type NativeFocus, nativeFocusOver } from "./native-focus";
 import {
@@ -55,6 +57,7 @@ import { type ThemePresence, themePresenceOver } from "./theme-presence";
 import type { NativeToasterClasses } from "./toast-drawing";
 import { TOAST_OPENING, toastWindowOf } from "./toast-window";
 import { rootContainersOf } from "./tree";
+import { type Wishlist, type WishlistFetch, wishlistOver } from "./wishlist";
 
 export type { AppLanguages, AppLanguagesReport } from "./app-languages";
 export type { LanguageSupport } from "./game-languages";
@@ -184,7 +187,23 @@ export type {
   AppDetailsStore,
 } from "./app-details";
 export { APP_ART_ORIGINS, type AppArt, type AppArtReader, type ArtKind } from "./app-art";
-export type { DownloadItem, DownloadQueue, DownloadQueueReport } from "./download-queue";
+export type {
+  DownloadItem,
+  DownloadProgress,
+  DownloadQueue,
+  DownloadQueueReport,
+} from "./download-queue";
+export type { InstallFolder, InstallFolders, InstallFoldersReport } from "./install-folders";
+export type {
+  Wishlist,
+  WishlistAnswer,
+  WishlistFetch,
+  WishlistItem,
+  WishlistRead,
+  WishlistReadOptions,
+  WishlistRefusal,
+  WishlistReport,
+} from "./wishlist";
 export type {
   Friend,
   FriendGroup,
@@ -223,7 +242,7 @@ export type {
 } from "./on-screen-keyboard";
 export type { Screenshot, Screenshots, ScreenshotsReport } from "./screenshots";
 export type { ClientTexts, ClientTextsReport } from "./client-texts";
-export type { ClientLocale, ClientLocaleReport } from "./client-locale";
+export type { ClientLocale, ClientLocaleReport, TimeFormat } from "./client-locale";
 export type { ReducedMotion, ReducedMotionReport } from "./reduced-motion";
 export type { ClientAddresses, ClientAddressesReport } from "./client-addresses";
 export type { SystemInfo, SystemInfoReader, SystemInfoReport } from "./system-info";
@@ -234,6 +253,13 @@ export type {
   WindowMove,
   WindowMoveRefusal,
 } from "./main-window";
+export {
+  CLIENT_SCREEN_PAGES,
+  type ClientScreen,
+  type ClientScreenName,
+  type ClientScreens,
+  type ClientScreensReport,
+} from "./client-screens";
 export type {
   NativeFocus,
   NativeFocusMove,
@@ -696,6 +722,41 @@ export function createScreenshots(options: ClientStoreOptions = {}): Screenshots
 }
 
 /**
+ * Makes a reader of the folders the client installs apps into: each one's drive, its free space as
+ * the client last read it, how many apps it holds and which one new apps go to.
+ *
+ * @example
+ * ```ts
+ * const folders = createInstallFolders();
+ * const drive = folders.defaultFolder();
+ * const free = drive?.freeBytes;
+ * const freeShare = free && drive.capacityBytes ? free / drive.capacityBytes : undefined;
+ * const stop = folders.subscribe(() => console.log(folders.list()?.length));
+ * ```
+ * @since 0.7.0
+ */
+export function createInstallFolders(options: ClientStoreOptions = {}): InstallFolders {
+  return installFoldersOver({ global: options.global ?? globalObject() });
+}
+
+/**
+ * Makes an opener of the client's own screens: its downloads, friends, the screenshots on the
+ * device, the storage and power sections of its settings, an app's achievements and the store.
+ *
+ * @example
+ * ```ts
+ * const screens = createClientScreens();
+ * screens.screens(); // ["downloads", "friends", ..., "store"]
+ * screens.open({ screen: "downloads" }); // { ok: true }
+ * screens.open({ screen: "store", list: "wishlist" });
+ * ```
+ * @since 0.7.0
+ */
+export function createClientScreens(options: ClientStoreOptions = {}): ClientScreens {
+  return clientScreensOver({ global: options.global ?? globalObject() });
+}
+
+/**
  * Makes a reader of the client's own texts by their tokens, in the user's language or in the
  * client's fallback one.
  *
@@ -829,6 +890,37 @@ export function createCurrentPlayers(options: CurrentPlayersOptions = {}): Curre
   const fetch =
     options.fetch ?? (typeof global.fetch === "function" ? global.fetch.bind(global) : undefined);
   return currentPlayersOver({ fetch });
+}
+
+/**
+ * What `createWishlist` takes; every option may be left out.
+ * @since 0.7.0
+ */
+export interface WishlistOptions {
+  /** The function that asks Steam; the global `fetch` by default. */
+  readonly fetch?: WishlistFetch;
+}
+
+/**
+ * Makes a reader of wishlists: the signed-in user's, as the store gives it to the session the
+ * client keeps, and any account's with the day each app was added, from Steam's public Web API.
+ * Each read is one ask; it keeps nothing between reads. Prices are not here.
+ *
+ * @example
+ * ```ts
+ * const wishlist = createWishlist();
+ * await wishlist.session(); // { ok: true, items: [{ appId: 620 }, ...] }
+ * const user = createAccountStore().user();
+ * if (user) await wishlist.account(user.steamId);
+ * // { ok: true, items: [{ appId: 620, addedAt: 1765000000 }] }
+ * ```
+ * @since 0.7.0
+ */
+export function createWishlist(options: WishlistOptions = {}): Wishlist {
+  const global = globalObject() as { fetch?: WishlistFetch };
+  const fetch =
+    options.fetch ?? (typeof global.fetch === "function" ? global.fetch.bind(global) : undefined);
+  return wishlistOver({ fetch });
 }
 
 /**

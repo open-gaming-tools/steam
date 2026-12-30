@@ -1,8 +1,10 @@
-// The language the client's interface is in and the system's time zone. The client numbers its
-// languages, and the table here gives each number's tag.
+// The language the client's interface is in, the system's time zone and whether the client shows
+// the time on a 12 or a 24 hour clock. The client numbers its languages, and the table here gives
+// each number's tag; the clock is one of its friends settings.
 import {
   callOf,
   changesOver,
+  flagOf,
   itemsOf,
   madeOf,
   memberOf,
@@ -26,6 +28,13 @@ export interface ClientLocaleReport {
   readonly languageNotice: boolean;
   /** Whether the client gives a notice of the time zone's change. */
   readonly timeZoneNotice: boolean;
+  /** Whether the client holds its choice of clock. @since 0.7.0 */
+  readonly timeFormat: boolean;
+  /**
+   * Whether the client gives a notice of its friends settings' change, which the clock is one of.
+   * @since 0.7.0
+   */
+  readonly timeFormatNotice: boolean;
   /** Whether the reader listens now. */
   readonly listening: boolean;
 }
@@ -43,7 +52,13 @@ export interface ClientLocale {
   /** The system's time zone, as an IANA name such as `Europe/Lisbon`. */
   timeZone(): string | undefined;
   /**
-   * Tells each time either changes, by the client's notices and as the user comes back to the
+   * Whether the client shows the time on a 12 or a 24 hour clock; undefined when it holds no such
+   * choice.
+   * @since 0.7.0
+   */
+  timeFormat(): TimeFormat | undefined;
+  /**
+   * Tells each time one of them changes, by the client's notices and as the user comes back to the
    * client's main window or wakes the device. The first listener registers, the last one to leave
    * takes every registration off.
    */
@@ -51,6 +66,12 @@ export interface ClientLocale {
   /** What the client offers now. */
   report(): ClientLocaleReport;
 }
+
+/**
+ * The clock the client shows the time on.
+ * @since 0.7.0
+ */
+export type TimeFormat = "12h" | "24h";
 
 /**
  * What the reader of the client's language and the time zone is made over.
@@ -108,11 +129,25 @@ const LANGUAGES = "GetELanguageFallbackOrder";
 const TEXTS_CHANGED = "GetTokensChangedCallbackList";
 const SETTINGS = "settingsStore";
 const TIME_ZONE = "m_strTimeZoneID";
+const FRIEND_SETTINGS = "m_FriendSettings";
+const CLOCK = "b24HourClock";
+const SCRIPTING = "SteamClient";
+const FRIEND_NOTICE_HOLDER = "FriendSettings";
+const FRIEND_NOTICE = "RegisterForSettingsChanges";
 
 const managerOf = (global: object) => memberOf(global, MANAGER);
 const languageOf = (global: object) => numberOf(itemsOf(callOf(managerOf(global), LANGUAGES))[0]);
 const textsOf = (global: object) => callOf(managerOf(global), TEXTS_CHANGED);
 const timeZoneOf = (global: object) => memberOf(memberOf(global, SETTINGS), TIME_ZONE);
+const clockOf = (global: object) =>
+  flagOf(memberOf(memberOf(memberOf(global, SETTINGS), FRIEND_SETTINGS), CLOCK));
+const friendNoticesOf = (global: object) =>
+  memberOf(memberOf(global, SCRIPTING), FRIEND_NOTICE_HOLDER);
+
+function formatOf(clock: boolean | undefined): TimeFormat | undefined {
+  if (clock === undefined) return undefined;
+  return clock ? "24h" : "12h";
+}
 
 const tagOf = (language: number | undefined) =>
   language === undefined ? undefined : CLIENT_LANGUAGES[language];
@@ -131,25 +166,30 @@ export function clientLocaleOver(deps: ClientLocaleDeps): ClientLocale {
   const { global } = deps;
   const language = () => tagOf(languageOf(global));
   const timeZone = () => textOf(callOf(deps, "timeZone"));
+  const timeFormat = () => formatOf(clockOf(global));
   // The client's own notice may come before the platform names the new zone, so the user's return
   // is followed beside it.
   const changes = changesOver(
-    () => `${language()} ${timeZone()}`,
+    () => `${language()} ${timeZone()} ${timeFormat()}`,
     [
       (check) => madeOf(registerWith(textsOf(global), "Register", check)),
       (check) => madeOf(registerWith(timeZoneOf(global), "Subscribe", check)),
+      (check) => madeOf(registerWith(friendNoticesOf(global), FRIEND_NOTICE, check)),
       (check) => followReturn(deps, check),
     ],
   );
   return {
     language,
     timeZone,
+    timeFormat,
     subscribe: (listener) => changes.subscribe(() => listener()),
     report: () => ({
       language: languageOf(global) !== undefined,
       known: language() !== undefined,
       languageNotice: offers(textsOf(global), "Register"),
       timeZoneNotice: offers(timeZoneOf(global), "Subscribe"),
+      timeFormat: clockOf(global) !== undefined,
+      timeFormatNotice: offers(friendNoticesOf(global), FRIEND_NOTICE),
       listening: changes.live(),
     }),
   };

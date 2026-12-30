@@ -56,6 +56,7 @@ describe("importing the package", () => {
 
     expect(Object.keys(main).sort()).toEqual([
       "APP_ART_ORIGINS",
+      "CLIENT_SCREEN_PAGES",
       "createAccountStore",
       "createAppArt",
       "createAppDetailsStore",
@@ -71,6 +72,7 @@ describe("importing the package", () => {
       "createClientPages",
       "createClientPlaces",
       "createClientReact",
+      "createClientScreens",
       "createClientSettings",
       "createClientTexts",
       "createClientUi",
@@ -83,6 +85,7 @@ describe("importing the package", () => {
       "createFriendStore",
       "createGameMenu",
       "createHomeSections",
+      "createInstallFolders",
       "createMainWindow",
       "createNativeFocus",
       "createNativeToaster",
@@ -98,6 +101,7 @@ describe("importing the package", () => {
       "createStoreLanguages",
       "createSystemInfo",
       "createThemePresence",
+      "createWishlist",
     ]);
     expect(Object.keys(engine).length).toBeGreaterThan(80);
     expect(read).toEqual([]);

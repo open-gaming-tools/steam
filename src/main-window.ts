@@ -32,6 +32,8 @@ export interface MainWindowReport {
   readonly open: boolean;
   /** Whether the window goes back. */
   readonly back: boolean;
+  /** Whether the window shows a page of Steam's sites in its web view. @since 0.7.0 */
+  readonly openWeb: boolean;
   /** Whether the window's menus close the side menus. */
   readonly closeSideMenus: boolean;
   /** Whether the client's controller focus is there to move. */
@@ -94,6 +96,12 @@ export interface MainWindow {
    */
   openCollection(id: string): WindowMove;
   /**
+   * Shows a page of Steam's sites, an `https:` address, in the client's own web view, as the
+   * client opens its store; `back()` leaves it.
+   * @since 0.7.0
+   */
+  openWeb(address: string): WindowMove;
+  /**
    * Shows the page the window showed before, as the client's own back does.
    * @since 0.4.0
    */
@@ -126,6 +134,7 @@ export interface MainWindowDeps {
 const INSTANCE = ["SteamUIStore", "WindowStore", "GamepadUIMainWindowInstance"];
 const OPEN = "Navigate";
 const BACK = "NavigateBack";
+const OPEN_WEB = "NavigateToSteamWeb";
 const CLOSE_MENUS = "CloseSideMenus";
 const FOCUS = "FocusNavController";
 const FOCUS_ROOT = "FocusApplicationRoot";
@@ -152,6 +161,15 @@ function moveOn(holder: unknown, name: string, ...args: unknown[]): WindowMove {
 
 const isPagePath = (path: unknown): path is string =>
   typeof path === "string" && path.startsWith("/") && !path.startsWith("//");
+
+function isWebAddress(address: unknown): address is string {
+  if (typeof address !== "string") return false;
+  try {
+    return new URL(address).protocol === "https:";
+  } catch {
+    return false;
+  }
+}
 
 // The client answers false to a focus it turns down. The node's tree then becomes the active one,
 // so the controller leaves the window it was in.
@@ -225,6 +243,10 @@ export function mainWindowOver(deps: MainWindowDeps): MainWindow {
           ? moveOn(instance(), OPEN, `${COLLECTION_PAGE}${encodeURIComponent(name)}`)
           : refusal("bad-path");
       }),
+    openWeb: (address) =>
+      onWindow(() =>
+        isWebAddress(address) ? moveOn(instance(), OPEN_WEB, address) : refusal("bad-path"),
+      ),
     back: () => onWindow(() => moveOn(instance(), BACK)),
     closeSideMenus: () => onWindow(() => moveOn(menus(), CLOSE_MENUS)),
     focusOn: (element) => onWindow(() => focusIn(viewOf(instance()), element)),
@@ -235,6 +257,7 @@ export function mainWindowOver(deps: MainWindowDeps): MainWindow {
       menus: menus() !== undefined,
       open: offers(instance(), OPEN),
       back: offers(instance(), BACK),
+      openWeb: offers(instance(), OPEN_WEB),
       closeSideMenus: offers(menus(), CLOSE_MENUS),
       focus: memberOf(global, FOCUS) !== undefined,
     }),
