@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.7.0 - 2026-12-30
+
+- Say plainly where the pages and the toaster come from
+- Collections, the Home, client settings and new library reads
+
 ## 0.6.0 - 2026-12-23
 
 - Client pages, a native toaster and the origins of an app's art
