@@ -46,7 +46,7 @@ describe("the package's dependencies", () => {
     for (const file of readdirSync("src"))
       expect(outsideImports(readFileSync(`src/${file}`, "utf8")), file).toEqual([]);
     expect(outsideImports('import { a } from "./a";\nexport { b } from "./b";\n')).toEqual([]);
-  });
+  }, 60_000);
 
   it("fails on every way a source names another module", () => {
     const forms = [

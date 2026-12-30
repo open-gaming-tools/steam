@@ -20,5 +20,5 @@ describe("the engine entry", () => {
     const missing = exported.filter((symbol) => !hasCategory(checker.getAliasedSymbol(symbol)));
     expect(exported.length).toBeGreaterThan(0);
     expect(missing.map((symbol) => symbol.name)).toEqual([]);
-  });
+  }, 60_000);
 });

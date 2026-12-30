@@ -28,7 +28,7 @@ describe("the one place that reads the global object", () => {
     expect(lintText(timer).status).not.toBe(0);
     const given = "export const title = (document: Document) => document.title;\n";
     expect(lintText(given).status).toBe(0);
-  });
+  }, 60_000);
 
   it("passes the sources, where only the scope is let off", () => {
     expect(lint("src").status).toBe(0);

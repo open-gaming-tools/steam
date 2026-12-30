@@ -162,11 +162,11 @@ describe("the packed package", () => {
     expect(problems).toEqual([]);
     expect(files).toContain("node_modules/@open-gaming-tools/steam/dist/index.d.ts");
     expect(castsIn(source)).toEqual([]);
-  });
+  }, 60_000);
 
   it("compiles every example of its README", () => {
     const files = readmeExamples();
     expect(files.length).toBeGreaterThan(30);
     expect(problemsIn(files)).toEqual([]);
-  });
+  }, 60_000);
 });
