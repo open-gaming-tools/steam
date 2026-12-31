@@ -72,8 +72,7 @@ export interface NativeToasterTicket {
  * @since 0.6.0
  */
 export type NativeToasterSend =
-  | NativeToasterTicket
-  | { readonly ok: false; readonly reason: NativeToasterRefusal };
+  NativeToasterTicket | { readonly ok: false; readonly reason: NativeToasterRefusal };
 
 /**
  * Whether a press has reached a toast: no toast with `onClick` was drawn yet (`untried`), one was

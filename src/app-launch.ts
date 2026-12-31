@@ -16,8 +16,7 @@ export type AppLaunchRefusal = "unknown-app" | "not-offered" | "refused";
  * @since 0.4.0
  */
 export type AppLaunch =
-  | { readonly ok: true }
-  | { readonly ok: false; readonly reason: AppLaunchRefusal };
+  { readonly ok: true } | { readonly ok: false; readonly reason: AppLaunchRefusal };
 
 const STORE = "appStore";
 const OVERVIEW = "GetAppOverviewByAppID";

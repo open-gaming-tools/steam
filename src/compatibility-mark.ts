@@ -26,11 +26,7 @@ export interface CompatibilityMarkProps {
  * @since 0.4.0
  */
 export type CompatibilityMarkReason =
-  | "not-read"
-  | "no-tree"
-  | "not-found"
-  | "several-candidates"
-  | "confirmation-failed";
+  "not-read" | "no-tree" | "not-found" | "several-candidates" | "confirmation-failed";
 
 /**
  * What the last read found.

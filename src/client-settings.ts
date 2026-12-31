@@ -25,16 +25,11 @@ export type IdleTimer = "screensaver" | "suspend";
 
 /** Why a write sent nothing to the client. */
 export type SettingsRefusal =
-  | "nothing-given"
-  | "out-of-range"
-  | "unknown-setting"
-  | "no-writer"
-  | "refused";
+  "nothing-given" | "out-of-range" | "unknown-setting" | "no-writer" | "refused";
 
 /** What a write answers: the client took it, or why nothing was sent. */
 export type SettingsWrite =
-  | { readonly ok: true }
-  | { readonly ok: false; readonly reason: SettingsRefusal };
+  { readonly ok: true } | { readonly ok: false; readonly reason: SettingsRefusal };
 
 /** What the client offers the settings reader now. */
 export interface ClientSettingsReport {

@@ -42,12 +42,7 @@ export type QuickAccessSpaceState = "closed" | "opening" | "open";
  * @since 0.4.0
  */
 export type SpaceRefusal =
-  | "not-found"
-  | "closed"
-  | "taken"
-  | "too-narrow"
-  | "no-writer"
-  | "refused";
+  "not-found" | "closed" | "taken" | "too-narrow" | "no-writer" | "refused";
 
 /**
  * What opening the space answers: open, with the call that ends the space; or why nothing was

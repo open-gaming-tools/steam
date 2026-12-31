@@ -10,13 +10,7 @@ import { type MainWindow, type WindowMove, mainWindowOver } from "./main-window"
  * @since 0.7.0
  */
 export type ClientScreenName =
-  | "downloads"
-  | "friends"
-  | "screenshots"
-  | "storage"
-  | "power"
-  | "achievements"
-  | "store";
+  "downloads" | "friends" | "screenshots" | "storage" | "power" | "achievements" | "store";
 
 /**
  * A screen to open: one of the client's own, one app's achievements or store page, or one of the

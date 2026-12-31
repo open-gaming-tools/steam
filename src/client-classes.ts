@@ -14,12 +14,7 @@ import { namedInSheets } from "./stylesheets";
  * @since 0.4.0
  */
 export type ClassGroupName =
-  | "libraryItem"
-  | "gameRow"
-  | "settingRow"
-  | "toggle"
-  | "dialogButton"
-  | "focus";
+  "libraryItem" | "gameRow" | "settingRow" | "toggle" | "dialogButton" | "focus";
 
 /**
  * Why a group is not handed out: no map holds its keys, more than one does with other names, or
