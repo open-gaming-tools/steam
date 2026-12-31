@@ -984,6 +984,7 @@ import {
 createAccountStore().user(); // { steamId: "76561198000000000" }
 createAccountStore().clientCountryCode(); // undefined, or "NO"
 await createAccountStore().connectionCountry(); // "NO"
+await createAccountStore().country(); // "NO"
 createAccountStore().accounts(); // [{ steamId: "76561198000000000", personaName: "Ana" }]
 createFriendStore().friends(); // [{ steamId, name: "Ana", state: "online", inGame: true, … }]
 
@@ -999,7 +1000,9 @@ with the persona name only when the client holds one; it is `undefined` while th
 such list, and `subscribe` tells when the kept accounts may have changed. A country, the user's or
 the client's, comes only when the client holds one, and its current builds hold none;
 `connectionCountry()` is the country the client places its connection to Steam in, by the network
-address, as two letters.
+address, as two letters. `country()` is the signed-in account's country in capitals: the user's
+or the client's when it holds one, the connection's otherwise, and `undefined` while nobody is
+signed in.
 `lastSeenPlayingAt` is when the client saw the friend stop playing, in milliseconds since the epoch;
 the client sets it only for a stop it sees, not one from before it started.
 

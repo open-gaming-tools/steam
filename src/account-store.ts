@@ -1,7 +1,8 @@
 // The signed-in account, from the client's own state: its SteamID64 and, where the client holds
-// one, a country; the country the client places its connection in; and the accounts the client
-// keeps on this device to sign in with. Read anew at each ask. The client sends no notice of a
-// sign-in, since it starts over for one; its scripting object tells when the kept accounts change.
+// one, a country; the country the client places its connection in; the account's country, the first
+// of those the client names; and the accounts the client keeps on this device to sign in with. Read
+// anew at each ask. The client sends no notice of a sign-in, since it starts over for one; its
+// scripting object tells when the kept accounts change.
 import {
   answerOf,
   callOf,
@@ -77,6 +78,13 @@ export interface AccountStore {
    */
   connectionCountry(): Promise<string | undefined>;
   /**
+   * The signed-in account's country, as two capital letters: the user's own where the client
+   * holds one, else the client's, else the connection's; undefined while nobody is signed in or
+   * the client names none. Asks the client only when it holds neither of the first two.
+   * @since 0.8.0
+   */
+  country(): Promise<string | undefined>;
+  /**
    * The accounts the client keeps on this device, each once, in the client's order; undefined
    * while the client holds no such list. An account the client names no SteamID64 for is left
    * out.
@@ -124,6 +132,15 @@ const countryOf = (value: unknown) => {
   const text = textOf(value);
   return text !== undefined && COUNTRY.test(text) ? text : undefined;
 };
+
+type CountrySources = Pick<AccountStore, "user" | "clientCountryCode" | "connectionCountry">;
+
+async function accountCountryOf(sources: CountrySources): Promise<string | undefined> {
+  const user = sources.user();
+  if (user === undefined) return undefined;
+  const held = user.countryCode ?? sources.clientCountryCode();
+  return (held ?? (await sources.connectionCountry()))?.toUpperCase();
+}
 
 const steamIdIn = (id: string | undefined) =>
   id !== undefined && STEAM_ID.test(id) && id > NOBODY ? id : undefined;
@@ -178,11 +195,15 @@ export function accountStoreOver(deps: AccountStoreDeps): AccountStore {
   const notices = noticesOver<void>((tell) =>
     [registerWith(scripting(), NOTICE, () => tell())].flatMap((made) => made ?? []),
   );
-  return {
+  const countries: CountrySources = {
     user,
     clientCountryCode: () => countryOf(memberOf(global, CLIENT_COUNTRY)),
     connectionCountry: () =>
       answerOf(() => callOf(scripting(), CONNECTION_COUNTRY)).then(countryOf),
+  };
+  return {
+    ...countries,
+    country: () => accountCountryOf(countries),
     accounts: () => {
       const accounts = list();
       return accounts && knownAccountsOf(accounts);

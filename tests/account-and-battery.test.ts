@@ -102,6 +102,48 @@ describe("the country of the connection", () => {
   });
 });
 
+describe("the account's country", () => {
+  const signedIn = (user: object, extra: object = {}, ask = vi.fn(async () => "nz")) => ({
+    store: createAccountStore({
+      global: {
+        App: { GetCurrentUser: () => ({ strSteamID: ID, ...user }) },
+        SteamClient: { User: { GetIPCountry: ask } },
+        ...extra,
+      },
+    }),
+    ask,
+  });
+
+  it("is the user's own, then the client's, without asking for the connection's", async () => {
+    const own = signedIn({ strCountryCode: "no" }, { g_strCountryCode: "SE" });
+    expect(await own.store.country()).toBe("NO");
+    const client = signedIn({}, { g_strCountryCode: "SE" });
+    expect(await client.store.country()).toBe("SE");
+    expect(own.ask).not.toHaveBeenCalled();
+    expect(client.ask).not.toHaveBeenCalled();
+  });
+
+  it("is the connection's when the client holds no other, asked once per read", async () => {
+    const { store, ask } = signedIn({});
+    expect(await store.country()).toBe("NZ");
+    expect(await store.country()).toBe("NZ");
+    expect(ask).toHaveBeenCalledTimes(2);
+  });
+
+  it("is nothing while nobody is signed in, or when the client names none", async () => {
+    const ask = vi.fn(async () => "NZ");
+    const nobody = createAccountStore({ global: { SteamClient: { User: { GetIPCountry: ask } } } });
+    expect(await nobody.country()).toBeUndefined();
+    expect(ask).not.toHaveBeenCalled();
+    for (const answer of [async () => "NZL", () => Promise.reject(new Error("x"))])
+      expect(await signedIn({}, {}, vi.fn(answer)).store.country()).toBeUndefined();
+    const noScripting = createAccountStore({
+      global: { App: { GetCurrentUser: () => ({ strSteamID: ID }) } },
+    });
+    expect(await noScripting.country()).toBeUndefined();
+  });
+});
+
 describe("the accounts kept on the device", () => {
   it("gives the one account with its name", () => {
     const list = [kept(ID, "Ana")];
