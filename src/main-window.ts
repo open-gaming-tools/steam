@@ -47,19 +47,14 @@ export interface MainWindowReport {
  * @since 0.4.0
  */
 export type WindowMoveRefusal =
-  | "no-window"
-  | "bad-path"
-  | "not-focusable"
-  | "not-offered"
-  | "refused";
+  "no-window" | "bad-path" | "not-focusable" | "not-offered" | "refused";
 
 /**
  * What a move answers: whether the client took it.
  * @since 0.4.0
  */
 export type WindowMove =
-  | { readonly ok: true }
-  | { readonly ok: false; readonly reason: WindowMoveRefusal };
+  { readonly ok: true } | { readonly ok: false; readonly reason: WindowMoveRefusal };
 
 /**
  * Reads the client's main window.

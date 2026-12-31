@@ -688,10 +688,7 @@ export function evaluateDeferred(
  * @category Criteria records
  */
 export type SearchReason =
-  | "not-found"
-  | "several-candidates"
-  | "confirmation-failed"
-  | "unverified";
+  "not-found" | "several-candidates" | "confirmation-failed" | "unverified";
 
 /**
  * What a search came to: the candidate found, with the groups it failed, or why none.

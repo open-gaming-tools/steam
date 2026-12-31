@@ -10,12 +10,7 @@ import { memoizedListOf } from "./mounted";
 
 /** The client's own tabs in the Quick Access panel, by what each is for. */
 export type QuickAccessTabName =
-  | "notifications"
-  | "friends"
-  | "quick-settings"
-  | "performance"
-  | "soundtrack"
-  | "help";
+  "notifications" | "friends" | "quick-settings" | "performance" | "soundtrack" | "help";
 
 /**
  * The key the client gives each of its tabs in the panel's list.
@@ -34,12 +29,7 @@ export const QUICK_ACCESS_TAB_KEYS: Readonly<Record<QuickAccessTabName, number>>
  *  tab, its content is not mounted, no element holding its rows was found under it, no row of the
  *  performance tab holds the level control, or no gamepad navigation holds the tab's rows. */
 export type QuickAccessTabMiss =
-  | "gone"
-  | "not-in-strip"
-  | "not-mounted"
-  | "no-rows"
-  | "no-level-control"
-  | "no-navigation";
+  "gone" | "not-in-strip" | "not-mounted" | "no-rows" | "no-level-control" | "no-navigation";
 
 /** A place among a tab's rows: before the first, after the last, or right before or right after
  *  the performance overlay's level control. */

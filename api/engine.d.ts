@@ -3,6 +3,7 @@ interface AccountStore {
     user(): SignedInUser | undefined;
     clientCountryCode(): string | undefined;
     connectionCountry(): Promise<string | undefined>;
+    country(): Promise<string | undefined>;
     accounts(): readonly KnownAccount[] | undefined;
     subscribe(listener: () => void): () => void;
     report(): AccountStoreReport;

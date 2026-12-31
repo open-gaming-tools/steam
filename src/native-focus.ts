@@ -22,8 +22,7 @@ export type NativeFocusRefusal = "detached" | "not-focusable" | "refused" | "not
  * @since 0.6.0
  */
 export type NativeFocusMove =
-  | { readonly ok: true }
-  | { readonly ok: false; readonly reason: NativeFocusRefusal };
+  { readonly ok: true } | { readonly ok: false; readonly reason: NativeFocusRefusal };
 
 /**
  * What `focus` takes; every option may be left out.
