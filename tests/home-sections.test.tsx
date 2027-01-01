@@ -2,6 +2,7 @@ import { act, useContext, useEffect } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { type HomePlace, homeStopNear } from "../src/home-column";
 import { type HomeSections, homeSectionsOver } from "../src/home-sections";
+import { ONE, SIZES, TWO, WIDE, cardsIn, itemOf, size } from "./home-cards-stand-in";
 import { type HomeWorld, Moves, Navigation, homeWorld, settle } from "./home-stand-in";
 import { type Neighbor, beside, neighborIn, takingOut } from "./neighbor";
 
@@ -27,16 +28,16 @@ function Section({ label, mounted }: { label: string; mounted?: (on: boolean) =>
 const sizes: (() => void)[] = [];
 const sizedNow = new Set<Element>();
 class Sizes {
-  private element?: Element;
+  private readonly elements = new Set<Element>();
   constructor(heard: () => void) {
     sizes.push(heard);
   }
   observe(element: Element) {
-    this.element = element;
+    this.elements.add(element);
     sizedNow.add(element);
   }
   disconnect() {
-    if (this.element) sizedNow.delete(this.element);
+    for (const element of this.elements) sizedNow.delete(element);
   }
 }
 
@@ -736,5 +737,139 @@ describe("the Home's blocks and stops", () => {
     expect(home.stopNear(section, "below")).toBe(below);
     const empty = { column: column(), navigation: { context: Navigation, value: {} } };
     expect(homeStopNear(empty, section, "above")).toBeNull();
+  });
+});
+
+describe("the sizes of the Home's cards", () => {
+  const row = () => document.querySelector('[role="list"]') as HTMLElement;
+  const fill = () => row().replaceChildren(itemOf(WIDE), itemOf(ONE), itemOf(TWO));
+  const resize = () => {
+    for (const heard of sizes) heard();
+  };
+
+  it("are read at each ask while nobody listens, and nothing is followed", async () => {
+    const { w, home } = await atHome();
+    expect(home.cardSizes()).toBeNull();
+    fill();
+    expect(home.cardSizes()).toEqual(SIZES);
+    await w.go("/library");
+    expect(home.cardSizes()).toBeNull();
+    expect([w.listeners(), w.timers(), sizedNow.size]).toEqual([0, 0, 0]);
+  });
+
+  it("are told as the Home shows, with the row followed only meanwhile", async () => {
+    const { w, home } = await atHome();
+    fill();
+    const told = vi.fn();
+    const leave = home.subscribeCardSizes(told);
+    await settle();
+    expect(told.mock.calls).toEqual([[SIZES]]);
+    expect(sizedNow.size).toBe(2);
+    expect(w.timers()).toBe(0);
+    await w.go("/library");
+    expect(sizedNow.size).toBe(0);
+    await w.go("/library/home");
+    expect(sizedNow.size).toBe(2);
+    expect(told.mock.calls).toEqual([[SIZES], [null], [SIZES]]);
+    leave();
+    await settle();
+    expect([w.listeners(), w.timers(), sizedNow.size]).toEqual([0, 0, 0]);
+  });
+
+  it("are read from memory while the row is still, and again after it changed", async () => {
+    const { w, home } = await atHome();
+    fill();
+    const told = vi.fn();
+    home.subscribeCardSizes(told);
+    await settle();
+    const two = cardsIn(row())[2] as HTMLElement;
+    const ask = vi.spyOn(two, "getBoundingClientRect");
+    for (let asked = 0; asked < 5; asked++) expect(home.cardSizes()).toEqual(SIZES);
+    await pass(w, 5_000);
+    expect(ask).not.toHaveBeenCalled();
+    size(two, { ...TWO, left: 102 });
+    resize();
+    await pass(w, 1_000);
+    expect(told).toHaveBeenLastCalledWith({ ...SIZES, gap: 7 });
+  });
+
+  it("come with a row drawn late, and follow one the client draws anew", async () => {
+    const { w, home } = await atHome({ recents: false });
+    const told = vi.fn();
+    home.subscribeCardSizes(told);
+    await settle();
+    w.shape.recents = true;
+    await w.redraw();
+    fill();
+    await settle();
+    await pass(w, 1_000);
+    expect(told.mock.calls).toEqual([[SIZES]]);
+    w.shape.made++;
+    await w.redraw();
+    resize();
+    await pass(w, 1_000);
+    expect(sizedNow.has(row())).toBe(true);
+    expect(told).toHaveBeenLastCalledWith(null);
+  });
+
+  it.each([
+    ["went away", (w: HomeWorld) => w.setWindow(false)],
+    ["closed with its page still there", async (w: HomeWorld) => w.reopen(true)],
+  ])("asked for before are not known to one who listens once the window %s", async (_, end) => {
+    const { w, home } = await atHome();
+    fill();
+    expect(home.cardSizes()).toEqual(SIZES);
+    await end(w);
+    const told = vi.fn();
+    home.subscribeCardSizes(told);
+    expect(home.cardSizes()).toBeNull();
+    await settle();
+    expect(home.cardSizes()).toBeNull();
+    expect(told).not.toHaveBeenCalled();
+  });
+
+  it("asked for before are not told again to one who listens", async () => {
+    const { home } = await atHome();
+    fill();
+    expect(home.cardSizes()).toEqual(SIZES);
+    const told = vi.fn();
+    home.subscribeCardSizes(told);
+    await settle();
+    expect(home.cardSizes()).toEqual(SIZES);
+    expect(told).not.toHaveBeenCalled();
+  });
+
+  it("are told to one who listens when they changed since asked for", async () => {
+    const { home } = await atHome();
+    fill();
+    expect(home.cardSizes()).toEqual(SIZES);
+    size(cardsIn(row())[2] as HTMLElement, { ...TWO, left: 102 });
+    const told = vi.fn();
+    home.subscribeCardSizes(told);
+    await settle();
+    expect(told.mock.calls).toEqual([[{ ...SIZES, gap: 7 }]]);
+  });
+
+  it("are not known once the window goes away", async () => {
+    const { w, home } = await atHome();
+    fill();
+    const told = vi.fn();
+    home.subscribeCardSizes(told);
+    await settle();
+    await w.setWindow(false);
+    expect(told.mock.calls).toEqual([[SIZES], [null]]);
+    expect(sizedNow.size).toBe(0);
+  });
+
+  it("end with the stop, and a section beside the row stays in place", async () => {
+    const { home } = await atHome();
+    fill();
+    home.subscribeCardSizes(() => {});
+    await act(async () => home.draw("after-recents", <Section label="mine" />));
+    await settle();
+    expect(placed()).toHaveLength(1);
+    await act(async () => home.stop());
+    expect(sizedNow.size).toBe(0);
+    expect(home.cardSizes()).toBeNull();
   });
 });

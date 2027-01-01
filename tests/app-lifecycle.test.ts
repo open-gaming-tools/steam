@@ -679,7 +679,7 @@ describe("launching an app", () => {
     const calls: unknown[][] = [];
     const overviews = new Map<number, object>([
       [620, { GetGameID: () => "620" }],
-      [3_000_000_001, { GetGameID: () => "12885622613180137472" }],
+      [3_000_000_001, { GetGameID: () => "12884901892328521728" }],
     ]);
     const global = {
       appStore: { GetAppOverviewByAppID: (id: number) => overviews.get(id) ?? null },
@@ -701,7 +701,7 @@ describe("launching an app", () => {
     expect(lifecycle.launch(3_000_000_001)).toEqual({ ok: true });
     expect(calls).toEqual([
       ["620", "", -1, 500],
-      ["12885622613180137472", "", -1, 500],
+      ["12884901892328521728", "", -1, 500],
     ]);
     expect(lifecycle.report().launch).toBe(true);
   });

@@ -629,8 +629,8 @@ describe("the top-level list check", () => {
   it("finds each list with its app, the caller's own elements left out", () => {
     const list = menu.listOf();
     expect(topLevelListOf(list, parts)).toEqual({ list, appId: 400, own: 0, others: 4 });
-    const shortcut = menu.listOf({ appId: 4_241_608_999 });
-    expect(topLevelListOf(shortcut, parts)?.appId).toBe(4_241_608_999);
+    const shortcut = menu.listOf({ appId: 4_000_000_001 });
+    expect(topLevelListOf(shortcut, parts)?.appId).toBe(4_000_000_001);
     const withOwn = [
       ...menu.listOf(),
       h(menu.OwnEntry, { key: "own:entry", overview: { appid: 7 } }),

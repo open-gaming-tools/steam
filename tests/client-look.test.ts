@@ -321,6 +321,91 @@ describe("the client's badge on a game new to the library", () => {
   });
 });
 
+// The layer the client draws its focus ring with: its line comes in from a clear one.
+const RING = "bXqaBMkoZYQ-";
+const ringSheet = (line = "solid", width = "3px", color = "rgba(250, 240, 230, 0.5)") => `
+  .${RING} {
+    position: absolute;
+    pointer-events: none;
+    outline-style: ${line};
+    outline-width: ${width};
+    outline-color: ${color};
+  }`;
+
+describe("the client's focus ring", () => {
+  const ring = () => reader(() => []).look.read().focusRing;
+
+  it("gives the color and the width of its line", () => {
+    sheet(ringSheet());
+    expect(ring()).toEqual({ color: "rgba(250, 240, 230, 0.5)", width: "3px" });
+    expect(Object.isFrozen(ring())).toBe(true);
+  });
+
+  it("is read with no animation, whatever a sheet over the client's asks", () => {
+    sheet(`${ringSheet()} .${RING} { animation: come-in 1s !important; }`);
+    const view = vi.spyOn(window, "getComputedStyle");
+    onTestFinished(() => view.mockRestore());
+    ring();
+    const layer = view.mock.calls.map(([one]) => one).find((one) => one.className === RING);
+    expect((layer as HTMLElement).style.getPropertyValue("animation")).toBe("none");
+    expect((layer as HTMLElement).style.getPropertyPriority("animation")).toBe("important");
+  });
+
+  it.each([
+    ["no line", ringSheet("none")],
+    ["a line of no width", ringSheet("solid", "0px")],
+    ["a clear line", ringSheet("solid", "3px", "rgba(250, 240, 230, 0)")],
+    ["a theme that hides the layer", `${ringSheet()} .${RING} { display: none !important; }`],
+    ["a theme that takes its line", `${ringSheet()} .${RING} { outline-style: none !important; }`],
+  ])("has a width of 0 and no color with %s", (_, text) => {
+    sheet(text);
+    expect(ring()).toEqual({ width: "0px" });
+  });
+
+  it.each([
+    ["no sheet names its class", ".other- { outline-style: solid; }"],
+    ["only a theme still names it", `.${RING} { outline-style: none !important; }`],
+    ["only a theme still names it, to hide it", `.${RING} { display: none !important; }`],
+    ["the layer takes the touch", `${ringSheet()} .${RING} { pointer-events: auto !important; }`],
+    [
+      "the layer is not over its target",
+      `${ringSheet()} .${RING} { position: static !important; }`,
+    ],
+    ["its line is of no known kind", ringSheet("auto")],
+  ])("is left out when %s", (_, text) => {
+    sheet(text);
+    expect(reader(() => []).look.read()).not.toHaveProperty("focusRing");
+  });
+
+  it("is left out when its width is no length in pixels", () => {
+    sheet(ringSheet());
+    const computed = window.getComputedStyle.bind(window);
+    const view = vi.spyOn(window, "getComputedStyle").mockImplementation((element, pseudo) => {
+      const style = computed(element, pseudo);
+      const value = style.getPropertyValue.bind(style);
+      style.getPropertyValue = (name) => (name === "outline-width" ? "calc(1px)" : value(name));
+      return style;
+    });
+    onTestFinished(() => view.mockRestore());
+    expect(ring()).toBeUndefined();
+  });
+
+  it("is told as a theme takes it, and as its class comes with a later sheet", async () => {
+    const { look, callTasks } = reader(() => []);
+    look.read();
+    const heard = vi.fn();
+    onTestFinished(look.subscribe(heard));
+    sheet(ringSheet());
+    await callTasks();
+    sheet(`.${RING} { outline-style: none !important; }`);
+    await callTasks();
+    expect(heard.mock.calls).toEqual([
+      [{ focusRing: { color: "rgba(250, 240, 230, 0.5)", width: "3px" } }],
+      [{ focusRing: { width: "0px" } }],
+    ]);
+  });
+});
+
 describe("the notice of a change in the client's look", () => {
   it("tells the new look once after a stylesheet comes in", async () => {
     sheet(CLIENT_SHEET);

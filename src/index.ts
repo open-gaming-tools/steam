@@ -1,6 +1,7 @@
 import { type AccountStore, accountStoreOver } from "./account-store";
 import { type AppArtReader, appArtOver } from "./app-art";
 import { type AppDetailsStore, appDetailsOver } from "./app-details";
+import { type AppFront, appFrontOver } from "./app-front";
 import { type AppLanguages, appLanguagesOver } from "./app-languages";
 import { type AppLifecycle, type LifecycleNotice, lifecycleOver } from "./app-lifecycle";
 import { type AppStore, appStoreOver } from "./app-store";
@@ -31,6 +32,7 @@ import { type DownloadQueue, downloadQueueOver } from "./download-queue";
 import { type FriendStore, friendStoreOver } from "./friend-store";
 import type { OwnElement } from "./game-menu";
 import { type GameMenuNotice, gameMenuNoticeOver } from "./game-menu-notice";
+import { type GameMenuOpener, gameMenuOpenerOver } from "./game-menu-opener";
 import { type HomeSections, homeSectionsOver } from "./home-sections";
 import { type InstallFolders, installFoldersOver } from "./install-folders";
 import { type MainWindow, focusAppRoot, mainWindowOver } from "./main-window";
@@ -44,14 +46,19 @@ import { type NativeToasts, nativeToastsOver } from "./native-toasts";
 import { type NativeToaster, nativeToasterOver } from "./native-toaster";
 import { type OnScreenKeyboard, onScreenKeyboardOver } from "./on-screen-keyboard";
 import { type QuickAccessSections, sectionsOver } from "./quick-access-sections";
+import { type QuickAccessSides, followMenu, sidesOver } from "./quick-access-sides";
+import { type QuickAccessFold, foldOver } from "./quick-access-fold";
 import { type QuickAccessSpace, followSpace, spaceOver } from "./quick-access-space";
 import { type QuickAccessTab, followDocument, quickAccessTabOver } from "./quick-access-tab";
 import { type ReducedMotion, reducedMotionOver } from "./reduced-motion";
+import { type RoamingKeys, namedRoamingKeysOver, roamingKeysOver } from "./roaming-keys";
 import { type RoamingStorage, roamingStorageOver } from "./roaming-storage";
+import { type ScheduledUpdates, scheduledUpdatesOver } from "./scheduled-updates";
 import { contextScope, globalObject, timerAfter } from "./scope";
 import { type Screenshots, screenshotsOver } from "./screenshots";
 import { type SideMenus, sideMenusOver } from "./side-menus";
 import { type StoreLanguages, storeLanguagesOver } from "./store-languages";
+import { usingUpPageStray } from "./stray-press";
 import { type SystemInfoReader, systemInfoOver } from "./system-info";
 import { type ThemePresence, themePresenceOver } from "./theme-presence";
 import type { NativeToasterClasses } from "./toast-drawing";
@@ -112,10 +119,22 @@ export type {
   QuickAccessSections,
 } from "./quick-access-sections";
 export type {
+  QuickAccessSide,
+  QuickAccessSideArea,
+  QuickAccessSideChange,
+  QuickAccessSideState,
+  QuickAccessSides,
+} from "./quick-access-sides";
+export type {
   QuickAccessTab,
   QuickAccessTabContent,
   QuickAccessTabState,
 } from "./quick-access-tab";
+export type {
+  QuickAccessFold,
+  QuickAccessFolding,
+  QuickAccessFoldRefusal,
+} from "./quick-access-fold";
 export type {
   QuickAccessArea,
   QuickAccessSpace,
@@ -125,8 +144,21 @@ export type {
 } from "./quick-access-space";
 export type { MenuList, OwnElement } from "./game-menu";
 export type { GameMenuNotice, GameMenuNoticeReport } from "./game-menu-notice";
+export type {
+  GameMenuCheck,
+  GameMenuMiss,
+  GameMenuOpener,
+  GameMenuOpening,
+  GameMenuRefusal,
+} from "./game-menu-opener";
 export type { HomeBlocks, HomePlace } from "./home-column";
-export type { HomeSectionMiss, HomeSectionOptions, HomeSections } from "./home-sections";
+export type { HomeCardSize, HomeCardSizes } from "./home-cards";
+export type {
+  HomeBlockState,
+  HomeSectionMiss,
+  HomeSectionOptions,
+  HomeSections,
+} from "./home-sections";
 export type {
   AppLifecycle,
   AppLifecycleEvent,
@@ -135,10 +167,18 @@ export type {
   LifecycleNotice,
   RunningApp,
 } from "./app-lifecycle";
+export type {
+  AppFront,
+  AppFrontAnswer,
+  AppFrontCheck,
+  AppFrontMiss,
+  AppFrontRefusal,
+} from "./app-front";
 export type { AppLaunch, AppLaunchRefusal } from "./app-launch";
 export type {
   AppAchievement,
   AppAchievementProgress,
+  AppAchievementsRead,
   AppCopy,
   AppOverview,
   AppOverviewField,
@@ -193,6 +233,7 @@ export type {
   DownloadQueue,
   DownloadQueueReport,
 } from "./download-queue";
+export type { ScheduledUpdates } from "./scheduled-updates";
 export type { InstallFolder, InstallFolders, InstallFoldersReport } from "./install-folders";
 export type {
   Wishlist,
@@ -211,7 +252,13 @@ export type {
   FriendStoreReport,
   PersonaState,
 } from "./friend-store";
-export type { SideMenu, SideMenus, SideMenusReport } from "./side-menus";
+export type {
+  QuickAccessOpening,
+  QuickAccessOpeningRefusal,
+  SideMenu,
+  SideMenus,
+  SideMenusReport,
+} from "./side-menus";
 export type {
   NativeToast,
   NativeToastOutcome,
@@ -284,12 +331,20 @@ export type {
 export type {
   ClientButtonLook,
   ClientFocusLook,
+  ClientFocusRingLook,
   ClientLook,
   ClientLookReader,
   ClientNewBadgeLook,
   ClientToggleLook,
 } from "./client-look";
 export type { ThemePresence, ThemePresenceReport } from "./theme-presence";
+export {
+  type RoamingKeys,
+  type RoamingKeysError,
+  type RoamingKeysRefusal,
+  type RoamingKeysReport,
+  isClientRoamingKey,
+} from "./roaming-keys";
 export type { RoamingStorage, RoamingStorageReport } from "./roaming-storage";
 export type {
   ClientPage,
@@ -422,6 +477,39 @@ export function createAppLifecycle(options: AppLifecycleOptions = {}): AppLifecy
     scope: contextScope(options),
     wall: options.wall ?? (() => Date.now()),
     notices: options.notices,
+  });
+}
+
+/**
+ * What `createAppFront` takes; every option may be left out.
+ * @since 0.8.0
+ */
+export interface AppFrontOptions extends ClientStoreOptions {
+  /**
+   * Whether the device is in SteamOS's game mode, and not in VR, asked each time. The package does
+   * not tell it by itself: left out, nothing is offered.
+   */
+  readonly isGameMode?: () => boolean;
+}
+
+/**
+ * Makes what brings a running app back to the front of SteamOS's game mode, as the client's resume
+ * button does. For one app running at a time, of the store's and with one overlay window at most.
+ *
+ * @example
+ * ```ts
+ * const front = createAppFront({ isGameMode: () => true }); // you know where your code runs
+ * front.check(620); // { ok: true }, or why it cannot be brought
+ * await front.bring(620); // { ok: true } once it is in front
+ * ```
+ * @since 0.8.0
+ */
+export function createAppFront(options: AppFrontOptions = {}): AppFront {
+  const { isGameMode = () => false } = options;
+  return appFrontOver({
+    global: options.global ?? globalObject(),
+    scope: contextScope({}),
+    isGameMode,
   });
 }
 
@@ -689,6 +777,11 @@ export function createDownloadQueue(options: ClientStoreOptions = {}): DownloadQ
   return downloadQueueOver({ global: options.global ?? globalObject() });
 }
 
+/** Makes a reader of the updates scheduled on this device. @since 0.8.0 */
+export function createScheduledUpdates(options: ClientStoreOptions = {}): ScheduledUpdates {
+  return scheduledUpdatesOver({ global: options.global ?? globalObject(), after: timerAfter });
+}
+
 /**
  * Makes a reader of the user's friends: who they are, how they show to others and what they play,
  * the user's own presence and the groups the user made. It only reads.
@@ -933,14 +1026,16 @@ export interface SideMenusOptions extends ClientStoreOptions {
 }
 
 /**
- * Makes a reader of whether the client's main menu or its Quick Access shows. It reads the main
- * window's menu store at each ask, and listens to the two menus' windows only while you do.
+ * Makes a reader of whether the client's main menu or its Quick Access shows, which also opens the
+ * Quick Access. It reads the main window's menu store at each ask, and listens to the two menus'
+ * windows only while you do.
  *
  * @example
  * ```ts
  * const menus = createSideMenus();
  * menus.open(); // null, "main-menu" or "quick-access"
  * const stop = menus.subscribe(() => console.log(menus.shown("quick-access")));
+ * await menus.openQuickAccess(); // { ok: true, wasOpen: false }
  * ```
  * @since 0.4.0
  */
@@ -966,6 +1061,40 @@ export function createGameMenu(options: SideMenusOptions = {}): GameMenuNotice {
   return gameMenuNoticeOver({
     document: contextScope(options).document,
     main: () => main.view()?.document,
+  });
+}
+
+/**
+ * What `createGameMenuOpener` takes.
+ * @since 0.8.0
+ */
+export interface GameMenuOpenerOptions extends SideMenusOptions {
+  /** The places reader whose `gameMenu` is opened. */
+  readonly places: ClientPlaces;
+  /** The client's React, which makes the menu's element. */
+  readonly react: unknown;
+}
+
+/**
+ * Makes what opens the client's own menu of an app's options from an element you draw in the main
+ * window. It offers nothing until the user has opened a game menu of the client's, which is where
+ * the menu is read from.
+ *
+ * @example
+ * ```ts
+ * const opener = createGameMenuOpener({ places, react: React });
+ * const stop = opener.subscribe(() => showOption(opener.offered()));
+ * const opened = opener.open(620, card, () => console.log("closed"));
+ * if (!opened.ok) console.log(opened.reason);
+ * ```
+ * @since 0.8.0
+ */
+export function createGameMenuOpener(options: GameMenuOpenerOptions): GameMenuOpener {
+  return gameMenuOpenerOver({
+    global: options.global ?? globalObject(),
+    react: options.react,
+    places: options.places,
+    notice: createGameMenu(options),
   });
 }
 
@@ -1281,7 +1410,7 @@ export function createThemePresence(options: ThemePresenceOptions = {}): ThemePr
 
 /**
  * Makes a reader of the texts the client keeps for the account in its cloud, by key. It never
- * writes.
+ * writes; {@link createRoamingKeys} does, for keys of yours.
  *
  * @example
  * ```ts
@@ -1292,6 +1421,67 @@ export function createThemePresence(options: ThemePresenceOptions = {}): ThemePr
  */
 export function createRoamingStorage(options: ClientStoreOptions = {}): RoamingStorage {
   return roamingStorageOver({ global: options.global ?? globalObject() });
+}
+
+/**
+ * What `createRoamingKeys` takes.
+ * @since 0.8.0
+ */
+export interface RoamingKeysOptions extends ClientStoreOptions {
+  /**
+   * What every key of yours starts with. Every plugin of the user's shares the account's keys, so
+   * name yours and end with a separator, as in `my-plugin.`: `my-plugin` alone would also reach the
+   * keys of a `my-plugin-2`. Under one that reaches the client's own keys, every key is refused.
+   */
+  readonly prefix: string;
+}
+
+/**
+ * Makes a reader and writer of texts of yours the client keeps for the signed-in account. No key
+ * outside the prefix is read, written or removed. Another device's change may not be here yet:
+ * {@link RoamingKeys} tells what that means for a read and a write.
+ *
+ * @example
+ * ```ts
+ * const keys = createRoamingKeys({ prefix: "my-plugin." });
+ * const saved = await keys.read("my-plugin.settings"); // undefined when this client has none
+ * if (keys.report().write) await keys.write("my-plugin.settings", '{"rows":3}');
+ * await keys.remove?.("my-plugin.settings");
+ * ```
+ * @since 0.8.0
+ */
+export function createRoamingKeys(options: RoamingKeysOptions): RoamingKeys {
+  return roamingKeysOver({ global: options.global ?? globalObject(), prefix: options.prefix });
+}
+
+/**
+ * What `createNamedRoamingKeys` takes.
+ * @since 0.8.0
+ */
+export interface NamedRoamingKeysOptions extends ClientStoreOptions {
+  /**
+   * Your keys, whole. A key is asked for exactly as written here, its case and spaces included;
+   * any other is refused, and so is one here that is blank or that `isClientRoamingKey` tells.
+   * The list is read once.
+   */
+  readonly names: readonly string[];
+}
+
+/**
+ * Makes a reader and writer of texts the client keeps for the signed-in account at the exact names
+ * given: for keys that share no prefix of yours. Everything else is as with
+ * {@link createRoamingKeys}.
+ *
+ * @example
+ * ```ts
+ * const keys = createNamedRoamingKeys({ names: ["my-plugin", "my-plugin-layout"] });
+ * const layout = await keys.read("my-plugin-layout"); // undefined when this client has none
+ * if (keys.report().write) await keys.write("my-plugin-layout", '{"rows":3}');
+ * ```
+ * @since 0.8.0
+ */
+export function createNamedRoamingKeys(options: NamedRoamingKeysOptions): RoamingKeys {
+  return namedRoamingKeysOver({ global: options.global ?? globalObject(), names: options.names });
 }
 
 /**
@@ -1335,6 +1525,51 @@ export function createQuickAccessSections(
 }
 
 /**
+ * What `createQuickAccessSides` takes.
+ * @since 0.8.0
+ */
+export interface QuickAccessSidesOptions extends ClientStoreOptions {
+  /** The places reader whose box holds the menu's window. */
+  readonly places: ClientPlaces;
+  /** The client's React: the areas are drawn inside a provider of the menu's navigation. */
+  readonly react: unknown;
+  /** Makes a React root of the client's in an element: an object with `render` and `unmount`. */
+  readonly root: (element: Element) => unknown;
+}
+
+/**
+ * Areas of your own beside the Quick Access that the controller goes to from any tab: left from the
+ * column of tabs, right from the shown tab's content, only when nothing there used that press and
+ * never for a button held down or on a slider. The way back, or B, returns the focus to where it
+ * was and leaves the menu open, and so does the area's content when it leaves with the focus. You
+ * need no tab of your own. One reader holds one area at each side: which plugin gets a side is
+ * yours to settle. Draw several focus targets inside one with `focusable={false}` and
+ * `flow-children`, or up and down do not move between them.
+ *
+ * @example
+ * ```tsx
+ * const sides = createQuickAccessSides({
+ *   places: createClientPlaces(),
+ *   react: React,
+ *   root: (element) => portalRoot(element),
+ * });
+ * sides.draw("left", { element, node: <MyCards /> }); // drawn with the client's focus targets
+ * sides.state("left"); // "ready" once the menu is open and the focus can go there
+ * sides.draw("left", null);
+ * ```
+ * @since 0.8.0
+ */
+export function createQuickAccessSides(options: QuickAccessSidesOptions): QuickAccessSides {
+  return sidesOver({
+    places: options.places,
+    react: options.react,
+    root: options.root,
+    focus: nativeFocusOver({ global: options.global ?? globalObject() }),
+    follow: followMenu,
+  });
+}
+
+/**
  * What `createHomeSections` takes.
  * @since 0.7.0
  */
@@ -1348,9 +1583,11 @@ export interface HomeSectionsOptions extends ClientStoreOptions {
 /**
  * Places nodes of your own in the column of the client's gamepad Home: at its top, right before or
  * right after the recent games, or after its last block. A node shows while the Home is on screen,
- * inside its gamepad navigation, and the client's blocks are neither changed nor mounted again.
+ * inside its gamepad navigation, and the client's blocks are not mounted again. Either of them can
+ * be hidden with `setHidden`.
  * While another page shows only the main window's moves and its closing are heard, and nothing at
- * all while no node is drawn and nobody listens. Nothing is read until the first call. Nodes that
+ * all while no node is drawn and nobody listens. Nothing is read until the first call. It also
+ * gives the sizes of the client's cards in the row of the recent games. Nodes that
  * plugins draw at the same place, each with its own copy of the package, keep one order: a lower
  * `order` first, then the one drawn earlier.
  *
@@ -1432,6 +1669,24 @@ export function createQuickAccessTab(options: QuickAccessTabOptions): QuickAcces
     order: typeof order === "number" && Number.isFinite(order) ? order : 0,
     arrival: Date.now() + Math.random(),
     follow: followDocument,
+  });
+}
+
+/** What `createQuickAccessFold` takes. @since 0.8.0 */
+export interface QuickAccessFoldOptions extends ClientStoreOptions {
+  /** The places reader whose box holds the menu. */
+  readonly places: ClientPlaces;
+}
+
+/** Folds the Quick Access to its column of tabs, for a layer of your own. @since 0.8.0 */
+export function createQuickAccessFold(options: QuickAccessFoldOptions): QuickAccessFold {
+  const global = options.global ?? globalObject();
+  const motion = reducedMotionOver({ global, scope: contextScope() });
+  return foldOver({
+    places: options.places,
+    focus: nativeFocusOver({ global }),
+    isMotionReduced: () => motion.reduced() === true,
+    after: timerAfter,
   });
 }
 
@@ -1567,6 +1822,24 @@ function treeDeps(options: ClientTreeOptions): ClientPagesDeps {
  */
 export function createClientPages(options: ClientTreeOptions): ClientPages {
   return clientPagesOver(treeDeps(options));
+}
+
+/**
+ * Keeps the A that opened a page from acting on the page's first control, for a page that
+ * `createClientPages` does not draw, or one that shows something else at the same path. Call it
+ * with the page's document as the page mounts, or as it changes: the first A is used up when it
+ * comes at once, before any other button, with what it repeats while held; every other press goes
+ * through. Answers the remover; call it as the page leaves.
+ *
+ * @example
+ * ```ts
+ * const stop = ignoreStrayPress(element.ownerDocument); // as the page mounts, or as it changes
+ * stop(); // as it leaves
+ * ```
+ * @since 0.8.0
+ */
+export function ignoreStrayPress(page: Document): () => void {
+  return usingUpPageStray(page, () => Date.now());
 }
 
 /**

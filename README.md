@@ -47,9 +47,12 @@ taking them out in the same task, only when you read it, and asks Steam's public
 app's current player count only when you read it. It puts a page or a frame of yours in the
 router's list of routes, and a component of yours in a list of children above it, only while you
 keep them, and asks those records to render again. It puts elements of yours in the client's Home
-and in its Quick Access tabs only while you draw there. It makes, renames, fills and deletes the
-user's collections, in the account and so on every device of theirs, only when you ask the collection
-editor for it. Apart from that it only reads.
+and in its Quick Access tabs only while you draw there. It takes the focus from the Quick Access to
+an area of yours beside it, by the controller's way there, only while you draw one. It makes,
+renames, fills and deletes the user's collections, in the account and so on every device of theirs,
+only when you ask the collection editor for it. It writes and removes texts in the account's roaming
+storage only when you ask, and only under the prefix or at the names you give. Apart from that it
+only reads.
 
 A component it cannot tie to the client is left out, with the reason, and you draw your own piece in
 its place.
@@ -305,6 +308,32 @@ const stop = createGameMenu().subscribe(() => void places.read());
 It tells as the client shows or hides a menu over a page, a game's or not, and holds nothing in the
 client once the last listener leaves.
 
+`createGameMenuOpener` opens that menu for an app, from an element you draw in the main window:
+
+```ts
+import { createGameMenuOpener } from "@open-gaming-tools/steam";
+import * as React from "react";
+
+const opener = createGameMenuOpener({ places, react: React });
+opener.offered(); // false until the user has opened a game menu of the client's
+const stopMenu = opener.subscribe(() => console.log(opener.offered()));
+opener.check(620, card); // { ok: true }, or why it cannot be opened from there now
+const opened = opener.open(620, card, () => console.log("closed"));
+if (opened.ok) opened.close(); // or leave it to the user
+```
+
+The menu is read from one the user opened, so draw your option only while `offered()` is true. While
+someone listens, the places are read for you as a game menu shows. Subscribing before the client has
+its main window registers nothing: subscribe again once the window is there.
+
+The anchor is the element that has the focus. `check` and `open` answer why not before the client is
+asked for a menu: `no-menu-yet`, `not-offered` (the client lacks something this needs),
+`unknown-app`, `detached`, `other-window`, `side-menu-open`, `hidden`, `not-focused`, or
+`no-manager` (nothing above the anchor opens the client's menus). `open` also answers `refused`,
+when the client gave no menu, threw or hid it at once, or the React you gave threw. `ok` says the
+client took the calls, and the function you give is called once, as the menu closes. Where the focus
+goes then is the client's choice: check that it is where you want it.
+
 `ownElement` tells the entries you put in a menu's list yourself. The list `topLevelOf` answers says
 how many are yours (`own`) and how many are not (`others`): add yours only while `own` is 0, and
 `others` staying the same shows you took nothing of anyone's out. `places.report()` says why a
@@ -390,6 +419,113 @@ earlier. A node with no `order` counts as 0, and drawing another node keeps its 
 sections.draw("quick-settings", "top", <MyRows />, { order: -1 }); // before the others
 ```
 
+## Areas beside the Quick Access
+
+`createQuickAccessSides` lets the controller go from the Quick Access to an area of yours at its
+left or at its right, from any tab and with no tab of your own. You place the element, and make
+`root` as for the sections above; the area's content is drawn inside the menu's own navigation while
+the menu is open:
+
+```tsx
+import { createClientPlaces, createQuickAccessSides } from "@open-gaming-tools/steam";
+
+const sides = createQuickAccessSides({
+  places: createClientPlaces(),
+  react: React,
+  root,
+});
+sides.draw("left", { element, node: <MyRows /> });
+sides.state("left"); // "ready", or why the focus cannot go there
+sides.enter("left"); // takes the focus there, as the way there does
+sides.back(); // gives the focus back to the menu, as the way back and B do
+sides.draw("left", null); // takes it away
+```
+
+Left goes to the left area from the column of tabs, and right to the right one from the shown tab's
+content, only when nothing in the menu used that press: a row that moves with it keeps it, a slider
+keeps its right at its end too, and a button held down never crosses. In an area, the way back to
+the menu and B, when nothing in the area used them, return the focus to where it was, and the menu
+stays open. When what has the focus in an area leaves, with the area or without it, the focus goes
+back the same way, and to the selected tab when where it was is gone or not shown; a focus that is
+elsewhere, as in a dialog, another area, the page, or a text field or a frame in it, stays there.
+The menu opens with the focus in the menu, even closed from an area; to open it in one, call `enter`
+once it is `ready`. Called from an effect of the area's content, it takes the focus from the menu
+each time that is mounted, also when the area leaves and comes back with the menu open. For a second
+after the opening, or until a press other than A or a touch on an area, a focus put in an area any
+other way goes to the column of tabs at once, and the first A does nothing in the area. The second
+counts from the opening, also for an area drawn after it. A menu first found already open, when its
+window does not tell since when, counts as open for longer, and its focus is left alone: an area
+with nothing in it, drawn as your program loads, has the first opening heard too. With a dialog of
+the client's over the menu `back` answers false.
+
+An A or a B that comes with the opening, before anybody could have answered what they see, is used
+up, wherever the focus is, in an area you called `enter` for too: the menu stays open, with the
+focus where it was. The next one counts, and so does the first once a direction was pressed or an
+area touched. This lasts from the first `draw` until `stop`, with no area drawn too.
+
+The target with the focus in an area has the client's class for it, `gpfocus`, also when the client
+only tells the target of the focus. One target has it at a time, and none once the focus leaves the
+area or the menu closes.
+
+Draw the client's focus targets in the area, since the focus has nowhere to go without one. Several
+go inside one more that takes no focus itself and gives the way they stand, or up and down do not
+move between them:
+
+```tsx
+const { FocusTarget } = client.map.focus ?? {};
+
+function MyArea() {
+  if (!FocusTarget) return null;
+  return (
+    <FocusTarget focusable={false} flow-children="column">
+      <FocusTarget onActivate={openMyPage}>Open</FocusTarget>
+      <FocusTarget onActivate={send}>Send</FocusTarget>
+    </FocusTarget>
+  );
+}
+```
+
+The menu treats a press in an area as one in the menu, so directions, activation, `onCancelButton`
+and the button that closes the menu work there, and `vgp_onbuttondown` goes no further than the
+element.
+
+`state` answers `off`, `closed` (closing, or not looked for yet, too), `not-found` (the menu's root
+is not where the package reads it, and the menu is left as it is), `no-focus-target` or `ready`. The
+element is yours: it is neither moved nor taken out, only marked with `data-quick-access-side` while
+it holds an area, and its content is mounted anew at each opening. An element that holds an area
+already takes no second one, which answers `no-focus-target`. What you draw or take away shows after
+your own task, not within `draw`. With the menu closed only its window's visibility is heard, and
+with no area drawn too, from the first `draw` until `stop`: take an area away as you like, nothing
+has to stay in its place. One reader holds one area at each side, and two readers do not know of
+each other, so settle which plugin gets a side yourself.
+
+`subscribe` hears each side whose state changed. `not-found` may pass for a moment as the menu
+opens, before its root is there, and nothing tells that one from one that stays. It is also told
+with the menu closed while its window is not found, as when it was never opened. While
+`subscribeAsks` listens, a side with no area drawn is `not-found` in the same cases. `subscribeAsks`
+hears a press that would have taken the focus to a side with no focus target in it, so an area can
+be drawn only once it is asked for:
+
+```tsx
+let isAsked = false;
+sides.subscribeAsks((side) => {
+  if (side !== "right") return;
+  isAsked = true;
+  sides.draw("right", { element: panel, node: <MyPanel /> });
+});
+sides.subscribe(({ side, state }) => {
+  if (side !== "right" || !isAsked) return;
+  if (state === "ready") sides.enter("right");
+  // It is ready again at each opening, and nobody asked for it then.
+  if (state === "ready" || state === "closed") isAsked = false;
+});
+```
+
+A press the menu or another reader's area used is never told, nor one on a slider or of a button
+held down. Keep the element as the state changes: an area drawn in a new one is `no-focus-target`
+again, so drawing at each change never ends. To enter an area at another of its targets, give that
+one the focus with `createNativeFocus` right after `enter`.
+
 ## Sections on the Home
 
 `createHomeSections` puts nodes of your own in the column of the client's gamepad Home, between its
@@ -411,7 +547,7 @@ stop();
 The places are `top`, before everything in the column, `before-recents` and `after-recents`, right
 beside the recent games, and `end`, below the client's tabs. A node is drawn in an element of its
 own inside the Home's gamepad navigation, mounted anew each time the Home is, and kept at its place
-when the client draws its blocks again. The client's blocks are neither changed nor mounted again.
+when the client draws its blocks again. The client's blocks are not mounted again for it.
 The column starts under the client's header, which lies over the first pixels of a node at `top`.
 Back on the Home from another page, the client gives the focus back to the stop that had it, one of
 yours included, when your node draws the same stops again.
@@ -434,10 +570,58 @@ closed, nothing is drawn; your nodes show once the client has one again. Nodes o
 one place keep the order the Quick Access sections keep: a lower `order` first, then the one drawn
 earlier.
 
+`setHidden(block, true)` hides one of the client's two blocks, `"recents"` or `"tabs"`, and false
+shows it again:
+
+```tsx
+import { createHomeSections } from "@open-gaming-tools/steam";
+
+const home = createHomeSections({ react: React, root });
+home.draw("after-recents", <MyRow />);
+home.setHidden("recents", true); // goes as MyRow comes
+home.hiding("recents"); // "hidden", "shown", or why it is still in sight
+home.setHidden("recents", false); // back as the client had it
+```
+
+A hidden block stays mounted, takes no room, and stays hidden when the client draws the Home anew
+or the user leaves it and comes back. The places beside the recent games still take nodes. Move the
+focus out with `stopNear` before you hide the block that holds it: left inside, it goes to the
+first stop in sight, and a move of the user's into the block passes to its other side. `hiding`
+answers `pending`, `unsupported` or `not-found` as `offer` does while the block is in sight though
+you asked; `not-found` also when another party keeps showing it. `subscribe` hears it change, and
+`stop()` gives both blocks back.
+
 `blocks()` gives the client's own blocks on screen, `recents` and `tabs`, each null when it is not
 there. `stopNear(element, side)` gives the controller's stop nearest to an element of the column,
 `"above"` or `"below"`; it moves nothing, so move the focus with the native focus before you take
 away a node that holds it.
+
+`cardSizes()` gives the sizes of the client's cards in the row of the recent games, in CSS pixels
+of the Home's document, so a row of yours can match it:
+
+```ts
+import { createHomeSections } from "@open-gaming-tools/steam";
+
+const home = createHomeSections({ react: React, root });
+const unsubscribe = home.subscribeCardSizes((sizes) => {
+  if (sizes) console.log(sizes.portrait.width, sizes.gap, sizes.wide?.width ?? "no wide card");
+});
+home.cardSizes(); // the ones known now, or null
+unsubscribe();
+```
+
+They are the cards as the user's theme draws them without the focus: a card that has it, or is
+still losing it, is left out. `portrait` is square while the user's covers are, `wide` is null when
+the row starts with a portrait card, and `gap` lies between two portrait cards side by side. They
+come all or none: both calls give null with another page on screen, with the row hidden and with no
+such pair, so keep the last ones yourself if your row outlives them. While the wide card has the
+focus it cannot be read: the sizes known since the Home showed stay, and with none known yet you are
+told once the focus leaves it.
+
+A listener is told of changes, so ask `cardSizes()` for the sizes to start from: the ones it gave
+are not told again. Cards that take another size while the row keeps its own, by a theme or another
+choice of the user's, are told at the Home's next showing. While nobody listens, each `cardSizes()`
+reads the row.
 
 ## A Quick Access tab of your own
 
@@ -559,6 +743,38 @@ the client give its main window the focus, as the client does after any other cl
 the space has ended by then; if the window was hidden before the menu, the request goes at once.
 A menu of the panel's own shown without the space leaves the client the same way when the panel
 closes over it.
+
+## The menu folded to its tabs
+
+`createQuickAccessFold` moves the Quick Access aside until only its column of tabs shows, for a
+layer of your own, drawn in the main window over the client's, to use the room:
+
+```ts
+import { createClientPlaces, createQuickAccessFold } from "@open-gaming-tools/steam";
+
+const places = createClientPlaces();
+await places.read();
+const fold = createQuickAccessFold({ places });
+
+const folded = await fold.fold(layer, () => layer.remove()); // called once, however it ends
+if (!folded.ok) console.log(folded.reason); // the menu is as it was: cover it instead
+fold.unfold();
+```
+
+`fold` takes the focus to the selected tab and answers once the client moved the menu's window and
+the tab has the focus. Refused with `not-ready`, the client cannot be read right now: ask again,
+but it may last, so keep a way that does without folding. Refused with `no-focus`, the focus did
+not reach the tabs or the user took it elsewhere first, as by pressing left right after the press
+that asked: do not ask again until the user does. The focus is then back where it was, or stays
+where the user took it. The fold ends, and your callback is called, when the menu closes or turns
+wide, when the layer leaves the page, when the focus gets into the hidden content or the main
+window changes size, and at `unfold()`. Right from the tabs does nothing meanwhile. Only one caller
+folds the menu at a time.
+
+The layer needs a width and a height as you call `fold`: without them it is refused with
+`no-layer`. Make your React root in the layer itself. Touches on it stay in it, and a tap is a
+click; it does not scroll by touch. The places reader's `measure()` tells the room: `narrow` is then
+the tabs'.
 
 ## Native toasts
 
@@ -725,6 +941,30 @@ client then starts the app, or tells the user why not, on its own, and the start
 lifecycle.launch(620); // { ok: true }
 ```
 
+`createAppFront` brings an app that is already running back to the front, as the client's resume
+button does:
+
+```ts
+import { createAppFront } from "@open-gaming-tools/steam";
+
+const front = createAppFront({ isGameMode: () => true }); // you know where your code runs
+front.offered(); // whether the client has all this needs
+front.check(620); // { ok: true }, or why this app cannot be brought now
+await front.bring(620); // { ok: true } once the app is in front
+```
+
+It works in SteamOS's game mode only, and not in VR. The package does not tell that by itself: say
+so in `isGameMode`, which is asked each time. Left out, or with anything but `true`, nothing is
+offered. Call `bring` for something the user just asked for. It closes the side menu open, which is
+all it does for an app that only the menu covers, and leaves an app in front as it is.
+
+`check` and `bring` answer why not before the client is asked for anything: `not-game-mode`,
+`not-offered` (the client lacks something this needs), `not-running`, `closing` or `not-ready` (in
+any other state). One app of the store's, with one overlay window at most, is what this is for: with
+more apps running it answers `several-running`, for a shortcut `shortcut`, and with more windows
+`several-windows`. `bring` also answers `refused`, when the client threw, or `not-in-front`, when
+the app was not in front two seconds later.
+
 ## Client settings
 
 A fourth reader gives how long the client waits without input before its own screensaver shows and
@@ -779,9 +1019,11 @@ apps.overviews(["name", "installedHere"]); // with these fields and the id alone
 apps.tagName(492); // "Indie"
 apps.libraryTags(); // { tags: [{ id: 492, name: "Indie", apps: 31 }, …], apps: 240, … }
 await apps.achievements(620); // [{ achieved: true, name: "…", unlockedAt: 1734700000, globalPercent: 12.5, … }, …]
+const read = await apps.achievementsRead(620);
+if (read.state === "read") console.log(read.achievements.length); // else "none" or "unread"
 apps.isPrivate(620); // false, true, or undefined while the client does not know
 const stop = apps.subscribe(() => console.log("an overview changed"));
-const stopUnlocks = apps.subscribeUnlocks(() => console.log("an achievement was unlocked"));
+const stopUnlocks = apps.subscribeUnlocks((appId) => console.log("unlocked with", appId, "running"));
 
 const details = createAppDetailsStore();
 await details.requestDetails(620); // asks the client to load them
@@ -791,12 +1033,24 @@ details.descriptions(620); // { short: "…", full: "…" }
 ```
 
 `achievements` gives each of the signed-in user's achievements in an app as the client answers it:
-whether it is unlocked and, where the answer holds them, its id, name, description, icon, whether the
-app hides it, when it was unlocked (seconds since 1970), the share of Steam's players who unlocked it
-(0 to 100) and, for one that counts progress, where the user is. The list holds them all, so its
-length is the app's total. A member the answer lacks is left out. Which to show next, the rarest one
-or a bar of them is the caller's. `subscribeUnlocks` tells each time the client announces an unlock,
-as it does in a running game; read the app's achievements again to see which.
+whether it is unlocked and, where the answer holds them, its id, name, description, icon, whether
+the app hides it, when it was unlocked (seconds since 1970), the share of Steam's players who
+unlocked it (0 to 100) and, for one that counts progress, where the user is. The list holds them
+all, so its length is the app's total; only one the client gives no id for is left out. So is a
+member the answer lacks. Which to show next, the rarest one or a bar of them is the caller's.
+`subscribeUnlocks` tells each time the client announces an unlock, as it does in a running game,
+with the id of the app running then, left out when none or several are. The id comes from the list
+of running apps, not from the notice, so the achievement may be another app's, as when the notice
+comes late: read the app's achievements again to see.
+
+`achievements` is undefined both for an app without achievements and for one the client gave no
+answer for. `achievementsRead` says what is known: `read` comes with the list, never empty; `none`
+is a Steam game the client answers has none, when its features in the store name none either;
+`unread` is everything else. The features alone never give `none`, since some games with
+achievements lack theirs. Most apps without achievements are `unread`: the client answers for them
+as it does when it fails. So an `unread` may never change, and asking again right away gives the
+same: ask once a session, again only after an unlock notice or a play of that game, and do not show
+it as an app without achievements.
 
 `libraryTags` gives each of the store's tags the library's apps carry, by ascending id, with its
 name in the client's language and how many apps carry it. Every app the client lists counts, hidden
@@ -853,11 +1107,10 @@ store.known(); // { version: 1, apps: { … } }, ready for JSON
 
 `createStoreLanguages` tells the interface, the audio and the subtitles apart, for games in or out
 of the library. `requestOverNetwork` is the one call that goes to the network: the client asks Steam's
-store, for up to 30 apps at a time and no more than one group a second. Whether the user lets you go
-online is yours to check first. It asks only for apps it has no table for, or whose table is older
-than `olderThan`, and `signal` calls it off. It never rejects; when an ask fails, or the store
-gives nothing for an app, the app keeps the table it had, and with none reads `"unknown"`. The
-limits are each reader's own: two readers on a page ask at the same time, so make one and share it.
+store. Whether the user lets you go online is yours to check first. It asks only for apps it has no
+table for, or whose table is older than `olderThan`, and `signal` calls it off. It never rejects;
+when an ask fails, or the store gives nothing for an app, the app keeps the table it had, and with
+none reads `"unknown"`. Each reader asks on its own, so make one and share it.
 
 The reader keeps its tables in memory, each with the time it came (`at`). It writes nothing to disk:
 `known()` gives them all as a plain object, about 200 bytes an app, to keep where you like and hand
@@ -1013,6 +1266,19 @@ overview tells it, `percent` from 0 to 100; a field the client gives as none, su
 -1, is left out. `subscribe` tells each time the client's downloads store says its queue changed,
 registering with its first listener and taking the registration off with its last.
 
+```ts
+import { createScheduledUpdates } from "@open-gaming-tools/steam";
+
+const updates = createScheduledUpdates();
+updates.isScheduled(620); // true, false, or undefined while the client's queue cannot tell
+const stop = updates.subscribe(() => console.log("something was scheduled, or no longer is"));
+```
+
+An update is scheduled while it has a date and is out of the queue, even a date already past. One
+that waits in the queue, downloads, is paused with no date or is done is not scheduled. `undefined`
+is not a no: leave the app out of both "scheduled" and "not scheduled". An app's `displayStatus` is
+apart from this and may say something else.
+
 ### Presence
 
 ```ts
@@ -1051,8 +1317,63 @@ await createRoamingStorage().read("my-plugin.settings"); // the text, or undefin
 Both ask the client each time and settle to `undefined` when it gives nothing. A range includes
 both ends, in the client's numbering, which is not by time: sort by `takenAt` for the newest.
 `address` and `thumbnail` are the whole addresses an image of the client's page loads, the picture
-and the client's smaller copy of it; `subscribe` tells each screenshot taken. Roaming storage is
-only read here.
+and the client's smaller copy of it; `subscribe` tells each screenshot taken.
+
+`createRoamingStorage` only reads, any key. To keep texts of your own for the account, make keys
+under a prefix of yours:
+
+```ts
+import { createRoamingKeys } from "@open-gaming-tools/steam";
+
+const keys = createRoamingKeys({ prefix: "my-plugin." });
+keys.report(); // { read: true, write: true, remove: true }
+await keys.write("my-plugin.settings", '{"rows":3}');
+await keys.read("my-plugin.settings"); // '{"rows":3}', or undefined when this client has none
+await keys.remove?.("my-plugin.settings"); // no `remove` while the client offers none
+```
+
+The client keeps the text for the signed-in account. A write that settles says this client reads it
+back. Keys that differ only in case are the same key. Removing a key that is not there settles too.
+Every plugin shares the same keys, so name yours in the prefix and end it with a separator; one that
+reaches the client's own keys is refused.
+
+For keys that share no prefix, give their exact names instead. Everything else works the same:
+
+```ts
+import { createNamedRoamingKeys, isClientRoamingKey } from "@open-gaming-tools/steam";
+
+const named = createNamedRoamingKeys({ names: ["my-plugin", "my-plugin-layout"] });
+await named.read("my-plugin-layout"); // the text, or undefined when this client has none
+isClientRoamingKey("showcases.mine"); // true: a name or a prefix to turn down beforehand
+```
+
+A key is taken only as the list has it. In another case, or with a space more or less, it is
+refused, although the client takes two cases for one key. A blank name or one of the client's own is
+refused even in the list, and the other names still work.
+
+A change made on another device of the account's shows here only after this client restarts, and the
+first restart may not bring it. So `undefined` says this client has no such key, not that it was
+never written: do not write a default only because a read gave `undefined`. A text you read may be
+older than the other device's, and your write may take the place of a newer one.
+
+Here a failure is told apart from a key the client does not have: every call rejects with an error
+whose `reason` is one of these.
+
+| `reason` | |
+|---|---|
+| `bad-key` | the key is outside your prefix or names, or is one you cannot use (below) |
+| `bad-text` | what was given to write is no text |
+| `not-offered` | the client lacks a call it needs |
+| `account-changed` | the account the call was asked for is not signed in; a change may have been made in either account |
+| `refused` | the client said no; its own words are the error's `message` |
+| `unconfirmed` | the client gave no text, or the key does not read as asked after a change |
+
+A key you cannot use is a blank one, one of the client's own, or the beginning of one of those, as
+`library` or `s`; the same goes for a prefix.
+
+The `message` and the `cause` may hold what the client says of the account: log only the `reason`.
+A change that failed is never made again for you. The changes asked of one object are made in order,
+each waiting for the one before with no time limit; two objects do not wait for each other.
 
 ### The battery, the system and controllers
 
@@ -1207,6 +1528,7 @@ const menus = createSideMenus();
 menus.open(); // null, "main-menu" or "quick-access"
 menus.shown("quick-access"); // false
 const stop = menus.subscribe(() => console.log(menus.open()));
+await menus.openQuickAccess(); // { ok: true, wasOpen: false }
 ```
 
 `open()` reads the main window's menu store at each ask, and is `undefined` when the client holds
@@ -1214,6 +1536,14 @@ none. `subscribe` finds the two menus' windows for its first listener and listen
 and hiding, and stops with its last; nothing is followed while nobody listens. `report()` says
 which windows it found. The main window's `sideMenu()` gives the client's own number for the same
 menu.
+
+`openQuickAccess()` opens the Quick Access over any page of the main window, at the tab the client
+chooses, and answers once it is known: `{ ok: true, wasOpen }`, or the reason it did not open.
+Nothing was asked of the client for `no-window`, `not-offered`, `other-menu` (the main menu is open)
+or `closing` (the Quick Access is still closing); `refused` is a call that threw, and `not-opened` a
+menu that did not open within a second. The menu has the controller once it opens, so call it for
+something the user just asked for. A menu already open is left as it is, with its focus, and one the
+user closes is not opened again.
 
 ## The native focus
 
@@ -1348,22 +1678,47 @@ page.remove(); // nothing of it stays
 pages.stop(); // every page and frame of this reader
 ```
 
+The A that opens a page does nothing in it: when an A comes as the page shows, before anybody could
+have read it, it is used up, and the next one counts, as does the first after any other button. For
+a page drawn some other way, or one that shows something else at the same path, `ignoreStrayPress`
+does the same from the moment it is called:
+
+```ts
+import { ignoreStrayPress } from "@open-gaming-tools/steam";
+
+const stop = ignoreStrayPress(element.ownerDocument); // as the page mounts, or as it changes
+stop(); // as it leaves
+```
+
 The router is the record of the client's tree whose props hold its list of routes: elements that
 each name the path they answer to in their `path` prop. Of those the package takes the one drawn in
 the main window with the most routes, when it can write its list and the record renders again on
 its own. A page is a route element of the same type as the client's, put first in that list; the
 record is then asked to render again, and reads the list with the page in it. A frame gets the
 page a route of the client's draws as its `children`, with the path it was asked for, and answers
-the page to draw in its place; the package replaces the client's route element with one that draws
-that page, and keeps the client's element to give back.
+the page to draw in its place; the package puts an element of its own right before the client's,
+which draws the client's route with that page in it.
+
+The package takes nothing of the client's route away, so a frame gets on with another program that
+changes or reads the same page, whichever comes or leaves first. What the other puts in the route is
+framed in turn, and what it takes out is gone from the frame too; what it puts in the package's
+element instead is moved to the client's. Taking the frame off takes out the package's element
+alone. A program that looks for the route by the text of its path finds the client's own element,
+its type and its props; the package's has a list there, with the page the client's holds as its
+`children`.
 
 `page`, `frame` and `state()` answer `added`, `waiting` (the router, or for a frame the route, not
-found yet), `taken`, `bad-path` or `failed`. A page takes `taken` at a path the client has, or at the
-start of one, such as `/library/app` beside `/library/app/:appid`; a path that does not start with
-one `/`, or holds a space, `?` or `#`, is `bad-path`. A page or a frame that waits enters by itself
-once the router is found, and comes back after the client makes its list of routes anew. A frame
-waits too at a route that draws its page otherwise than as its `children`. A page drawn below
-another page's path answers its own path whichever came first.
+found yet), `taken`, `bad-path` or `failed`. A page takes `taken` at a path the client has, or at
+the start of one, such as `/library/app` beside `/library/app/:appid`; a path that does not start
+with one `/`, or holds a space, `?` or `#`, is `bad-path`. A frame's path matches the client's in
+any case, with or without a `/` at its end, and with any name for a parameter: `/library/app/:id`
+frames the route at `/library/app/:appid`. Its last parameter may end in `?`, for a route of the
+client's that can do without it: `/shelf/:id?`. Anywhere else, and in the path of a page of yours,
+`?` is `bad-path`. `/shelf/:id?` and `/shelf/:id` are two routes: a frame at one answers `waiting`
+while the client has only the other. A page or a frame enters by itself once the router is found,
+and comes back after the client makes its list of routes anew. A frame answers `waiting` too at a
+route that draws its page otherwise than as its `children`. A page drawn below another page's path
+answers its own path whichever came first.
 
 Several frames at one path apply in the order they were made, those of other plugins included,
 each getting the page the one before answered, so the frame made last is outermost. A frame that
@@ -1373,12 +1728,15 @@ drawn inside a boundary: when it throws, the route draws the page it had before 
 is then taken off. A page of yours that throws keeps its error inside its own boundary, answers
 `failed` and draws nothing, and the client draws on.
 
-`remove` and `stop` put the client's own elements back in the list as they were and ask the router
-to render again; `remove` is safe to call twice, and a page taken off answers `waiting` and never
-enters again. `subscribe` tells after any page's state may have changed; `report()` says whether the
-router is found and lists the pages and frames not taken off. Two plugins, each with its own copy of
-the package, that add a page at the same path share it: the one added later shows, and the other
-answers `taken` until that one is taken off.
+`remove` and `stop` take the package's elements out of the list and ask the router to render again;
+`remove` is safe to call twice, and a page taken off answers `waiting` and never enters again.
+`subscribe` tells after any page's state may have changed; `report()` says whether the router is
+found and lists the pages and frames not taken off. Two plugins, each with its own copy of the
+package, that add a page at the same path share it: the one added later shows, and the other answers
+`taken` until that one is taken off.
+
+Nothing is followed until a page or a frame is made. From then on the document's changes and the
+main window's moves are, with no timer once the router is found.
 
 ## A component in the client's tree
 
@@ -1485,26 +1843,31 @@ const stop = look.subscribe(dress);
 | `button` | a dialog's button: `background`, `text`, `focusBackground`, `focusText` |
 | `toggle` | the switch: `track`, `trackOn`, `thumb`, `thumbOn`, `fill`, `fillImage` |
 | `focus` | `rowBackground`, `duration`, `text`, `mutedText`, `track`, `ring`, `thumbBorder` |
+| `focusRing` | the ring around what has the focus: `color`, `width` |
 | `newBadge` | the badge on a game new to the library: `radius`, read from one on screen |
 
 Each `read()` draws samples with the client's classes (a settings row with its switch off and on,
-the same row holding the focus, a dialog's button with and without it) in a hidden, inert box in
-the document's body, reads their computed styles, their pseudo-elements and the end of the focused
-row's animation, and takes the box out in the same task, so nothing is painted or focused and
-nothing of the client's has to be on screen. A sample is drawn only when a selector of the page's
-stylesheets uses each of its classes, and the ones of the samples it sits in; the names come from
-the `maps` you pass, as `createClientClasses` takes them, or from the ones the package records for
-the client's builds. What could not be read is left out, and so is a color the client leaves
-transparent; the root's `--font-family`, `--control-radius` and `--radius-sm` give `fontFamily`
-and `radius` when no sample does. Rules that hold only inside another of the client's elements do
-not reach the samples. Pass the document of the window you draw in; by default it is the main
-window's.
+the same row holding the focus, a dialog's button with and without it, the focus ring) in a hidden,
+inert box in the document's body, reads their computed styles, their pseudo-elements and the end of
+the focused row's animation, and takes the box out in the same task, so nothing is painted or
+focused and nothing of the client's has to be on screen. A sample is drawn only when a selector of
+the page's stylesheets uses each of its classes, and the ones of the samples it sits in; the names
+come from the `maps` you pass, as `createClientClasses` takes them, or from the ones the package
+records for the client's builds. What could not be read is left out, and so is a color the client
+leaves transparent; the root's `--font-family`, `--control-radius` and `--radius-sm` give
+`fontFamily` and `radius` when no sample does. Rules that hold only inside another of the client's
+elements do not reach the samples. Pass the document of the window you draw in; by default it is
+the main window's.
 
 The first read in a document goes through every rule of its stylesheets to know the class names
 they use and their keyframes, and keeps that for each sheet, so it is the costly one; later reads
 go through only a sheet that is new or whose list of rules grew or shrank. A sheet that swaps rules
 without changing their count keeps what was read from it. Read the look once and keep it, with
 `subscribe` for its changes, rather than reading it for each card or each draw.
+
+`focusRing` tells a client with no ring from one whose ring could not be read. With a `width` of
+`0px` and no `color` the client shows none, as a theme may choose; left out, nothing is known of it,
+so keep the mark you have. It gives the ring's line once it has settled, not how it comes in.
 
 `newBadge` is the one piece read from the client's own element: the badge the client puts on the
 card of a game new to the library, on the Home's row of games and in the Library. A read takes the

@@ -17,7 +17,7 @@ export interface SectionRank {
   readonly arrival: number;
 }
 
-interface Provided {
+export interface Provided {
   readonly context: object;
   readonly value: unknown;
 }
@@ -53,7 +53,13 @@ export interface PlacedSection {
   readonly mark: string;
   readonly key: string;
   readonly pushes: Pushes;
-  drawn?: { readonly node: unknown; readonly inside: readonly Provided[] };
+  drawn?: Drawn;
+}
+
+/** What a root last drew, and the contexts it drew it inside. */
+export interface Drawn {
+  readonly node: unknown;
+  readonly inside: readonly Provided[];
 }
 
 export const newArrival = (): number => Date.now() + Math.random();
@@ -252,7 +258,11 @@ function settle(at: PlacedSection, point: SectionPoint): void {
   move(at, holder, spot === at.element ? spot.nextElementSibling : spot);
 }
 
-function insideOf({ navigation, contexts = [] }: SectionPoint): Provided[] {
+/** The navigation and then the contexts around it, each context once. */
+export function insideOf({
+  navigation,
+  contexts = [],
+}: Pick<SectionPoint, "navigation" | "contexts">): Provided[] {
   return [navigation, ...contexts.filter((one) => one.context !== navigation.context)];
 }
 
@@ -262,8 +272,13 @@ const sameProvided = (one: readonly Provided[], other: readonly Provided[]): boo
     ({ context, value }, i) => other[i]?.context === context && Object.is(other[i]?.value, value),
   );
 
-function render(at: PlacedSection, point: SectionPoint, react: unknown, node: unknown): void {
-  const inside = insideOf(point);
+/** Draws a node inside the contexts given, unless that is what the root drew last. */
+export function drawInside(
+  at: { readonly root: unknown; drawn?: Drawn },
+  inside: readonly Provided[],
+  react: unknown,
+  node: unknown,
+): void {
   const { drawn } = at;
   if (drawn && drawn.node === node && sameProvided(drawn.inside, inside)) return;
   at.drawn = { node, inside };
@@ -284,7 +299,7 @@ export function putSection(
   at.element.setAttribute(`${at.mark}-order`, String(wanted.order));
   at.element.setAttribute(`${at.mark}-arrival`, String(wanted.arrival));
   settle(at, point);
-  render(at, point, react, wanted.node);
+  drawInside(at, insideOf(point), react, wanted.node);
 }
 
 const isMarked = (node: Node, mark: string) =>

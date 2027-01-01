@@ -78,6 +78,17 @@ export interface ClientNewBadgeLook {
 }
 
 /**
+ * The ring the client draws around what has the controller's focus, once it has settled.
+ * @since 0.8.0
+ */
+export interface ClientFocusRingLook {
+  /** The color of its line; left out while the client shows no ring. */
+  readonly color?: string;
+  /** The width of its line, as a CSS length: `0px` while the client shows no ring. */
+  readonly width: string;
+}
+
+/**
  * The client's look, as CSS values its computed styles give, frozen. What could not be read is
  * left out, and so is a color the client leaves transparent.
  * @since 0.5.0
@@ -105,6 +116,12 @@ export interface ClientLook {
   readonly toggle?: ClientToggleLook;
   /** The client's focus; left out when nothing of it was read. */
   readonly focus?: ClientFocusLook;
+  /**
+   * The ring around what has the focus. A width of `0px` and no color is a client with no ring, as
+   * a theme may leave it; the field itself is left out when the ring could not be read.
+   * @since 0.8.0
+   */
+  readonly focusRing?: ClientFocusRingLook;
   /**
    * The client's badge on a game new to the library, read from the first one the document shows;
    * left out while it shows none, whatever its stylesheets hold.
@@ -167,12 +184,15 @@ type SampleName =
   | "focusTrack"
   | "focusThumb"
   | "button"
-  | "focusButton";
+  | "focusButton"
+  | "focusRing";
 
 interface Sample {
   readonly name?: SampleName;
   readonly tag?: "button";
   readonly classes: readonly SampleClass[];
+  /** Drawn with no animation, as the client's piece is once its own has ended. */
+  readonly settled?: boolean;
   readonly within?: readonly Sample[];
 }
 
@@ -197,8 +217,12 @@ const switchSample = (classes: readonly SampleClass[], names: SwitchNames): Samp
 
 const ROW = [row("Field"), row("HighlightOnFocus"), row("Background")];
 
+// The layer the client draws its focus ring with, in builds 1797911173 and 1798075442. The client
+// gives its class under no key.
+const RING_LAYER = "bXqaBMkoZYQ-";
+
 // A settings row on a page with its label, its description and a switch off and on; the same row
-// holding the focus, on its switch; a dialog's button, and the same with the focus.
+// holding the focus, on its switch; a dialog's button, and the same with the focus; the ring.
 const SAMPLES: readonly Sample[] = [
   {
     name: "row",
@@ -225,6 +249,7 @@ const SAMPLES: readonly Sample[] = [
   },
   { name: "button", tag: "button", classes: ["DialogButton", button("Button")] },
   { name: "focusButton", tag: "button", classes: ["DialogButton", button("Button"), "gpfocus"] },
+  { name: "focusRing", classes: [RING_LAYER], settled: true },
 ];
 
 const classesIn = (samples: readonly Sample[]): SampleClass[] =>
@@ -245,6 +270,13 @@ function namesIn(document: Document, classes: ClientClasses) {
   };
 }
 
+function elementOf(document: Document, sample: Sample, className: string): Element {
+  const element = document.createElement(sample.tag ?? "div");
+  element.className = className;
+  if (sample.settled) element.style.setProperty("animation", "none", "important");
+  return element;
+}
+
 // Draws a sample and the ones within it; one with a class not in the page is left out with them.
 function drawSample(
   sample: Sample,
@@ -254,8 +286,7 @@ function drawSample(
 ): void {
   const names = sample.classes.map(nameOf);
   if (names.includes(undefined)) return;
-  const element = parent.ownerDocument.createElement(sample.tag ?? "div");
-  element.className = names.join(" ");
+  const element = elementOf(parent.ownerDocument, sample, names.join(" "));
   parent.append(element);
   if (sample.name) drawn.set(sample.name, element);
   for (const one of sample.within ?? []) drawSample(one, nameOf, element, drawn);
@@ -330,6 +361,36 @@ const buttonLook = (color: ColorRead) =>
     focusText: color("focusButton", "color"),
   });
 
+const LINES = ["solid", "double", "dashed", "dotted", "groove", "ridge", "inset", "outset"];
+const LENGTH = /^\d*\.?\d+px$/;
+
+const NO_RING: ClientFocusRingLook = held({ width: "0px" });
+
+// A theme may still name a class the client gave up: the client's own rule lays the layer over its
+// target and lets every touch through, and without that what the sample shows is not the client's.
+const isRingLayer = (reads: Reads): boolean =>
+  reads.value("focusRing", "position") === "absolute" &&
+  reads.value("focusRing", "pointer-events") === "none";
+
+function ringLine(reads: Reads): ClientFocusRingLook | undefined {
+  const width = reads.value("focusRing", "outline-width") ?? "";
+  const color = reads.value("focusRing", "outline-color");
+  if (!LENGTH.test(width) || !color) return undefined;
+  return Number.parseFloat(width) === 0 || isTransparent(color) ? NO_RING : held({ color, width });
+}
+
+// A theme may hide the whole layer rather than its line.
+const isRingHidden = (reads: Reads, style: string): boolean =>
+  style === "none" || reads.value("focusRing", "display") === "none";
+
+// The line's style comes before its color: with none, its color is the text's and tells nothing.
+function ringLook(reads: Reads): ClientFocusRingLook | undefined {
+  if (!isRingLayer(reads)) return undefined;
+  const style = reads.value("focusRing", "outline-style") ?? "";
+  if (isRingHidden(reads, style)) return NO_RING;
+  return LINES.includes(style) ? ringLine(reads) : undefined;
+}
+
 function lookFrom(reads: Reads): ClientLook {
   const color: ColorRead = (name, property = "background-color", pseudo) =>
     colorOf(reads.value(name, property, pseudo));
@@ -355,6 +416,7 @@ function lookFrom(reads: Reads): ClientLook {
       fillImage,
     }),
     focus: focusLook(reads, color),
+    focusRing: ringLook(reads),
   });
 }
 

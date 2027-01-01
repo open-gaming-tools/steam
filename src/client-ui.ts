@@ -61,7 +61,7 @@ export interface MemberReport {
   readonly durationMs: number;
   /** The client builds the member's record was verified on. */
   readonly verifiedBuilds: readonly string[];
-  /** How many more reads look for this member without delay; `canJoin` says whether any may. */
+  /** How many more reads are sure to look for this member; `canJoin` says whether any may. */
   readonly readsLeft: number;
   /**
    * Whether a read asked for later may still find the member or, for the button codes, tie more of

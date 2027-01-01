@@ -90,8 +90,8 @@ const COMPONENTS = 11;
 const DEPTH = 40;
 // The client's numbers for who asks for the focus.
 const BY = { controller: 0, application: 2 } as const;
-// The class the client's navigation puts on the element it has the focus on.
-const FOCUS_CLASS = "gpfocus";
+/** The class the client's navigation puts on the element it has the focus on. */
+export const FOCUS_CLASS = "gpfocus";
 const CONTROLLER = "FocusNavController";
 const TREES = "m_rgGamepadNavigationTrees";
 
@@ -148,13 +148,14 @@ export function focusNodeOf(element: Element): object | null {
   return keptNodeOf(element) ?? tried(() => navigationNodeOf(element)) ?? null;
 }
 
-function under(at: unknown, node: unknown, left: number): boolean {
+/** Whether a navigation node is the one given or holds it, at most `left` levels down. */
+export function under(at: unknown, node: unknown, left = DEPTH): boolean {
   if (at === node) return true;
   return left > 0 && itemsOf(memberOf(at, "m_rgChildren")).some((c) => under(c, node, left - 1));
 }
 
 const reaches = (context: unknown, node: unknown) =>
-  itemsOf(memberOf(context, TREES)).some((tree) => under(memberOf(tree, "m_Root"), node, DEPTH));
+  itemsOf(memberOf(context, TREES)).some((tree) => under(memberOf(tree, "m_Root"), node));
 
 const contextOf = (node: unknown) => memberOf(memberOf(node, "m_Tree"), "m_context");
 
@@ -187,6 +188,14 @@ function setAside(node: unknown): boolean {
   const tree = memberOf(node, "m_Tree");
   if (isActive(tree) !== false) return false;
   return itemsOf(memberOf(contextOf(node), TREES)).some((t) => t !== tree && isActive(t) === true);
+}
+
+/** Whether another of the client's navigations has the controller and the node's has not: another
+ *  tree of its context or another context, as with a dialog or the keyboard open. */
+export function isAside(node: unknown): boolean {
+  if (typeof node !== "object" || node === null) return false;
+  const active = memberOf(memberOf(memberOf(node, "m_Tree"), "m_Controller"), "m_ActiveContext");
+  return setAside(node) || (isObject(active) && sleeping(node));
 }
 
 const isPage = (page: Document, element: Element) =>
@@ -246,7 +255,7 @@ function moveTo(node: object, element: Element, by: number): boolean {
   return true;
 }
 
-function focus(element: Element, options: NativeFocusMoveOptions = {}): NativeFocusMove {
+export function focus(element: Element, options: NativeFocusMoveOptions = {}): NativeFocusMove {
   const node = nodeFor(element);
   if (typeof node === "string") return REFUSED[node];
   const lent = wake(node, element);

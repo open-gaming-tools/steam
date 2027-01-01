@@ -192,11 +192,19 @@ function listedOf(item: unknown): Listed | undefined {
   return name === undefined ? { appId } : { appId, name };
 }
 
-function runningListOf(global: object): Listed[] | undefined {
+function rawListOf(global: object): readonly unknown[] | undefined {
   const list = memberOf(memberOf(global, UI_STORE), RUNNING_LIST);
-  if (!Array.isArray(list)) return undefined;
-  return list.map(listedOf).filter((entry) => entry !== undefined);
+  return Array.isArray(list) ? list : undefined;
 }
+
+const runningListOf = (global: object): Listed[] | undefined =>
+  rawListOf(global)
+    ?.map(listedOf)
+    .filter((entry) => entry !== undefined);
+
+/** The app the client lists as running, when its list holds nothing else. */
+export const runningAlone = (global: object): number | undefined =>
+  listedOf(only(rawListOf(global) ?? []))?.appId;
 
 function registrationOf(global: object, notice: LifecycleNotice) {
   const scripting = memberOf(global, SCRIPTING);

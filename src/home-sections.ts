@@ -6,6 +6,8 @@
 // package at the same place share it in one order, read from the marks on their elements.
 import { offers, quietly } from "./client-reads";
 import { type HeldList, routerAgain, routerIn } from "./client-router";
+import { type HomeCardSizes, type HomeCards, homeCardsOver } from "./home-cards";
+import { type HomeHiding, homeHidingOver } from "./home-hiding";
 import {
   HOME_PATH,
   HOME_PLACES,
@@ -60,6 +62,9 @@ export interface HomeSectionOptions {
   readonly order?: number;
 }
 
+/** Whether a block is hidden, or why it is still in sight though asked for. @since 0.8.0 */
+export type HomeBlockState = "shown" | "hidden" | HomeSectionMiss;
+
 /**
  * Places nodes in the column of the client's gamepad Home.
  * @since 0.7.0
@@ -70,8 +75,8 @@ export interface HomeSections {
    * another page shows.
    */
   offer(place: HomePlace): true | HomeSectionMiss;
-  /** Tells the listener after an offer changed: a place was found, or is gone. With no node drawn
-   *  the Home is read once at each showing. Answers the remover. */
+  /** Tells the listener after an offer or a `hiding` changed: a place was found, or is gone. With
+   *  no node drawn the Home is read once at each showing. Answers the remover. */
   subscribe(listener: () => void): () => void;
   /**
    * Draws `node` at the place while the Home is on screen, inside its gamepad navigation and
@@ -82,13 +87,34 @@ export interface HomeSections {
   draw(place: HomePlace, node: unknown, options?: HomeSectionOptions): void;
   /** The client's own blocks in the column, both null while the Home is not on screen. */
   blocks(): HomeBlocks;
+  /** Hides a block of the client's until it is shown again or `stop`; the client has it back as
+   *  it was. Move the focus out of it before, with `stopNear`. @since 0.8.0 */
+  setHidden(block: keyof HomeBlocks, hidden: boolean): void;
+  /** `not-found` also says that another party keeps showing the block. @since 0.8.0 */
+  hiding(block: keyof HomeBlocks): HomeBlockState;
   /**
    * The controller's stop nearest to `element`, an element of the column, above or below it: where
    * to move the focus before what holds it is taken away. Null when there is none, and while the
    * Home is not on screen.
    */
   stopNear(element: Element, side: "above" | "below"): Element | null;
-  /** Takes every node away and stops hearing the client. */
+  /**
+   * The sizes of the cards in the row of the recent games, as they are without the focus. Null with
+   * another page on screen, with the row hidden, with no two portrait cards side by side, and until
+   * the wide card is first without the focus. While nobody listens to them each ask reads the row;
+   * otherwise it answers from memory.
+   * @since 0.8.0
+   */
+  cardSizes(): HomeCardSizes | null;
+  /**
+   * Tells the listener of changes: all the sizes when they become known or one changes by half a
+   * pixel or more, and null when they are no longer known. Sizes `cardSizes` already gave are not
+   * told again, so ask it for the ones to start from. Cards that take another size while the row
+   * keeps its own are told at the Home's next showing. Answers the remover.
+   * @since 0.8.0
+   */
+  subscribeCardSizes(listener: (sizes: HomeCardSizes | null) => void): () => void;
+  /** Takes every node away, gives the client's blocks back and stops hearing the client. */
   stop(): void;
 }
 
@@ -120,6 +146,7 @@ type View = NonNullable<Document["defaultView"]>;
 // The client's changes heard now, and the nodes they are heard on.
 interface Heard {
   readonly nodes: readonly Node[];
+  readonly deep: boolean;
   readonly sized?: Element | null;
   /** The changes not told yet. */
   readonly take: () => readonly MutationRecord[];
@@ -134,6 +161,8 @@ interface State {
   readonly pushes: Map<HomePlace, Pushes>;
   readonly offers: Map<HomePlace, true | HomeSectionMiss>;
   readonly listeners: Set<() => void>;
+  readonly cards: HomeCards;
+  readonly hiding: HomeHiding;
   router: HeldList | null;
   lastFind: number;
   home: HomeColumn | null;
@@ -155,8 +184,10 @@ const WINDOW_EVERY = 2_000;
 const HOME_WITHIN = 60_000;
 const PLACE_WITHIN = 1_000;
 const LEFT_WITHIN = 1_000;
+const HOME_BLOCKS = ["recents", "tabs"] as const;
 
-const inUse = (s: State): boolean => s.wanted.size > 0 || s.listeners.size > 0;
+const inUse = (s: State): boolean =>
+  s.wanted.size > 0 || s.listeners.size > 0 || s.cards.heard() || s.hiding.isAsked();
 
 function again(s: State, ms: number): void {
   s.timer?.();
@@ -181,14 +212,9 @@ function lasted(s: State, what: keyof State["since"], ms: number): boolean {
   return s.deps.now() - since >= ms;
 }
 
-function answer(s: State, place: HomePlace, offer: true | HomeSectionMiss): boolean {
-  const changed = s.offers.get(place) !== offer;
-  s.offers.set(place, offer);
-  return changed;
+function answerAll(s: State, offer: HomeSectionMiss): void {
+  for (const place of HOME_PLACES) s.offers.set(place, offer);
 }
-
-const answerAll = (s: State, offer: HomeSectionMiss): boolean =>
-  HOME_PLACES.map((place) => answer(s, place, offer)).includes(true);
 
 function tell(s: State): void {
   for (const listener of Array.from(s.listeners)) quietly(listener);
@@ -208,6 +234,7 @@ function unhear(s: State): void {
 function close(s: State): void {
   for (const place of HOME_PLACES) drop(s, place);
   unhear(s);
+  s.cards.rest();
   s.pushes.clear();
   s.home = null;
   s.since.place = undefined;
@@ -225,6 +252,7 @@ function changed(s: State, records: readonly MutationRecord[]): void {
   const placed = Array.from(s.placed.values());
   if (s.home && records.some(({ target }) => placed.some((at) => at.element === target)))
     orderStops(s.home);
+  if (s.hiding.nextLook() !== undefined) schedule(s);
   const pushed = notePushes(records, placed);
   if (pushed || hasClientChange(s, records)) schedule(s);
 }
@@ -244,13 +272,14 @@ function sizeOf(s: State, element: Element | null | undefined, view: View) {
   return sizes;
 }
 
-const isHeard = (s: State, nodes: readonly Node[], sized?: Element | null): boolean =>
+const isHeard = (s: State, nodes: readonly Node[], deep: boolean, sized?: Element | null) =>
+  s.heard?.deep === deep &&
   s.heard?.sized === sized &&
   s.heard?.nodes.length === nodes.length &&
   nodes.every((node, at) => node === s.heard?.nodes[at]);
 
 function hear(s: State, nodes: readonly Node[], deep: boolean, sized?: Element | null): void {
-  if (isHeard(s, nodes, sized)) return;
+  if (isHeard(s, nodes, deep, sized)) return;
   unhear(s);
   const view = nodes[0]?.ownerDocument?.defaultView;
   if (!view) return;
@@ -260,7 +289,7 @@ function hear(s: State, nodes: readonly Node[], deep: boolean, sized?: Element |
     changes.disconnect();
     sizes?.disconnect();
   };
-  s.heard = { nodes, sized, take: () => changes.takeRecords(), stop };
+  s.heard = { nodes, deep, sized, take: () => changes.takeRecords(), stop };
 }
 
 function routerNow(s: State): HeldList | null {
@@ -296,12 +325,12 @@ function readPlaces(s: State, home: HomeColumn): Map<HomePlace, SectionPoint> {
   return points;
 }
 
-function answerPlaces(s: State, points: ReadonlyMap<HomePlace, SectionPoint>): boolean {
+function answerPlaces(s: State, points: ReadonlyMap<HomePlace, SectionPoint>): void {
   const gone = points.size < HOME_PLACES.length && lasted(s, "place", PLACE_WITHIN);
-  return HOME_PLACES.map((place) => {
-    if (points.has(place)) return answer(s, place, true);
-    return gone && answer(s, place, "not-found");
-  }).includes(true);
+  for (const place of HOME_PLACES) {
+    if (points.has(place)) s.offers.set(place, true);
+    else if (gone) s.offers.set(place, "not-found");
+  }
 }
 
 function put(s: State, place: HomePlace, point: SectionPoint, wanted: Wanted): void {
@@ -325,7 +354,7 @@ function goTo(s: State, place: HomePlace, point: SectionPoint, wanted: Wanted): 
   if (!pushes || !isOut(s, place) || mayGo(pushes)) put(s, place, point, wanted);
   if (!isOut(s, place)) return;
   drop(s, place);
-  answer(s, place, "not-found");
+  s.offers.set(place, "not-found");
 }
 
 function settlePlace(s: State, place: HomePlace, point: SectionPoint | undefined): void {
@@ -349,15 +378,24 @@ function followed(s: State, home: HomeColumn): Node[] {
   return nodes;
 }
 
-// The client's changes are followed only while a node is there to keep in its place.
+// The client's changes are followed only while a node is there to keep in its place, or the row
+// whose cards are followed is not there.
 function followHome(s: State, home: HomeColumn): void {
-  if (s.wanted.size === 0) {
+  const { recents, tabs } = homeBlocksOf(home.column);
+  const isRowMissing = s.cards.heard() && recents === null;
+  if (s.wanted.size === 0 && !isRowMissing && !s.hiding.isAsked()) {
     unhear(s);
     return;
   }
   // The tabs' block takes no room whether it shows or not, but what it holds does.
-  hear(s, followed(s, home), false, homeBlocksOf(home.column).tabs?.firstElementChild);
-  orderStops(home);
+  const isBlockAwaited = HOME_BLOCKS.some((block) => s.hiding.state(block) === "pending");
+  hear(s, followed(s, home), isBlockAwaited, tabs?.firstElementChild);
+  if (s.wanted.size > 0) orderStops(home);
+}
+
+function followCards(s: State, home: HomeColumn): void {
+  if (s.cards.heard()) s.cards.follow(homeBlocksOf(home.column).recents);
+  else s.cards.follow(null);
 }
 
 const isAwaitingPlace = (s: State): boolean =>
@@ -366,16 +404,21 @@ const isAwaitingPlace = (s: State): boolean =>
 // Looks again once a missing block has had its time, or a pushed section its calm.
 function lookAgain(s: State): void {
   const calm = firstCalm(Array.from(s.pushes.values()));
-  const waits = [isAwaitingPlace(s) ? PLACE_WITHIN : undefined, calm];
-  const ms = Math.min(...waits.map((one) => one ?? Number.POSITIVE_INFINITY));
+  const due = [isAwaitingPlace(s) ? PLACE_WITHIN : undefined, calm, s.hiding.nextLook()];
+  const ms = Math.min(...due.map((one) => one ?? Number.POSITIVE_INFINITY));
   if (Number.isFinite(ms)) again(s, ms);
 }
 
-const offersOf = (s: State): string => HOME_PLACES.map((place) => s.offers.get(place)).join();
+const answersOf = (s: State): string =>
+  [
+    ...HOME_PLACES.map((place) => s.offers.get(place)),
+    ...HOME_BLOCKS.map((block) => s.hiding.state(block)),
+  ].join();
 
-// Reads the places of the Home again and answers whether an offer changed.
-function placeAll(s: State, home: HomeColumn): boolean {
-  const before = offersOf(s);
+const isDrawing = (s: State): boolean =>
+  Array.from(s.placed.values()).some(({ element }) => element.firstChild === null);
+
+function placeAll(s: State, home: HomeColumn): void {
   notePushes(s.heard?.take() ?? [], Array.from(s.placed.values()));
   const points = readPlaces(s, home);
   answerPlaces(s, points);
@@ -383,8 +426,15 @@ function placeAll(s: State, home: HomeColumn): boolean {
   // Taken here, the placing itself is never told as another party's.
   const own = s.heard?.take() ?? [];
   if (hasClientChange(s, own)) schedule(s);
+}
+
+function settleHome(s: State, home: HomeColumn): void {
+  placeAll(s, home);
+  const before = s.hiding.state("tabs");
+  s.hiding.apply(home, isDrawing(s));
+  if (s.hiding.state("tabs") !== before) placeAll(s, home);
+  s.hiding.keepFocusOut(home);
   lookAgain(s);
-  return offersOf(s) !== before;
 }
 
 function shown(s: State, home: HomeColumn): void {
@@ -392,16 +442,23 @@ function shown(s: State, home: HomeColumn): void {
   s.home = home;
   s.since.home = undefined;
   s.since.left = undefined;
-  const offered = placeAll(s, home);
+  const before = answersOf(s);
+  settleHome(s, home);
   followHome(s, home);
-  if (offered) tell(s);
+  followCards(s, home);
+  if (answersOf(s) !== before) tell(s);
 }
 
 // The Home is the page and its column is not there yet.
 function awaited(s: State): void {
   close(s);
+  s.hiding.rest();
+  s.cards.follow(null);
   if (lasted(s, "home", HOME_WITHIN)) {
-    if (answerAll(s, "unsupported")) tell(s);
+    const before = answersOf(s);
+    s.hiding.giveUp();
+    answerAll(s, "unsupported");
+    if (answersOf(s) !== before) tell(s);
     return;
   }
   const page = s.view?.window.document.body;
@@ -412,9 +469,14 @@ function awaited(s: State): void {
 // Another page shows. The nodes stay for a moment, while the client fades the Home away.
 function left(s: State): void {
   s.since.home = undefined;
+  s.cards.follow(null);
   const leaving = s.home?.column.isConnected === true && !lasted(s, "left", LEFT_WITHIN);
-  if (leaving) again(s, LEFT_WITHIN);
-  else close(s);
+  if (leaving) {
+    again(s, LEFT_WITHIN);
+    return;
+  }
+  close(s);
+  s.hiding.rest();
 }
 
 function unhearWindow(s: State): void {
@@ -443,6 +505,8 @@ function hearWindow(s: State): boolean {
     s.router = null;
     unhearWindow(s);
     close(s);
+    s.hiding.rest();
+    s.cards.follow(null);
     again(s, WINDOW_EVERY);
   };
   const unmoved = s.deps.main.subscribe(heard);
@@ -457,6 +521,8 @@ function hearWindow(s: State): boolean {
 
 function rest(s: State): void {
   close(s);
+  if (s.stopped) s.hiding.stop();
+  s.cards.follow(null);
   unhearWindow(s);
   s.timer?.();
   s.timer = undefined;
@@ -473,8 +539,12 @@ function follow(s: State): void {
 function settle(s: State): void {
   s.timer?.();
   s.timer = undefined;
-  if (hearWindow(s)) follow(s);
-  else again(s, WINDOW_EVERY);
+  if (hearWindow(s)) {
+    follow(s);
+    return;
+  }
+  s.cards.follow(null);
+  again(s, WINDOW_EVERY);
 }
 
 function sync(s: State): void {
@@ -496,6 +566,26 @@ function offerOf(s: State, place: HomePlace): true | HomeSectionMiss {
   return s.offers.get(place) ?? "pending";
 }
 
+const openHome = (s: State): HomeColumn | null => (windowNow(s) ? homeNow(s) : null);
+
+// The sizes known, read now when nobody has them followed.
+function cardSizesOf(s: State): HomeCardSizes | null {
+  if (!s.stopped && !s.cards.heard())
+    quietly(() => {
+      const home = openHome(s);
+      s.cards.read(home && homeBlocksOf(home.column).recents);
+    });
+  return s.cards.sizes();
+}
+
+// What an ask left known goes with the Home it was read in.
+function forgetGone(s: State): void {
+  if (s.cards.heard() || s.cards.sizes() === null) return;
+  quietly(() => {
+    if (!openHome(s)) s.cards.follow(null);
+  });
+}
+
 const NO_BLOCKS: HomeBlocks = Object.freeze({ recents: null, tabs: null });
 
 /**
@@ -510,6 +600,8 @@ export function homeSectionsOver(deps: HomeSectionsDeps): HomeSections {
     pushes: new Map(),
     offers: new Map(),
     listeners: new Set(),
+    cards: homeCardsOver({ after: deps.after, changed: () => schedule(s) }),
+    hiding: homeHidingOver({ now: deps.now, changed: () => schedule(s) }),
     router: null,
     lastFind: Number.NEGATIVE_INFINITY,
     home: null,
@@ -541,12 +633,27 @@ export function homeSectionsOver(deps: HomeSectionsDeps): HomeSections {
       const home = homeNow(s);
       return home ? homeBlocksOf(home.column) : NO_BLOCKS;
     },
+    setHidden(block: keyof HomeBlocks, hidden: boolean) {
+      if (!s.stopped && s.hiding.set(block, hidden)) schedule(s);
+    },
+    hiding: (block: keyof HomeBlocks) => s.hiding.state(block),
     stopNear(element: Element, side: "above" | "below") {
       const home = homeNow(s);
       return home && homeStopNear(home, element, side);
     },
+    cardSizes: () => cardSizesOf(s),
+    subscribeCardSizes(listener: (sizes: HomeCardSizes | null) => void) {
+      forgetGone(s);
+      const leave = s.cards.subscribe(listener);
+      schedule(s);
+      return () => {
+        leave();
+        schedule(s);
+      };
+    },
     stop() {
       s.stopped = true;
+      s.cards.stop();
       s.listeners.clear();
       s.wanted.clear();
       rest(s);
