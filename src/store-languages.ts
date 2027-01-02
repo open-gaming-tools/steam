@@ -109,10 +109,9 @@ export interface StoreLanguages {
   /**
    * Goes to the network: has the client ask Steam's store for the apps' languages. The one call
    * here that does, so make it only where your user lets you go online. It asks for the apps the
-   * reader has no table for, up to 30 at a time, one group after another and no more than one a
-   * second; an app another call already asked for is not asked for twice. It settles once every
-   * app was asked for and never rejects. When an ask fails every call ends, and the apps
-   * without a table stay `unknown`.
+   * reader has no table for; an app another call already asked for is not asked for twice. It
+   * settles once every app was asked for and never rejects. When an ask fails every call ends, and
+   * the apps without a table stay `unknown`.
    */
   requestOverNetwork(
     appIds: readonly number[],

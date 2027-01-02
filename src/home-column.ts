@@ -221,13 +221,22 @@ export function homePointOf(home: HomeColumn, place: HomePlace): SectionPoint | 
 // How deep the column's navigation is read, and how many of its nodes.
 const STOP_DEPTH = 40;
 
-// The nodes of the navigation with no node below them.
-function leavesOf(node: unknown, depth = 0): Element[] {
-  const below = itemsOf(memberOf(node, "m_rgChildren"));
+const elementOf = (node: unknown): Element | null => {
   const element = memberOf(node, "m_element");
-  if (below.length === 0) return isElementNode(element) ? [element] : [];
-  return depth < STOP_DEPTH ? below.flatMap((one) => leavesOf(one, depth + 1)) : [];
+  return isElementNode(element) ? element : null;
+};
+
+// The nodes of the navigation with no node below them.
+function leafNodesOf(node: unknown, depth = 0): unknown[] {
+  const below = itemsOf(memberOf(node, "m_rgChildren"));
+  if (below.length === 0) return [node];
+  return depth < STOP_DEPTH ? below.flatMap((one) => leafNodesOf(one, depth + 1)) : [];
 }
+
+const leavesOf = (node: unknown): Element[] =>
+  leafNodesOf(node)
+    .map(elementOf)
+    .filter((element) => element !== null);
 
 // A stop is drawn, and the controller can focus it.
 function isStop(element: Element): boolean {
@@ -241,6 +250,24 @@ const isOn = (side: number, one: Element, other: Element): boolean =>
 const apart = (from: number, to: number, start: number, end: number): number =>
   Math.max(0, start - to, from - end);
 
+const inPageOrder = (one: Element, other: Element): number =>
+  (one.compareDocumentPosition(other) & 4) !== 0 ? -1 : 1;
+
+const stopsOf = (home: HomeColumn): Element[] => leavesOf(home.navigation.value).filter(isStop);
+
+function nearestTo(element: Element, stops: readonly Element[], above: boolean): Element | null {
+  const at = element.getBoundingClientRect();
+  const far = (stop: Element): readonly [number, number] => {
+    const box = stop.getBoundingClientRect();
+    const down = above ? at.top - box.bottom : box.top - at.bottom;
+    return [Math.abs(down), apart(at.left, at.left, box.left, box.right)];
+  };
+  const [nearest] = stops
+    .map((stop) => ({ stop, far: far(stop) }))
+    .sort((one, other) => one.far[0] - other.far[0] || one.far[1] - other.far[1]);
+  return nearest?.stop ?? null;
+}
+
 /**
  * The controller's stop nearest to an element of the column, among the ones before it in the page
  * (`above`) or after it (`below`): the least far from its edge, then the least far to its side.
@@ -253,16 +280,20 @@ export function homeStopNear(
   side: "above" | "below",
 ): Element | null {
   const above = side === "above";
-  const at = element.getBoundingClientRect();
-  const position = above ? 2 : 4;
-  const far = (stop: Element): readonly [number, number] => {
-    const box = stop.getBoundingClientRect();
-    const down = above ? at.top - box.bottom : box.top - at.bottom;
-    return [Math.abs(down), apart(at.left, at.left, box.left, box.right)];
-  };
-  const [nearest] = leavesOf(home.navigation.value)
-    .filter((stop) => isStop(stop) && isOn(position, element, stop))
-    .map((stop) => ({ stop, far: far(stop) }))
-    .sort((one, other) => one.far[0] - other.far[0] || one.far[1] - other.far[1]);
-  return nearest?.stop ?? null;
+  const stops = stopsOf(home).filter((stop) => isOn(above ? 2 : 4, element, stop));
+  return nearestTo(element, stops, above);
 }
+
+export const homeFirstStop = (home: HomeColumn): Element | null =>
+  stopsOf(home).sort(inPageOrder)[0] ?? null;
+
+export function homeStopPast(home: HomeColumn, block: Element, from: Element): Element | null {
+  const above = isOn(2, from, block);
+  const stops = stopsOf(home).filter((stop) => isOn(above ? 2 : 4, block, stop));
+  return nearestTo(from, stops, above);
+}
+
+export const homeNodeIn = (home: HomeColumn, block: Element): boolean =>
+  leafNodesOf(home.navigation.value).some(
+    (node) => block.contains(elementOf(node)) && callOf(node, "BHasFocus") === true,
+  );

@@ -1,10 +1,10 @@
 // Pages of the caller's own on the client's router, and frames around the client's own pages. A
 // page is a route element put first in the router's list, drawn with the caller's React inside a
-// boundary; a frame replaces the client's route element with one whose children are the page the
-// caller's call answers, and keeps the client's element in its mark to give it back. The keeper
-// puts both back when the client makes the list anew. Copies of the package read each other's
-// marks: a newer page at the same path takes it from an older one, and the frames of every copy at
-// one path are applied together, the one made last outermost.
+// boundary; a frame is a route element of its own put right before the client's, which stays as
+// it is, so whatever else changes the client's page or reads it finds it as if no frame were
+// there. The keeper puts both back when the client makes the list anew. Copies of the package read
+// each other's marks: a newer page at the same path takes it from an older one, and the frames of
+// every copy at one route are applied together, the one made last outermost.
 import { type Drawing, drawingOf } from "./client-drawing";
 import { memberOf, quietly } from "./client-reads";
 import {
@@ -22,7 +22,7 @@ import {
   slotsOf,
   takeOutWhere,
 } from "./client-router";
-import { isElement } from "./inspect";
+import { usingUpPageStray } from "./stray-press";
 
 /**
  * Where a page or a frame stands: waiting for the router or for the route it frames; in the
@@ -74,14 +74,19 @@ export interface ClientPagesReport {
 export interface ClientPages {
   /**
    * A page of yours at `path` (starts with one `/`, not a path the client has), drawn by `page`
-   * with the client's React. Never throws.
+   * with the client's React. The A that opens it does nothing in it: the first A is used up when it
+   * comes as the page shows, before any other button. Never throws.
    */
   page(path: string, page: () => unknown): ClientPage;
   /**
    * A frame around the page the client draws at `path`: `frame` gets that page and answers the one
    * to draw. The frames at one path, of every copy of the package, apply in the order they were
    * made, each getting the page the one before answered, so the frame made last is outermost.
-   * Never throws.
+   * The path matches the client's in any case, with or without a `/` at its end and with any name
+   * for a parameter; the last one may end in `?`, for a route that can do without it. `/shelf/:id?`
+   * and `/shelf/:id` are two routes: a frame at one answers `waiting` while the client has only the
+   * other. The client's route stays as it is, so what another program makes of its page is framed
+   * too, and stays once the frame is taken off. Never throws.
    */
   frame(path: string, frame: ClientPageFrame): ClientPage;
   /** Tells once after a task in which a page's state changed; answers the remover. */
@@ -117,12 +122,13 @@ export interface ClientPagesDeps
 export const CLIENT_PAGE_MARK = "clientPage";
 
 /**
- * The prop of a framed route element that carries the client's element and the frames applied.
+ * The prop of a frame's route element that carries the frames a copy has at that route.
  * @category Client pages
  */
 export const CLIENT_PAGE_FRAME_MARK = "clientPageFrame";
 
 const PAGE_KEY = "client-page:";
+const FRAME_KEY = "client-frame:";
 
 interface PageMark {
   readonly path: string;
@@ -131,13 +137,27 @@ interface PageMark {
 
 interface Layer {
   readonly rank: Rank;
+  readonly path: string;
   readonly frame: ClientPageFrame;
   readonly failed: () => void;
 }
 
 interface FrameMark {
-  readonly original: unknown;
+  readonly owner: object;
   readonly layers: readonly Layer[];
+}
+
+// The frames a copy has at one of the client's routes: the element they are drawn by, what it was
+// made from, and the page to draw.
+interface Framed {
+  readonly key: string;
+  readonly view: unknown;
+  list: unknown[];
+  route: unknown;
+  /** The client's page the element was given as its children. */
+  content: unknown;
+  made: readonly unknown[];
+  page: unknown;
 }
 
 interface EntryBase {
@@ -154,7 +174,7 @@ interface PageEntry extends EntryBase {
   readonly kind: "page";
   readonly page: () => unknown;
   readonly mark: PageMark;
-  built: { readonly type: unknown; readonly element: unknown } | null;
+  built: { readonly type: unknown; readonly turn: number; readonly element: unknown } | null;
 }
 
 interface FrameEntry extends EntryBase {
@@ -169,9 +189,13 @@ interface State {
   readonly drawing: Drawing | null;
   readonly entries: Entry[];
   readonly listeners: Set<() => void>;
-  readonly ours: WeakSet<Layer>;
+  /** Tells this copy's frames from those of others. */
+  readonly owner: object;
+  readonly framed: Map<string, Framed>;
   keeper: Keeper;
   seq: number;
+  /** How many frames of this copy are being called now. */
+  calls: number;
   told: string;
   telling: boolean;
 }
@@ -185,6 +209,10 @@ const PATH = /^\/$|^(\/[^/\s?#]+)+\/?$/;
  */
 export const isClientPath = (path: unknown): path is string =>
   typeof path === "string" && PATH.test(path);
+
+// A route of the client's may end in a parameter it can do without, such as `/shelf/:id?`.
+const isFramePath = (path: unknown): path is string =>
+  typeof path === "string" && isClientPath(path.replace(/(\/:\w+)\?(?=\/?$)/, "$1"));
 
 const segmentsOf = (path: string): string[] =>
   path
@@ -218,20 +246,17 @@ function pageMarkOf(element: unknown): PageMark | undefined {
 
 const isLayer = (value: unknown): boolean =>
   asRank(memberOf(value, "rank")) !== undefined &&
+  typeof memberOf(value, "path") === "string" &&
   typeof memberOf(value, "frame") === "function" &&
   typeof memberOf(value, "failed") === "function";
 
 function frameMarkOf(element: unknown): FrameMark | undefined {
   const mark = memberOf(memberOf(element, "props"), CLIENT_PAGE_FRAME_MARK);
   const layers = memberOf(mark, "layers");
-  return isElement(memberOf(mark, "original")) && Array.isArray(layers) && layers.every(isLayer)
+  return memberOf(mark, "owner") !== undefined && Array.isArray(layers) && layers.every(isLayer)
     ? (mark as FrameMark)
     : undefined;
 }
-
-// The paths of a route of the client's, read from its own element when a frame replaced it.
-const clientPathsOf = (element: unknown): string[] =>
-  pathsOf(frameMarkOf(element)?.original ?? element);
 
 function stateOf(e: Entry): ClientPageState {
   if (e.bad) return "bad-path";
@@ -242,7 +267,10 @@ function stateOf(e: Entry): ClientPageState {
 
 function countTypes(slots: readonly Slot[]): Map<unknown, number> {
   const counts = new Map<unknown, number>();
-  for (const slot of slots.filter((one) => pathsOf(one.element).length > 0)) {
+  const routes = slots.filter(
+    ({ element }) => pathsOf(element).length > 0 && !frameMarkOf(element),
+  );
+  for (const slot of routes) {
     const type = memberOf(slot.element, "type");
     counts.set(type, (counts.get(type) ?? 0) + 1);
   }
@@ -266,7 +294,7 @@ function routeTypeOf(slots: readonly Slot[]): unknown {
 function blocks(e: PageEntry, element: unknown): boolean {
   const mark = pageMarkOf(element);
   if (mark) return mark !== e.mark && mark.path === e.path && ranksAfter(mark.rank, e.mark.rank);
-  return clientPathsOf(element).some((theirs) => clashes(e.path, theirs));
+  return pathsOf(element).some((theirs) => clashes(e.path, theirs));
 }
 
 // A page goes first in the list, after the pages whose paths lie below its own, so that each page
@@ -280,30 +308,72 @@ function pageIndexIn(list: readonly unknown[], e: PageEntry): number {
   return index;
 }
 
-function pageElement(s: State, e: PageEntry, type: unknown): unknown {
-  const built = e.built;
-  if (built && built.type === type) return built.element;
+// The A that opened the page is not for the control the page then has the focus on.
+function guarding(s: State): (() => void) | undefined {
+  const shownIn = s.deps.main() ?? s.deps.document;
+  return shownIn ? usingUpPageStray(shownIn, s.deps.clock) : undefined;
+}
+
+// What a path shows, for every reader that draws with the same React: a page that takes the place of
+// one on screen is drawn by the same boundary, which once it failed draws nothing more.
+interface Stand {
+  /** Tells the boundary there from one drawn after it failed. */
+  turn: number;
+  /** Whether what is on screen failed. */
+  isFailed: boolean;
+}
+
+const STANDS = new WeakMap<Drawing, Map<string, Stand>>();
+
+function standAt(d: Drawing, path: string): Stand {
+  const stands = STANDS.get(d) ?? new Map<string, Stand>();
+  STANDS.set(d, stands);
+  const stand = stands.get(path) ?? { turn: 0, isFailed: false };
+  stands.set(path, stand);
+  return stand;
+}
+
+function boundaryAt(s: State, e: PageEntry, stand: Stand, turn: number): unknown {
   const d = s.drawing as Drawing;
-  const children = d.createElement(d.Boundary, {
+  // Nobody opened a page that takes the place of a failed one on screen.
+  let isOpened = !stand.isFailed;
+  return d.createElement(d.Boundary, {
+    key: turn,
     draw: () => d.createElement(e.page, {}),
     onMounted: () => {
       e.failed = false;
+      Object.assign(stand, { turn, isFailed: false });
       s.keeper.soon();
+      const guard = isOpened ? guarding(s) : undefined;
+      isOpened = true;
+      return guard;
     },
     onFailed: () => {
       e.failed = true;
+      Object.assign(stand, { turn, isFailed: true });
       s.keeper.soon();
     },
     // A page that leaves the tree may have left with the list the client made anew.
-    onUnmounted: () => s.keeper.soon(),
+    onUnmounted: () => {
+      stand.isFailed = false;
+      s.keeper.soon();
+    },
   });
+}
+
+function pageElement(s: State, e: PageEntry, type: unknown): unknown {
+  const d = s.drawing as Drawing;
+  const stand = standAt(d, e.path);
+  const turn = stand.isFailed ? stand.turn + 1 : stand.turn;
+  const built = e.built;
+  if (built && built.type === type && built.turn === turn) return built.element;
   const element = d.createElement(type, {
     key: `${PAGE_KEY}${e.path}`,
     path: e.path,
-    children,
+    children: boundaryAt(s, e, stand, turn),
     [CLIENT_PAGE_MARK]: e.mark,
   });
-  e.built = { type, element };
+  e.built = { type, turn, element };
   return element;
 }
 
@@ -324,8 +394,8 @@ function byRank(one: Layer, other: Layer): number {
   return ranksAfter(other.rank, one.rank) ? -1 : 0;
 }
 
-const sameLayers = (one: readonly Layer[], other: readonly Layer[]): boolean =>
-  one.length === other.length && one.every((layer, at) => layer === other[at]);
+const sameItems = (one: readonly unknown[], other: readonly unknown[]): boolean =>
+  one.length === other.length && one.every((item, at) => item === other[at]);
 
 // A new page is drawn inside a boundary that draws the page before it once it throws.
 function guarded(d: Drawing, layer: Layer, before: unknown, after: unknown): unknown {
@@ -336,81 +406,220 @@ function guarded(d: Drawing, layer: Layer, before: unknown, after: unknown): unk
   });
 }
 
-// The page a frame answers; null once it threw, which takes the frame off.
-function frameOnce(
-  d: Drawing,
-  layer: Layer,
-  page: unknown,
-  path: string,
-): { page: unknown } | null {
+// The page a frame answers; the page it got once it threw, which takes the frame off.
+function throughFrame(d: Drawing, page: unknown, layer: Layer): unknown {
   try {
-    const next = layer.frame(page, path);
-    return { page: next === undefined || next === page ? page : guarded(d, layer, page, next) };
+    const next = layer.frame(page, layer.path);
+    return next === undefined || next === page ? page : guarded(d, layer, page, next);
   } catch {
     quietly(layer.failed);
-    return null;
+    return page;
   }
 }
 
-const keyOf = (element: unknown): unknown => memberOf(element, "key") ?? undefined;
+const contentOf = (element: unknown): unknown => memberOf(memberOf(element, "props"), "children");
 
-// The client's page drawn through each frame in turn, with the frames that answered in its mark;
-// the client's element itself when none answered.
-function framed(d: Drawing, original: unknown, layers: readonly Layer[], path: string): unknown {
-  const kept: Layer[] = [];
-  const props = memberOf(original, "props") as Record<string, unknown>;
-  let page = props.children;
-  for (const layer of layers) {
-    const next = frameOnce(d, layer, page, path);
-    if (!next) continue;
-    page = next.page;
-    kept.push(layer);
-  }
-  if (kept.length === 0) return original;
-  return d.createElement(memberOf(original, "type"), {
-    ...props,
-    children: page,
-    key: keyOf(original),
-    [CLIENT_PAGE_FRAME_MARK]: Object.freeze({ original, layers: Object.freeze(kept) }),
-  });
-}
+// The same route, whoever spells its path: one whole text for the paths it answers to.
+const routeKeyOf = (element: unknown): string => Array.from(new Set(pathsOf(element))).join(" ");
+
+const looseOf = (path: string): string =>
+  segmentsOf(path)
+    .map((segment) => segment.replace(/^:\w+/, ":"))
+    .join("/");
+
+const isPageMarked = (element: unknown): boolean =>
+  pageMarkOf(element) !== undefined || frameMarkOf(element) !== undefined;
 
 // A route draws a page a frame can take when the page is its children.
-const drawsChildren = (element: unknown): boolean =>
-  memberOf(memberOf(frameMarkOf(element)?.original ?? element, "props"), "children") !== undefined;
+const clientRoutesIn = (list: unknown): Slot[] =>
+  (slotsOf(list) ?? []).filter(
+    ({ items, element }) =>
+      !isPageMarked(element) && contentOf(element) !== undefined && !Object.isFrozen(items),
+  );
 
-function frameSlot(held: HeldList, path: string): Slot | undefined {
-  return (slotsOf(held.list) ?? []).find(
-    (slot) =>
-      !pageMarkOf(slot.element) &&
-      clientPathsOf(slot.element).includes(path) &&
-      drawsChildren(slot.element) &&
-      !Object.isFrozen(slot.items),
+// The client's route at a path: spelled as asked, or else told apart by nothing but its spelling.
+function routeFor(routes: readonly Slot[], path: string): Slot | undefined {
+  const loose = looseOf(path);
+  return (
+    routes.find(({ element }) => pathsOf(element).includes(path)) ??
+    routes.find(({ element }) => pathsOf(element).some((theirs) => looseOf(theirs) === loose))
   );
 }
 
-function reframe(s: State, slot: Slot, frames: readonly FrameEntry[], path: string): boolean {
-  const mark = frameMarkOf(slot.element);
-  const original = mark ? mark.original : slot.element;
-  const before = mark ? mark.layers : [];
-  const others = before.filter((layer) => !s.ours.has(layer));
-  const own = frames.filter((e) => e.placed).map((e) => e.layer);
-  const layers = [...others, ...own].sort(byRank);
-  if (sameLayers(before, layers)) return false;
-  slot.items[slot.at] = framed(s.drawing as Drawing, original, layers, path);
+const routeAt = (list: unknown, key: string): Slot | undefined =>
+  clientRoutesIn(list).find(({ element }) => routeKeyOf(element) === key);
+
+const framesAt = (list: unknown, key: string): Slot[] =>
+  (slotsOf(list) ?? []).filter(
+    ({ element }) => frameMarkOf(element) !== undefined && routeKeyOf(element) === key,
+  );
+
+// The frames of those elements and the ones given, the one made last at the end.
+const layersOf = (frames: readonly Slot[], own: readonly Layer[] = []): readonly Layer[] =>
+  [...frames.flatMap(({ element }) => frameMarkOf(element)?.layers ?? []), ...own].sort(byRank);
+
+// Another program may put another page in the route, or change the page's own element.
+const partsOf = (page: unknown): unknown[] =>
+  [page].flat().flatMap((one) => [one, memberOf(one, "type"), memberOf(one, "props")]);
+
+// All the page drawn depends on, to compare with what it was made from.
+const madeFrom = (route: unknown, content: unknown, layers: readonly Layer[]): unknown[] => [
+  route,
+  ...partsOf(content),
+  ...layers,
+];
+
+// Makes the page again when what it was made from changed; answers whether it did.
+function makePage(
+  s: State,
+  f: Framed,
+  route: unknown,
+  content: unknown,
+  layers: readonly Layer[],
+): boolean {
+  const made = madeFrom(route, content, layers);
+  if (sameItems(f.made, made)) return false;
+  const d = s.drawing as Drawing;
+  const page = layers.reduce((before, layer) => throughFrame(d, before, layer), content);
+  Object.assign(f, { route, made, page });
   return true;
 }
 
-function applyFrames(s: State, held: HeldList, path: string): boolean {
-  const frames = s.entries.filter(
-    (e): e is FrameEntry => e.kind === "frame" && e.path === path && isLive(e),
+// Another program may have changed the route, or the frame's own element, since it was placed.
+// The page is drawn as it is now; answers whether the list is behind it.
+function catchUp(s: State, f: Framed, given: unknown): boolean {
+  const route = routeAt(f.list, f.key)?.element;
+  if (!route) return true;
+  const isGiven = given !== f.content;
+  const layers = layersOf(framesAt(f.list, f.key));
+  return makePage(s, f, route, isGiven ? given : contentOf(route), layers) || isGiven;
+}
+
+// Draws the client's route with the framed page in it, as the router would have drawn the route.
+function framedRoute(s: State, key: string): Framed {
+  const f = {
+    key,
+    list: [],
+    route: null,
+    content: null,
+    made: [],
+    page: null,
+  } as unknown as Framed;
+  const view = (given: object) => {
+    if (catchUp(s, f, memberOf(given, "children"))) s.keeper.soon();
+    const props = { ...given, ...(memberOf(f.route, "props") as object), children: f.page };
+    const d = s.drawing as Drawing;
+    // The route may leave with the window it was drawn in, which then tells nothing more.
+    const leaving = { key: "leaving", draw: () => null, onUnmounted: () => s.keeper.soon() };
+    return [
+      d.createElement(memberOf(f.route, "type"), { ...props, key: "route" }),
+      d.createElement(d.Boundary, leaving),
+    ];
+  };
+  return Object.assign(f, { view });
+}
+
+// Its path is a list, so that a program that looks for the client's route by its path finds the
+// client's own element, and its children are the client's page.
+function frameElement(s: State, f: Framed, own: readonly Layer[]): unknown {
+  const paths = pathsOf(f.route);
+  return (s.drawing as Drawing).createElement(f.view, {
+    ...(memberOf(f.route, "props") as object),
+    key: `${FRAME_KEY}${s.deps.tie}:${f.key}`,
+    path: [...paths, paths[0]],
+    [CLIENT_PAGE_MARK]: Object.freeze({ path: paths[0], rank: own[0].rank }),
+    [CLIENT_PAGE_FRAME_MARK]: Object.freeze({ owner: s.owner, layers: Object.freeze(own) }),
+  });
+}
+
+const isOwn = (s: State, element: unknown): boolean => frameMarkOf(element)?.owner === s.owner;
+
+function setContent(d: Drawing, { items, at, element }: Slot, children: unknown): void {
+  const props = memberOf(element, "props") as Record<string, unknown>;
+  if (!Object.isFrozen(props)) props.children = children;
+  else {
+    const key = memberOf(element, "key") ?? undefined;
+    items[at] = d.createElement(memberOf(element, "type"), { ...props, key, children });
+  }
+}
+
+// What another program put in a frame's element was meant for the client's route.
+function passOn(s: State, list: unknown[], f: Framed): void {
+  const mine = framesAt(list, f.key).find(({ element }) => isOwn(s, element));
+  const route = routeAt(list, f.key);
+  const content = contentOf(mine?.element);
+  if (!route || content === undefined || content === f.content) return;
+  setContent(s.drawing as Drawing, route, content);
+}
+
+// The frames to draw, by the route they frame.
+function wantedFrames(s: State, list: unknown[]): Map<string, Layer[]> {
+  const routes = clientRoutesIn(list);
+  const wanted = new Map<string, Layer[]>();
+  const want = (e: FrameEntry) => {
+    const route = routeFor(routes, e.path);
+    e.placed = route !== undefined;
+    if (!route) return;
+    const key = routeKeyOf(route.element);
+    wanted.set(key, [...(wanted.get(key) ?? []), e.layer]);
+  };
+  s.entries.filter((e): e is FrameEntry => e.kind === "frame" && isWanted(e)).forEach(want);
+  return wanted;
+}
+
+function framedFor(s: State, key: string): Framed {
+  const f = s.framed.get(key) ?? framedRoute(s, key);
+  s.framed.set(key, f);
+  return f;
+}
+
+const isBefore = (one: Slot, route: Slot): boolean =>
+  one.items === route.items && one.at < route.at;
+
+// Put in place of the one it was drawn by before, or else before those of the other copies.
+function putFrame(s: State, f: Framed, own: readonly Layer[]): void {
+  const before = framesAt(f.list, f.key).find((one) => isOwn(s, one.element));
+  takeOutWhere(f.list, (element) => isOwn(s, element) && routeKeyOf(element) === f.key);
+  const route = routeAt(f.list, f.key) as Slot;
+  const others = framesAt(f.list, f.key).filter((one) => isBefore(one, route));
+  const first = [...others, route][0].at;
+  const at = before?.items === route.items ? Math.min(before.at, route.at) : first;
+  route.items.splice(at, 0, frameElement(s, f, own));
+}
+
+function placeFrames(s: State, list: unknown[], key: string, own: readonly Layer[]): boolean {
+  const route = routeAt(list, key) as Slot;
+  const frames = framesAt(list, key);
+  const isMine = (one: Slot) => isOwn(s, one.element);
+  const layers = layersOf(
+    frames.filter((one) => !isMine(one)),
+    own,
   );
-  const slot = frameSlot(held, path);
-  for (const e of frames) e.placed = slot !== undefined && !e.removed && !e.failed;
-  return slot ? reframe(s, slot, frames, path) : false;
+  const f = framedFor(s, key);
+  const content = contentOf(route.element);
+  const isPlaced =
+    f.list === list &&
+    f.content === content &&
+    frames.some((one) => isMine(one) && isBefore(one, route));
+  if (!makePage(s, f, route.element, content, layers) && isPlaced) return false;
+  Object.assign(f, { list, content });
+  putFrame(s, f, own);
+  return true;
+}
+
+function applyFrames(s: State, { list }: HeldList): boolean {
+  for (const f of s.framed.values()) passOn(s, list, f);
+  const wanted = wantedFrames(s, list);
+  const isLeft = (element: unknown) => isOwn(s, element) && !wanted.has(routeKeyOf(element));
+  const left = takeOutWhere(list, isLeft);
+  for (const key of Array.from(s.framed.keys())) if (!wanted.has(key)) s.framed.delete(key);
+  const placed = Array.from(wanted, ([key, own]) => placeFrames(s, list, key, own));
+  return left || placed.includes(true);
 }
 
 const isLive = (e: Entry): boolean => !e.bad && !e.inert;
+
+const isWanted = (e: Entry): boolean => isLive(e) && !e.removed && !e.failed;
 
 function purge(s: State): void {
   const kept = s.entries.filter((e) => !e.removed);
@@ -434,13 +643,10 @@ function tellChanges(s: State): void {
 }
 
 function placeAll(s: State, held: HeldList): boolean {
-  const live = s.entries.filter(isLive);
-  const pages = live
-    .filter((e): e is PageEntry => e.kind === "page")
+  const pages = s.entries
+    .filter((e): e is PageEntry => e.kind === "page" && isLive(e))
     .map((e) => applyPage(s, held, e));
-  const paths = new Set(live.filter((e) => e.kind === "frame").map((e) => e.path));
-  const frames = Array.from(paths, (path) => applyFrames(s, held, path));
-  return [...pages, ...frames].includes(true);
+  return [...pages, applyFrames(s, held)].includes(true);
 }
 
 function apply(s: State, held: HeldList | null): boolean {
@@ -451,7 +657,18 @@ function apply(s: State, held: HeldList | null): boolean {
   return changed;
 }
 
-const attempt = (s: State): void => quietly(() => s.keeper.settle());
+// What a frame asks for while it is called is settled after the call.
+const attempt = (s: State): void =>
+  quietly(() => (s.calls > 0 ? s.keeper.soon() : s.keeper.settle()));
+
+function called(s: State, call: ClientPageFrame, page: unknown, path: string): unknown {
+  s.calls++;
+  try {
+    return call(page, path);
+  } finally {
+    s.calls--;
+  }
+}
 
 function remove(s: State, e: Entry): void {
   if (e.removed || !s.entries.includes(e)) return;
@@ -477,11 +694,11 @@ function enter(s: State, e: Entry): ClientPage {
 const nextRank = (s: State): Rank =>
   Object.freeze({ at: s.deps.clock(), tie: s.deps.tie, seq: s.seq++ });
 
-function baseOf(s: State, path: unknown, call: unknown): EntryBase {
+function baseOf(s: State, path: unknown, call: unknown, isPath = isClientPath): EntryBase {
   const inert = !s.drawing || typeof call !== "function";
   return {
     path: String(path),
-    bad: !isClientPath(path),
+    bad: !isPath(path),
     inert,
     placed: false,
     taken: false,
@@ -497,17 +714,17 @@ function page(s: State, path: string, draw: () => unknown): ClientPage {
 }
 
 function frame(s: State, path: string, call: ClientPageFrame): ClientPage {
-  const base = baseOf(s, path, call);
+  const base = baseOf(s, path, call, isFramePath);
   const e = { ...base, kind: "frame" } as FrameEntry;
   const layer: Layer = Object.freeze({
     rank: nextRank(s),
-    frame: call,
+    path: base.path,
+    frame: (before: unknown, at: string) => called(s, call, before, at),
     failed: () => {
       e.failed = true;
       s.keeper.soon();
     },
   });
-  s.ours.add(layer);
   return enter(s, Object.assign(e, { layer }));
 }
 
@@ -537,8 +754,10 @@ export function clientPagesOver(deps: ClientPagesDeps): ClientPages {
     drawing: drawingOf(deps.react),
     entries: [],
     listeners: new Set(),
-    ours: new WeakSet(),
+    owner: Object.freeze({}),
+    framed: new Map(),
     seq: 0,
+    calls: 0,
     told: "",
     telling: false,
   } as unknown as State;

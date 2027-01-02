@@ -6,6 +6,7 @@ import type {
   ClientUi,
   CollectionEditor,
   QuickAccessSections,
+  QuickAccessSides,
   QuickAccessTab,
 } from "@open-gaming-tools/steam";
 import type { FC, ReactNode } from "react";
@@ -25,6 +26,7 @@ declare global {
   const button: HTMLElement;
   const element: HTMLElement;
   const field: HTMLInputElement;
+  const layer: HTMLElement;
   const panel: HTMLElement;
   const row: HTMLElement;
   const appIds: readonly number[];
@@ -41,10 +43,12 @@ declare global {
   function setTyping(typing: boolean): void;
   function tell(text: string): void;
 
+  const card: HTMLElement;
   const client: ClientUi;
   const editor: CollectionEditor;
   const lifecycle: AppLifecycle;
   const places: ClientPlaces;
   const sections: QuickAccessSections;
+  const sides: QuickAccessSides;
   const tab: QuickAccessTab;
 }

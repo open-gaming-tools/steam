@@ -63,6 +63,39 @@ export function containerRecordOf(node: Node): unknown {
   return null;
 }
 
+const LINE_LIMIT = 1_024;
+
+function lineToTop(record: unknown): RecordLike[] {
+  const line: RecordLike[] = [];
+  for (let at = asRecord(record); at && line.length < LINE_LIMIT; at = asRecord(at.return))
+    line.push(at);
+  return line;
+}
+
+function committedChild(parent: RecordLike, either: RecordLike): RecordLike | null {
+  if (!asRecord(either.alternate)) return either;
+  let child = asRecord(parent.child);
+  while (child && child !== either && child.alternate !== either) child = asRecord(child.sibling);
+  return child;
+}
+
+// A `return` may lead to either record of a pair; only the way down tells the committed one.
+export function committedLine(record: unknown): readonly RecordLike[] {
+  const line = lineToTop(record);
+  const top = line.pop();
+  const current = asRecord((asRecord(top?.stateNode) as FiberRootLike | null)?.current);
+  if (!top || !current || (current !== top && current.alternate !== top)) return [];
+  const committed = [current];
+  let parent = current;
+  for (const either of line.reverse()) {
+    const child = committedChild(parent, either);
+    if (!child) return [];
+    committed.push(child);
+    parent = child;
+  }
+  return committed.reverse();
+}
+
 const CONTAINER_SCAN = 2_000;
 
 /**

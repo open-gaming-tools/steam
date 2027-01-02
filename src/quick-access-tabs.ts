@@ -4,7 +4,7 @@
 // own. Reads only, each when called.
 import type { CriteriaRecord } from "./criteria";
 import { isElementNode, reactMarker, readProperty } from "./inspect";
-import { hookStates, recordOf, walk } from "./tree";
+import { committedLine, hookStates, recordOf, walk } from "./tree";
 import { PANEL_LIST_INPUTS, PANEL_ROOT_RECORD, committedRoot } from "./quick-access";
 import { memoizedListOf } from "./mounted";
 
@@ -301,11 +301,9 @@ export const contextsAbove = (element: Element): readonly QuickAccessContext[] =
 /** The contexts provided at a record or above it, the nearest first. */
 export function contextsAboveRecord(from: unknown): readonly QuickAccessContext[] {
   const found = new Map<object, QuickAccessContext>();
-  let record = from;
-  for (let up = 0; record && up < CONTEXTS_DEPTH; up++) {
+  for (const record of committedLine(from).slice(0, CONTEXTS_DEPTH)) {
     const provided = providedBy(record);
     if (provided && !found.has(provided.context)) found.set(provided.context, provided);
-    record = memberOf(record, "return");
   }
   return [...found.values()];
 }

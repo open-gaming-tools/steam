@@ -13,8 +13,8 @@ export interface BoundaryProps {
   readonly draw: () => unknown;
   /** What it draws once what `draw` gave threw; nothing by default. */
   readonly fallback?: unknown;
-  /** Told once it mounted without an error. */
-  readonly onMounted?: () => void;
+  /** Told once it mounted without an error; a function it answers is called as that one leaves. */
+  readonly onMounted?: () => unknown;
   /** Told of the error it caught. */
   readonly onFailed?: () => void;
   /** Told as it leaves the tree. */
@@ -46,6 +46,8 @@ const tell = (call: (() => void) | undefined): void => {
 
 function boundaryOver(Component: ComponentBase): ComponentBase {
   return class Boundary extends Component {
+    // The props may be another piece's by the time it leaves.
+    #leave: unknown;
     static getDerivedStateFromError() {
       return { failed: true };
     }
@@ -54,12 +56,21 @@ function boundaryOver(Component: ComponentBase): ComponentBase {
       this.state = { failed: false };
     }
     componentDidMount() {
-      if (!this.state.failed) tell(this.props.onMounted);
+      if (!this.state.failed)
+        quietly(() => {
+          this.#leave = this.props.onMounted?.();
+        });
+    }
+    #left() {
+      if (typeof this.#leave === "function") quietly(this.#leave as () => void);
+      this.#leave = undefined;
     }
     componentDidCatch() {
+      this.#left();
       tell(this.props.onFailed);
     }
     componentWillUnmount() {
+      this.#left();
       tell(this.props.onUnmounted);
     }
     render() {

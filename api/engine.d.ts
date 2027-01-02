@@ -41,6 +41,14 @@ interface AppAchievementProgress {
     readonly min: number;
     readonly max: number;
 }
+type AppAchievementsRead = {
+    readonly state: "read";
+    readonly achievements: readonly AppAchievement[];
+} | {
+    readonly state: "none";
+} | {
+    readonly state: "unread";
+};
 type AppArt = Readonly<Record<ArtKind, readonly string[]>>;
 interface AppArtDeps {
     readonly overview: (appId: number) => AppOverview | undefined;
@@ -102,6 +110,32 @@ interface AppDetailsStore {
     requestDescriptions(appId: number): Promise<void>;
     report(): AppDetailsReport;
 }
+interface AppFront {
+    offered(): boolean;
+    check(appId: number): AppFrontCheck;
+    bring(appId: number): Promise<AppFrontAnswer>;
+}
+type AppFrontAnswer = {
+    readonly ok: true;
+} | {
+    readonly ok: false;
+    readonly reason: AppFrontRefusal;
+};
+type AppFrontCheck = {
+    readonly ok: true;
+} | {
+    readonly ok: false;
+    readonly reason: AppFrontMiss;
+};
+interface AppFrontDeps {
+    readonly global: object;
+    readonly isGameMode: () => boolean;
+    readonly scope: Pick<ClientScope, "now">;
+    readonly after?: (ms: number, task: () => void) => () => void;
+}
+type AppFrontMiss = "not-game-mode" | "not-offered" | "not-running" | "several-running" | "shortcut" | "closing" | "not-ready" | "several-windows";
+declare function appFrontOver(deps: AppFrontDeps): AppFront;
+type AppFrontRefusal = AppFrontMiss | "refused" | "not-in-front";
 declare function appIdOf(value: unknown): number | undefined;
 interface AppLanguages {
     languages(appId: number): readonly string[] | undefined;
@@ -174,9 +208,10 @@ interface AppStore {
     tagName(tag: number): string | undefined;
     libraryTags(): LibraryTags | undefined;
     achievements(appId: number): Promise<readonly AppAchievement[] | undefined>;
+    achievementsRead(appId: number): Promise<AppAchievementsRead>;
     isPrivate(appId: number): boolean | undefined;
     subscribe(listener: () => void, registered?: () => void): () => void;
-    subscribeUnlocks(listener: () => void): () => void;
+    subscribeUnlocks(listener: (appId?: number) => void): () => void;
     report(): AppStoreReport;
 }
 interface AppStoreDeps {
@@ -226,7 +261,7 @@ interface BatteryStateReport {
 interface BoundaryProps {
     readonly draw: () => unknown;
     readonly fallback?: unknown;
-    readonly onMounted?: () => void;
+    readonly onMounted?: () => unknown;
     readonly onFailed?: () => void;
     readonly onUnmounted?: () => void;
 }
@@ -344,6 +379,10 @@ interface ClientFocusLook {
     readonly ring?: string;
     readonly thumbBorder?: string;
 }
+interface ClientFocusRingLook {
+    readonly color?: string;
+    readonly width: string;
+}
 interface ClientLocale {
     language(): string | undefined;
     timeZone(): string | undefined;
@@ -376,6 +415,7 @@ interface ClientLook {
     readonly button?: ClientButtonLook;
     readonly toggle?: ClientToggleLook;
     readonly focus?: ClientFocusLook;
+    readonly focusRing?: ClientFocusRingLook;
     readonly newBadge?: ClientNewBadgeLook;
 }
 interface ClientLookDeps {
@@ -1049,6 +1089,7 @@ declare function firstHostNode(record: unknown, limit: number): Node | null;
 declare function focusAppRoot(global: object): void;
 declare function focusNodeOf(element: Element): object | null;
 declare function followDocument(document: Document, changed: () => void): () => void;
+declare const followMenu: (document: Document, changed: () => void) => (() => void);
 declare function followSpace(box: Element, panel: Document, changed: () => void): () => void;
 declare function followStylesheets(document: Document, changed: () => void): () => void;
 interface Friend {
@@ -1104,6 +1145,13 @@ interface GameMenu {
     readonly initialItem: Readonly<Record<string, unknown>>;
     topLevelOf(output: unknown): MenuList | null;
 }
+type GameMenuCheck = {
+    readonly ok: true;
+} | {
+    readonly ok: false;
+    readonly reason: GameMenuMiss;
+};
+type GameMenuMiss = "no-menu-yet" | "not-offered" | "unknown-app" | "detached" | "other-window" | "side-menu-open" | "hidden" | "not-focused" | "no-manager";
 interface GameMenuNotice {
     subscribe(listener: () => void): () => void;
     report(): GameMenuNoticeReport;
@@ -1117,11 +1165,32 @@ interface GameMenuNoticeReport {
     readonly manager: boolean;
     readonly listening: boolean;
 }
+interface GameMenuOpener {
+    offered(): boolean;
+    check(appId: number, anchor: Element): GameMenuCheck;
+    open(appId: number, anchor: Element, onClosed?: () => void): GameMenuOpening;
+    subscribe(listener: () => void): () => void;
+}
+interface GameMenuOpenerDeps {
+    readonly global: object;
+    readonly react: unknown;
+    readonly places: Pick<ClientPlaces, "gameMenu" | "read" | "subscribe">;
+    readonly notice: Pick<GameMenuNotice, "subscribe">;
+}
+declare function gameMenuOpenerOver(deps: GameMenuOpenerDeps): GameMenuOpener;
+type GameMenuOpening = {
+    readonly ok: true;
+    readonly close: () => void;
+} | {
+    readonly ok: false;
+    readonly reason: GameMenuRefusal;
+};
 interface GameMenuProps {
     readonly overview: string;
     readonly appId: string;
     readonly apps: string;
 }
+type GameMenuRefusal = GameMenuMiss | "refused";
 interface GroupResult {
     readonly passed: readonly string[];
     readonly failed: readonly string[];
@@ -1142,6 +1211,31 @@ interface HomeBlocks {
     readonly tabs: Element | null;
 }
 declare function homeBlocksOf(column: Element): HomeBlocks;
+type HomeBlockState = "shown" | "hidden" | HomeSectionMiss;
+interface HomeCards {
+    sizes(): HomeCardSizes | null;
+    read(recents: Element | null): void;
+    follow(recents: Element | null): void;
+    rest(): void;
+    heard(): boolean;
+    subscribe(listener: (sizes: HomeCardSizes | null) => void): () => void;
+    stop(): void;
+}
+interface HomeCardsDeps {
+    readonly after: (ms: number, task: () => void) => () => void;
+    readonly changed: () => void;
+}
+interface HomeCardSize {
+    readonly width: number;
+    readonly height: number;
+}
+interface HomeCardSizes {
+    readonly portrait: HomeCardSize;
+    readonly wide: HomeCardSize | null;
+    readonly gap: number;
+}
+declare function homeCardSizesIn(recents: Element | null): HomeCardSizes | null;
+declare function homeCardsOver({ after, changed }: HomeCardsDeps): HomeCards;
 interface HomeColumn {
     readonly column: Element;
     readonly navigation: QuickAccessNavigation;
@@ -1159,7 +1253,11 @@ interface HomeSections {
     subscribe(listener: () => void): () => void;
     draw(place: HomePlace, node: unknown, options?: HomeSectionOptions): void;
     blocks(): HomeBlocks;
+    setHidden(block: keyof HomeBlocks, hidden: boolean): void;
+    hiding(block: keyof HomeBlocks): HomeBlockState;
     stopNear(element: Element, side: "above" | "below"): Element | null;
+    cardSizes(): HomeCardSizes | null;
+    subscribeCardSizes(listener: (sizes: HomeCardSizes | null) => void): () => void;
     stop(): void;
 }
 interface HomeSectionsDeps {
@@ -1383,6 +1481,11 @@ declare function mountedRecords(index: MountedIndex): Candidate[];
 declare function mountedTypes(index: MountedIndex): Candidate[];
 declare const mountRootAbove: (router: HeldList) => HeldList | null;
 declare function mountRootsAbove(router: HeldList): HeldList[];
+interface NamedRoamingKeysDeps {
+    readonly global: object;
+    readonly names: readonly string[];
+}
+declare function namedRoamingKeysOver({ global, names }: NamedRoamingKeysDeps): RoamingKeys;
 declare const NATIVE_TOASTER: Readonly<{
     waitingMax: 5;
     retryMs: 1000;
@@ -1650,10 +1753,50 @@ interface QuickAccessMeasure {
         readonly height: number;
     };
 }
+interface QuickAccessMenuRoot {
+    readonly element: Element;
+    readonly navigation: QuickAccessNavigation;
+    readonly contexts: readonly Provided[];
+}
+declare function quickAccessMenuRootOf(page: Document): QuickAccessMenuRoot | null;
 interface QuickAccessNavigation {
     readonly context: object;
     readonly value: object;
 }
+type QuickAccessOpening = {
+    readonly ok: true;
+    readonly wasOpen: boolean;
+} | {
+    readonly ok: false;
+    readonly reason: QuickAccessOpeningRefusal;
+};
+type QuickAccessOpeningRefusal = "no-window" | "not-offered" | "other-menu" | "closing" | "refused" | "not-opened";
+type QuickAccessSide = "left" | "right";
+interface QuickAccessSideArea {
+    readonly element: Element;
+    readonly node: unknown;
+}
+interface QuickAccessSideChange {
+    readonly side: QuickAccessSide;
+    readonly state: QuickAccessSideState;
+}
+interface QuickAccessSides {
+    draw(side: QuickAccessSide, area: QuickAccessSideArea | null): void;
+    enter(side: QuickAccessSide): boolean;
+    back(): boolean;
+    state(side: QuickAccessSide): QuickAccessSideState;
+    subscribe(listener: (change: QuickAccessSideChange) => void): () => void;
+    subscribeAsks(listener: (side: QuickAccessSide) => void): () => void;
+    stop(): void;
+}
+interface QuickAccessSidesDeps {
+    readonly places: ClientPlaces;
+    readonly react: unknown;
+    readonly root: (element: Element) => unknown;
+    readonly focus: Pick<NativeFocus, "focus">;
+    readonly follow: (document: Document, changed: () => void) => () => void;
+}
+type QuickAccessSideState = "off" | "closed" | "not-found" | "no-focus-target" | "ready";
 interface QuickAccessSpace {
     open(): SpaceOpening;
     area(): QuickAccessArea | null;
@@ -1963,6 +2106,22 @@ declare function resolveRecord(record: CriteriaRecord, results: readonly {
     groups: GroupResult;
 }[]): Outcome;
 declare const RETRIES = 8;
+interface RoamingKeys {
+    read(key: string): Promise<string | undefined>;
+    write(key: string, text: string): Promise<void>;
+    readonly remove: ((key: string) => Promise<void>) | undefined;
+    report(): RoamingKeysReport;
+}
+interface RoamingKeysDeps {
+    readonly global: object;
+    readonly prefix: string;
+}
+declare const roamingKeysOver: ({ global, prefix }: RoamingKeysDeps) => RoamingKeys;
+interface RoamingKeysReport {
+    readonly read: boolean;
+    readonly write: boolean;
+    readonly remove: boolean;
+}
 interface RoamingStorage {
     read(key: string): Promise<string | undefined>;
     report(): RoamingStorageReport;
@@ -2042,19 +2201,23 @@ declare function sideMenuDocuments(roots: readonly unknown[]): Map<SideMenu, Doc
 interface SideMenus {
     open(): SideMenu | null | undefined;
     shown(menu: SideMenu): boolean | undefined;
+    openQuickAccess(): Promise<QuickAccessOpening>;
     subscribe(listener: () => void): () => void;
     report(): SideMenusReport;
 }
 interface SideMenusDeps {
     readonly global: object;
     readonly scope: ClientScope;
+    readonly after?: (ms: number, task: () => void) => () => void;
 }
 declare function sideMenusOver(deps: SideMenusDeps): SideMenus;
 interface SideMenusReport {
     readonly store: boolean;
     readonly windows: readonly SideMenu[];
     readonly listening: boolean;
+    readonly opensQuickAccess: boolean;
 }
+declare function sidesOver(deps: QuickAccessSidesDeps): QuickAccessSides;
 interface SignedInUser {
     readonly steamId: string;
     readonly countryCode?: string;
@@ -2309,6 +2472,7 @@ export {
   AccountStoreDeps,
   AppArtDeps,
   AppDetailsDeps,
+  AppFrontDeps,
   AppLanguagesDeps,
   AppStoreDeps,
   BatteryDeps,
@@ -2366,12 +2530,15 @@ export {
   GAME_MENU_PROPS,
   GAME_MENU_RECORD,
   GameMenuNoticeDeps,
+  GameMenuOpenerDeps,
   GameMenuProps,
   GroupResult,
   HOME_PATH,
   HOME_PLACES,
   HOME_SECTION_MARK,
   HeldList,
+  HomeCards,
+  HomeCardsDeps,
   HomeColumn,
   HomeSectionsDeps,
   IdleTimer,
@@ -2385,6 +2552,7 @@ export {
   MenuParts,
   MountedIndex,
   NATIVE_TOASTER,
+  NamedRoamingKeysDeps,
   NativeFocusDeps,
   NativeToasterDeps,
   NativeToastsDeps,
@@ -2405,6 +2573,8 @@ export {
   QUICK_ACCESS_TABS_RECORD,
   QUICK_ACCESS_TAB_KEYS,
   QUICK_ACCESS_TAB_MARK,
+  QuickAccessMenuRoot,
+  QuickAccessSidesDeps,
   QuickAccessSpaceDeps,
   QuickAccessTabDeps,
   READ_ALONE,
@@ -2421,6 +2591,7 @@ export {
   ReliedMember,
   Resolution,
   ResolveOptions,
+  RoamingKeysDeps,
   RoamingStorageDeps,
   RootContainer,
   RouterSearch,
@@ -2454,6 +2625,7 @@ export {
   appDescriptionsOf,
   appDetailsOf,
   appDetailsOver,
+  appFrontOver,
   appIdOf,
   appLanguagesOf,
   appLanguagesOver,
@@ -2518,6 +2690,7 @@ export {
   focusAppRoot,
   focusNodeOf,
   followDocument,
+  followMenu,
   followSpace,
   followStylesheets,
   friendGroupOf,
@@ -2525,10 +2698,13 @@ export {
   friendStoreOver,
   functionMarkers,
   gameMenuNoticeOver,
+  gameMenuOpenerOver,
   hasAlternate,
   holdsKeys,
   homeAgain,
   homeBlocksOf,
+  homeCardSizesIn,
+  homeCardsOver,
   homeColumnAt,
   homeColumnIn,
   homePointOf,
@@ -2569,6 +2745,7 @@ export {
   mountedCount,
   mountedRecords,
   mountedTypes,
+  namedRoamingKeysOver,
   nativeFocusOver,
   nativeToasterOver,
   nativeToastsOver,
@@ -2595,6 +2772,7 @@ export {
   portalContainerOf,
   propsOf,
   prototypesOf,
+  quickAccessMenuRootOf,
   quickAccessTabOver,
   reactMarker,
   readPanel,
@@ -2606,6 +2784,7 @@ export {
   renderPasses,
   renderSlot,
   resolveRecord,
+  roamingKeysOver,
   roamingStorageOver,
   rootCommitted,
   rootContainersOf,
@@ -2618,6 +2797,7 @@ export {
   shapeOf,
   sideMenuDocuments,
   sideMenusOver,
+  sidesOver,
   signedInUserOf,
   simulateRender,
   slideshowScreenshotsOf,

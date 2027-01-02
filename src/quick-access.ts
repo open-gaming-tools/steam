@@ -6,7 +6,7 @@ import { memberOf, offers } from "./client-reads";
 import type { CriteriaRecord, VerifiedBuild } from "./criteria";
 import { isElementNode, isNodeLike, kindOf } from "./inspect";
 import { propsOf } from "./mounted";
-import { firstHostNode, typesOf } from "./tree";
+import { committedLine, firstHostNode, typesOf } from "./tree";
 
 /**
  * The props the panel's root receives: whether it shows, whether it is wide, whether its header
@@ -55,9 +55,8 @@ export const PANEL_ROOT_RECORD = Object.freeze<CriteriaRecord>({
   fingerprint: "7cf74cca",
 });
 
-// How far up the root's chain the portal sits, and how many links reach the root of the tree.
+// How far up the root's chain the portal sits.
 const PORTAL_LINKS = 4;
-const TREE_DEPTH = 1_024;
 // The dimming layer's element, the first record above the portal that stands for an element, holds
 // the box as its childless child; the client places that child itself.
 const LAYER_LINKS = 4;
@@ -99,35 +98,12 @@ const isPortal = (record: RecordLike): boolean => {
   return record.return != null && isNodeLike(holder?.containerInfo);
 };
 
-const topOf = (record: RecordLike): RecordLike | null => {
-  let at = record;
-  for (let link = 0; link < TREE_DEPTH; link++) {
-    const up = asRecord(at.return);
-    if (!up) return at;
-    at = up;
-  }
-  return null;
-};
-
-// Whether a record's chain reaches the root record the tree's root currently names.
-function reachesCurrent(record: RecordLike): boolean {
-  const top = topOf(record);
-  const root = asRecord(top?.stateNode) as { current?: unknown } | null;
-  return top !== null && root !== null && root.current === top;
-}
-
-// Of a record and its pair, the one the committed tree holds.
-function committed(record: RecordLike): RecordLike | null {
-  const pair = [record, asRecord(record.alternate)];
-  return pair.find((candidate) => candidate !== null && reachesCurrent(candidate)) ?? null;
-}
-
 /**
  * The panel root's record the committed tree holds, or null.
  * @category Quick Access panel
  */
 export const committedRoot = (panelRoot: unknown): RecordLike | null =>
-  committed(asRecord(panelRoot) ?? {});
+  committedLine(panelRoot)[0] ?? null;
 
 /**
  * Whether the root's record, or its pair, is still in the committed tree.
@@ -157,36 +133,17 @@ export interface PanelChain {
   readonly host: Element | null;
 }
 
-// The portal a few records above the panel's root.
-function portalAbove(root: RecordLike): RecordLike | null {
-  let portal = asRecord(root.return);
-  for (let link = 0; portal && !isPortal(portal) && link < PORTAL_LINKS; link++)
-    portal = asRecord(portal.return);
-  return portal && isPortal(portal) ? portal : null;
-}
-
-// The records above a record, nearest first, at most `count` of them.
-function linksAbove(record: RecordLike, count: number): RecordLike[] {
-  const links: RecordLike[] = [];
-  let up: RecordLike | null = record;
-  for (let link = 0; up && link < count; link++) {
-    up = asRecord(up.return);
-    if (up) links.push(up);
-  }
-  return links;
-}
-
 /**
  * The root's committed record, `count` records above its portal and the panel's box.
  * @category Quick Access panel
  */
 export function panelChain(panelRoot: unknown, count: number): PanelChain | string {
-  const root = committedRoot(panelRoot);
+  const [root, ...above] = committedLine(panelRoot);
   const rootProps = root ? propsOf(root) : null;
-  if (!root || !rootProps) return "the panel's root is not in the committed tree";
-  const portal = portalAbove(root);
-  if (!portal) return "no portal above the panel's root";
-  const links = linksAbove(portal, Math.max(count, LAYER_LINKS));
+  if (!rootProps) return "the panel's root is not in the committed tree";
+  const portal = above.slice(0, PORTAL_LINKS + 1).findIndex(isPortal);
+  if (portal < 0) return "no portal above the panel's root";
+  const links = above.slice(portal + 1, portal + 1 + Math.max(count, LAYER_LINKS));
   return { rootProps, links, host: hostOf(links) };
 }
 

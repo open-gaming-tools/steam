@@ -14,6 +14,7 @@ export {
 } from "./app-details";
 export { appIdOf, isAppId } from "./app-id";
 export { type AppLanguagesDeps, appLanguagesOf, appLanguagesOver } from "./app-languages";
+export { type AppFrontDeps, appFrontOver } from "./app-front";
 export { launchApp, offersLaunch } from "./app-launch";
 export { lifetimeOf } from "./app-lifecycle";
 export { type AppStoreDeps, achievementsOf, appOverviewOf, appStoreOver } from "./app-store";
@@ -175,6 +176,8 @@ export {
   topLevelListOf,
 } from "./game-menu";
 export { type GameMenuNoticeDeps, gameMenuNoticeOver } from "./game-menu-notice";
+export { type GameMenuOpenerDeps, gameMenuOpenerOver } from "./game-menu-opener";
+export { type HomeCards, type HomeCardsDeps, homeCardSizesIn, homeCardsOver } from "./home-cards";
 export {
   HOME_PATH,
   HOME_PLACES,
@@ -297,7 +300,20 @@ export {
   settleRecord,
   shapeOf,
 } from "./resolve";
+export {
+  type QuickAccessMenuRoot,
+  type QuickAccessSidesDeps,
+  followMenu,
+  quickAccessMenuRootOf,
+  sidesOver,
+} from "./quick-access-sides";
 export { type ReducedMotionDeps, reducedMotionOver } from "./reduced-motion";
+export {
+  type NamedRoamingKeysDeps,
+  type RoamingKeysDeps,
+  namedRoamingKeysOver,
+  roamingKeysOver,
+} from "./roaming-keys";
 export { type RoamingStorageDeps, roamingStorageOver } from "./roaming-storage";
 export { type ClientScope, contextScope } from "./scope";
 export { type ScreenshotsDeps, screenshotOf, screenshotsOver } from "./screenshots";

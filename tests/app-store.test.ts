@@ -17,7 +17,7 @@ function overview(fields: Record<string, unknown> = {}) {
     rt_last_time_played: 1765000000,
     steam_deck_compat_category: 3,
     steam_hw_compat_category_packed: 0b1111,
-    icon_hash: "2e478fc6874d06ae5baf0d147f6f21203291aa02",
+    icon_hash: "0123456789abcdef0123456789abcdef01234567",
     local_cache_version: 41,
     m_setStoreCategories: new Set([2, 22, "x"]),
     m_setContentDescriptors: new Set([5]),
@@ -72,7 +72,7 @@ describe("an app's overview", () => {
       lastPlayed: 1765000000,
       deckCompatibility: 3,
       compatibilityPacked: 15,
-      iconHash: "2e478fc6874d06ae5baf0d147f6f21203291aa02",
+      iconHash: "0123456789abcdef0123456789abcdef01234567",
       cacheVersion: "41",
       borrowed: false,
       storeCategories: [2, 22],
@@ -439,11 +439,21 @@ describe("the app store reader", () => {
     const global = standIn([overview()], {
       GetMyAchievementsForApp: async (appId: unknown) => {
         asked.push(appId);
-        return { data: { rgAchievements: [{ bAchieved: true }, { bAchieved: 0 }] } };
+        return {
+          data: {
+            rgAchievements: [
+              { strID: "A", bAchieved: true },
+              { strID: "B", bAchieved: 0 },
+            ],
+          },
+        };
       },
     });
     const apps = createAppStore({ global });
-    expect(await apps.achievements(620)).toEqual([{ achieved: true }, { achieved: false }]);
+    expect(await apps.achievements(620)).toEqual([
+      { achieved: true, id: "A" },
+      { achieved: false, id: "B" },
+    ]);
     expect(asked).toEqual(["620"]);
     expect(apps.report()).toMatchObject({ achievements: true, lookup: true, listed: 1 });
   });
@@ -475,7 +485,7 @@ describe("the app store reader", () => {
             flMaxProgress: 50,
             flCurrentProgress: 12,
           },
-          { bAchieved: false, strName: "", rtUnlocked: 1.5, flAchieved: "3" },
+          { bAchieved: false, strID: "ACH_BARE", strName: "", rtUnlocked: 1.5, flAchieved: "3" },
         ],
       },
     };
@@ -496,16 +506,38 @@ describe("the app store reader", () => {
         hidden: true,
         progress: { current: 12, min: 0, max: 50 },
       },
-      { achieved: false },
+      { achieved: false, id: "ACH_BARE" },
     ]);
+  });
+
+  it("leaves out an achievement the client gives no id for", () => {
+    const listed = [{ bAchieved: true, flAchieved: 9 }, null, 7, { strID: 3 }, { strID: "" }];
+    const answer = { data: { rgAchievements: [...listed, { strID: "A", flAchieved: 0 }] } };
+    expect(achievementsOf(answer)).toEqual([{ achieved: false, id: "A" }]);
+    expect(achievementsOf({ data: { rgAchievements: listed } })).toEqual([]);
   });
 
   it("gives no share of players while the client gives every achievement of the app 0", () => {
     const unfetched = {
-      data: { rgAchievements: [{ bAchieved: true, flAchieved: 0 }, { flAchieved: 0 }] },
+      data: {
+        rgAchievements: [
+          { strID: "A", bAchieved: true, flAchieved: 0 },
+          { strID: "B", flAchieved: 0 },
+        ],
+      },
     };
-    expect(achievementsOf(unfetched)).toEqual([{ achieved: true }, { achieved: false }]);
-    const fetched = { data: { rgAchievements: [{ flAchieved: 0 }, { flAchieved: 4.5 }] } };
+    expect(achievementsOf(unfetched)).toEqual([
+      { achieved: true, id: "A" },
+      { achieved: false, id: "B" },
+    ]);
+    const fetched = {
+      data: {
+        rgAchievements: [
+          { strID: "A", flAchieved: 0 },
+          { strID: "B", flAchieved: 4.5 },
+        ],
+      },
+    };
     expect(achievementsOf(fetched)?.map((one) => one.globalPercent)).toEqual([0, 4.5]);
   });
 
@@ -517,6 +549,70 @@ describe("the app store reader", () => {
     expect(await createAppStore({ global: standIn() }).achievements(620)).toBeUndefined();
     expect(await createAppStore({ global: standIn() }).achievements(-1)).toBeUndefined();
     expect(achievementsOf({ data: {} })).toBeUndefined();
+  });
+});
+
+describe("the achievements of an app, told from none and from not read", () => {
+  const features = (...ids: unknown[]) => ({ m_setStoreCategories: new Set(ids) });
+  const failed = { result: 2, message: "failed" };
+  const listing = (rgAchievements: unknown) => ({ result: 1, data: { rgAchievements } });
+
+  const readOf = (answer: unknown, fields: Record<string, unknown>, appId = 620) => {
+    const GetMyAchievementsForApp = async () => answer;
+    const global = standIn([overview(fields)], { GetMyAchievementsForApp });
+    return createAppStore({ global, storeCategories: [2] }).achievementsRead(appId);
+  };
+
+  it.each([
+    ["a game", features(2, 22)],
+    ["a game the store names none of", features(2)],
+    ["a shortcut", { app_type: 0x40000000, ...features() }],
+  ])("gives the list of %s", async (_name, fields) => {
+    const read = await readOf(listing([{ strID: "A" }, null]), fields);
+    expect(read).toEqual({ state: "read", achievements: [{ achieved: false, id: "A" }] });
+    expect(Object.isFrozen(read)).toBe(true);
+  });
+
+  it("tells none for a game answered with an empty list whose features name none", async () => {
+    expect(await readOf(listing([]), features(2, 9))).toEqual({ state: "none" });
+  });
+
+  it("gives the list of a game whose features name none, unread when it fails", async () => {
+    const read = await readOf(
+      listing([{ strID: "A" }, { strID: "B" }, { strID: "C" }]),
+      features(9),
+    );
+    expect(read).toMatchObject({ state: "read", achievements: { length: 3 } });
+    expect(await readOf(failed, features(9))).toEqual({ state: "unread" });
+  });
+
+  const keepsNone = {
+    m_setStoreCategories: undefined,
+    BHasStoreCategory: (id: number) => id === 2,
+  };
+  it.each<[string, unknown, Record<string, unknown>]>([
+    ["a game whose features name them", listing([]), features(2, 22)],
+    ["a game with no features read", listing([]), features()],
+    ["a game that keeps no list of its features", listing([]), keepsNone],
+    ["a shortcut", listing([]), { app_type: 0x40000000, ...features(2) }],
+    ["an app of no known type", listing([]), { app_type: undefined, ...features(2) }],
+    ["a game with a feature that cannot be read", listing([]), features(2, "22")],
+    ["an empty list with no result", { data: { rgAchievements: [] } }, features(2)],
+    ["an empty list that did not go well", { ...listing([]), result: 2 }, features(2)],
+    ["an answer with no list", { result: 1, data: {} }, features(2)],
+    ["a list of nothing that can be read", listing([null, 7, {}]), features(2)],
+    ["something other than a list", listing(null), features(2)],
+  ])("tells unread for %s", async (_name, answer, fields) => {
+    expect(await readOf(answer, fields)).toEqual({ state: "unread" });
+  });
+
+  it("tells unread for an app the client does not know, or no app id", async () => {
+    expect(await readOf(listing([]), features(2), 7)).toEqual({ state: "unread" });
+    expect(await readOf(listing([]), features(2), -1)).toEqual({ state: "unread" });
+  });
+
+  it("tells unread with nothing of the client's there", async () => {
+    expect(await createAppStore({ global: {} }).achievementsRead(620)).toEqual({ state: "unread" });
   });
 });
 
@@ -542,5 +638,31 @@ describe("the notice of an achievement unlocked", () => {
     expect(unlocked).toHaveBeenCalledTimes(1);
     stop();
     expect(heard.size).toBe(0);
+  });
+
+  it.each([
+    ["the one running", [{ appid: 620 }], 620],
+    ["none with none running", [], undefined],
+    ["none with several running", [{ appid: 620 }, { appid: 440 }], undefined],
+    ["none with one more that cannot be read", [{ appid: 620 }, {}], undefined],
+    ["none with one that cannot be read", [{}], undefined],
+    ["none with no list", undefined, undefined],
+  ])("gives the app: %s", (_name, running, appId) => {
+    let heard = () => {};
+    const RegisterForAchievementNotification = (listener: () => void) => {
+      heard = listener;
+      return { unregister: () => {} };
+    };
+    const apps = createAppStore({
+      global: {
+        SteamClient: { GameSessions: { RegisterForAchievementNotification } },
+        SteamUIStore: { RunningApps: running },
+      },
+    });
+    const unlocked = vi.fn();
+    const stop = apps.subscribeUnlocks(unlocked);
+    heard();
+    stop();
+    expect(unlocked.mock.calls).toEqual([[appId]]);
   });
 });

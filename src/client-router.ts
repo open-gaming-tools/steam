@@ -10,7 +10,7 @@ import { memberOf, quietly } from "./client-reads";
 import { isDocumentLike, isElement } from "./inspect";
 import { propsOf } from "./mounted";
 import { type RecordLike, asRecord, committedRoot } from "./quick-access";
-import { firstHostNode, hookStates, rootContainersOf, walk } from "./tree";
+import { committedLine, firstHostNode, hookStates, rootContainersOf, walk } from "./tree";
 
 /**
  * The most records read below the roots while the router is looked for.
@@ -283,11 +283,9 @@ export const mountRootAt = (record: unknown): HeldList | null =>
  */
 export function mountRootsAbove(router: HeldList): HeldList[] {
   const found: HeldList[] = [];
-  let at = asRecord(asRecord(router.record)?.return);
-  for (let depth = 0; at && depth < ANCESTOR_DEPTH; depth++) {
-    const root = mountRootAt(at);
+  for (const record of committedLine(router.record).slice(1, ANCESTOR_DEPTH + 1)) {
+    const root = heldAt(record, drawsList);
     if (root) found.unshift(root);
-    at = asRecord(at.return);
   }
   return found;
 }
@@ -397,6 +395,7 @@ export interface Keeper {
 }
 
 const KEEPER_EVERY = 1_000;
+const KEEPER_MOST = 5_000;
 
 interface KeeperState {
   readonly deps: KeeperDeps;
@@ -405,12 +404,19 @@ interface KeeperState {
   queued: boolean;
   readonly followed: Map<Document, () => void>;
   timer: (() => void) | null;
+  pause: number;
   stopMoves: (() => void) | null;
 }
 
+const documentOf = (held: HeldList): Document | null | undefined =>
+  firstHostNode(held.record, HOST_LIMIT)?.ownerDocument;
+
+// A window that closed may leave its records as they were for a while.
+const isClosed = (held: HeldList): boolean => documentOf(held)?.defaultView === null;
+
 function heldNow(k: KeeperState): HeldList | null {
   const kept = k.held && k.deps.refresh(k.held);
-  if (kept) return (k.held = kept);
+  if (kept && !isClosed(kept)) return (k.held = kept);
   const lost = k.held !== null;
   k.held = null;
   if (!lost && k.deps.now() - k.lastFind < KEEPER_EVERY) return null;
@@ -418,31 +424,66 @@ function heldNow(k: KeeperState): HeldList | null {
   return (k.held = k.deps.find());
 }
 
-function follow(k: KeeperState, document: Document | null | undefined): void {
-  if (!document || k.followed.has(document)) return;
-  k.followed.set(
-    document,
-    k.deps.follow(document, () => soon(k)),
-  );
+function unfollow(k: KeeperState, document: Document): void {
+  const stop = k.followed.get(document);
+  k.followed.delete(document);
+  if (stop) quietly(stop);
 }
 
-function keepFollowing(k: KeeperState, held: HeldList | null): void {
-  follow(k, k.deps.document);
-  if (held) follow(k, firstHostNode(held.record, HOST_LIMIT)?.ownerDocument);
+// A window that closes tells nothing of its document's changes any more.
+function follow(k: KeeperState, document: Document | null | undefined): void {
+  if (!document || k.followed.has(document)) return;
+  const view = document.defaultView;
+  const stop = k.deps.follow(document, () => soon(k));
+  const closed = () => {
+    unfollow(k, document);
+    lookAgain(k);
+  };
+  view?.addEventListener("pagehide", closed);
+  k.followed.set(document, () => {
+    view?.removeEventListener("pagehide", closed);
+    stop();
+  });
+}
+
+function stopTimer(k: KeeperState): void {
+  if (k.timer) quietly(k.timer);
+  k.timer = null;
+  k.pause = KEEPER_EVERY;
+}
+
+function stopMoves(k: KeeperState): void {
+  if (k.stopMoves) quietly(k.stopMoves);
+  k.stopMoves = null;
+}
+
+// A list that is held is followed by its documents' changes and the main window's moves alone.
+function followList(k: KeeperState, held: HeldList): void {
+  stopTimer(k);
+  follow(k, documentOf(held));
   k.stopMoves ??= k.deps.moves(() => settle(k));
-  k.timer ??= k.deps.after(KEEPER_EVERY, () => {
+}
+
+// The main window may not be there yet, so its moves are heard only once the list is found.
+function lookAgain(k: KeeperState): void {
+  stopMoves(k);
+  k.timer ??= k.deps.after(k.pause, () => {
     k.timer = null;
+    k.pause = Math.min(k.pause * 2, KEEPER_MOST);
     soon(k);
   });
 }
 
+function keepFollowing(k: KeeperState, held: HeldList | null): void {
+  follow(k, k.deps.document);
+  if (held && !isClosed(held)) followList(k, held);
+  else lookAgain(k);
+}
+
 function stopFollowing(k: KeeperState): void {
-  for (const stop of k.followed.values()) quietly(stop);
-  k.followed.clear();
-  if (k.stopMoves) quietly(k.stopMoves);
-  if (k.timer) quietly(k.timer);
-  k.stopMoves = null;
-  k.timer = null;
+  for (const document of Array.from(k.followed.keys())) unfollow(k, document);
+  stopMoves(k);
+  stopTimer(k);
 }
 
 function settle(k: KeeperState): void {
@@ -473,6 +514,7 @@ export function keeperOver(deps: KeeperDeps): Keeper {
     queued: false,
     followed: new Map(),
     timer: null,
+    pause: KEEPER_EVERY,
     stopMoves: null,
   };
   return {

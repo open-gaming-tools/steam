@@ -82,7 +82,7 @@ export interface PlaceReport {
   readonly durationMs: number;
   /** The client builds this place's reading is verified on. */
   readonly verifiedBuilds: readonly string[];
-  /** How many more reads look for this place without delay; `canJoin` says whether any may. */
+  /** How many more reads are sure to look for this place; `canJoin` says whether any may. */
   readonly readsLeft: number;
   /**
    * Whether a read asked for later may still hand the place out. A place found before always

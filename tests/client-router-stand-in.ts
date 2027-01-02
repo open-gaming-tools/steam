@@ -16,11 +16,17 @@ export function Route(props: { path?: unknown; children?: React.ReactNode }) {
 
 type RouteElement = React.ReactElement<{ path?: unknown }> | null;
 
-const answers = (at: string, path: unknown): boolean =>
-  typeof path === "string" &&
-  (at === path || at.startsWith(path.endsWith("/") ? path : `${path}/`));
+// The path itself or one below it, with any text for a parameter and none for one that ends in `?`.
+const patternOf = (path: string): RegExp => {
+  const segments = path.replace(/\/$/, "").replace(/\/:\w+\?/g, "(?:/[^/]+)?");
+  return new RegExp(`^${segments.replace(/:\w+/g, "[^/]+")}(?:/|$)`);
+};
 
-export class Router extends React.Component<{ children?: unknown[] }> {
+const answers = (at: string, path: unknown): boolean =>
+  typeof path === "string" && patternOf(path).test(at);
+
+// Draws the route's own element, or a copy of it with `clones`, as some routers do.
+export class Router extends React.Component<{ children?: unknown[]; clones?: boolean }> {
   static contextType = Location;
   render() {
     const at = this.context as string;
@@ -28,7 +34,7 @@ export class Router extends React.Component<{ children?: unknown[] }> {
     const found = routes.find(
       (route) => route && [route.props.path].flat().some((path) => answers(at, path)),
     );
-    return found ?? null;
+    return found && this.props.clones ? React.cloneElement(found) : (found ?? null);
   }
 }
 
@@ -51,6 +57,18 @@ class History extends React.Component<{ at: string; children?: React.ReactNode }
   }
 }
 
+// An element whose props can be written, as those of the client's own build.
+const writable = <T extends React.ReactElement<object>>(element: T): T => ({
+  ...element,
+  props: { ...element.props },
+});
+
+// React as the client's own build gives it: the props of its elements can be written.
+export const WRITABLE_REACT: object = {
+  ...React,
+  createElement: (type: React.ElementType, props: object) => writable(h(type, props)),
+};
+
 export const PATHS = ["/library/app/:appid", "/library", "/settings", "/"];
 
 // The client's app at `at`, with a route for each path, the router's list given through its
@@ -59,15 +77,17 @@ export function clientWithRouter(
   at = "/library",
   paths: readonly string[] = PATHS,
   around: (app: React.ReactElement) => React.ReactElement = (app) => app,
+  { clones = false, frozen = false } = {},
 ) {
   const history = React.createRef<History>();
   const draw = (generation = 0) => {
     const routes = paths.map((path) =>
       h(Route, { key: path, path }, `client ${path} ${generation}`),
     );
+    const children = frozen ? routes : routes.map(writable);
     const frame = h(Frame, {
       children: [
-        h(Router, { key: "router", children: routes }),
+        h(Router, { key: "router", clones, children }),
         h("aside", { key: "aside" }, "aside"),
       ],
     });
@@ -78,6 +98,7 @@ export function clientWithRouter(
     container: mounted.container,
     text: () => mounted.container.textContent ?? "",
     remake: (generation: number) => mounted.render(draw(generation)),
+    close: () => mounted.render(null),
     go: (to: string) => React.act(() => history.current?.go(to)),
   };
 }

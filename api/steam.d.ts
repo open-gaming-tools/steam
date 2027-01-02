@@ -36,6 +36,14 @@ interface AppAchievementProgress {
     readonly min: number;
     readonly max: number;
 }
+type AppAchievementsRead = {
+    readonly state: "read";
+    readonly achievements: readonly AppAchievement[];
+} | {
+    readonly state: "none";
+} | {
+    readonly state: "unread";
+};
 type AppArt = Readonly<Record<ArtKind, readonly string[]>>;
 interface AppArtOptions extends ClientStoreOptions {
     readonly later?: (task: () => void) => void;
@@ -85,6 +93,28 @@ interface AppDetailsStore {
     requestDescriptions(appId: number): Promise<void>;
     report(): AppDetailsReport;
 }
+interface AppFront {
+    offered(): boolean;
+    check(appId: number): AppFrontCheck;
+    bring(appId: number): Promise<AppFrontAnswer>;
+}
+type AppFrontAnswer = {
+    readonly ok: true;
+} | {
+    readonly ok: false;
+    readonly reason: AppFrontRefusal;
+};
+type AppFrontCheck = {
+    readonly ok: true;
+} | {
+    readonly ok: false;
+    readonly reason: AppFrontMiss;
+};
+type AppFrontMiss = "not-game-mode" | "not-offered" | "not-running" | "several-running" | "shortcut" | "closing" | "not-ready" | "several-windows";
+interface AppFrontOptions extends ClientStoreOptions {
+    readonly isGameMode?: () => boolean;
+}
+type AppFrontRefusal = AppFrontMiss | "refused" | "not-in-front";
 interface AppLanguages {
     languages(appId: number): readonly string[] | undefined;
     support(appId: number, language: string): LanguageSupport;
@@ -176,9 +206,10 @@ interface AppStore {
     tagName(tag: number): string | undefined;
     libraryTags(): LibraryTags | undefined;
     achievements(appId: number): Promise<readonly AppAchievement[] | undefined>;
+    achievementsRead(appId: number): Promise<AppAchievementsRead>;
     isPrivate(appId: number): boolean | undefined;
     subscribe(listener: () => void, registered?: () => void): () => void;
-    subscribeUnlocks(listener: () => void): () => void;
+    subscribeUnlocks(listener: (appId?: number) => void): () => void;
     report(): AppStoreReport;
 }
 interface AppStoreOptions extends ClientStoreOptions {
@@ -291,6 +322,10 @@ interface ClientFocusLook {
     readonly ring?: string;
     readonly thumbBorder?: string;
 }
+interface ClientFocusRingLook {
+    readonly color?: string;
+    readonly width: string;
+}
 interface ClientLocale {
     language(): string | undefined;
     timeZone(): string | undefined;
@@ -319,6 +354,7 @@ interface ClientLook {
     readonly button?: ClientButtonLook;
     readonly toggle?: ClientToggleLook;
     readonly focus?: ClientFocusLook;
+    readonly focusRing?: ClientFocusRingLook;
     readonly newBadge?: ClientNewBadgeLook;
 }
 interface ClientLookOptions extends ClientStoreOptions {
@@ -656,6 +692,7 @@ interface ControllersReport {
 declare function createAccountStore(options?: ClientStoreOptions): AccountStore;
 declare function createAppArt(options?: AppArtOptions): AppArtReader;
 declare function createAppDetailsStore(options?: ClientStoreOptions): AppDetailsStore;
+declare function createAppFront(options?: AppFrontOptions): AppFront;
 declare function createAppLanguages(options?: ClientStoreOptions): AppLanguages;
 declare function createAppLifecycle(options?: AppLifecycleOptions): AppLifecycle;
 declare function createAppStore(options?: AppStoreOptions): AppStore;
@@ -680,18 +717,24 @@ declare function createCurrentPlayers(options?: CurrentPlayersOptions): CurrentP
 declare function createDownloadQueue(options?: ClientStoreOptions): DownloadQueue;
 declare function createFriendStore(options?: ClientStoreOptions): FriendStore;
 declare function createGameMenu(options?: SideMenusOptions): GameMenuNotice;
+declare function createGameMenuOpener(options: GameMenuOpenerOptions): GameMenuOpener;
 declare function createHomeSections(options: HomeSectionsOptions): HomeSections;
 declare function createInstallFolders(options?: ClientStoreOptions): InstallFolders;
 declare function createMainWindow(options?: ClientStoreOptions): MainWindow;
+declare function createNamedRoamingKeys(options: NamedRoamingKeysOptions): RoamingKeys;
 declare function createNativeFocus(options?: ClientStoreOptions): NativeFocus;
 declare function createNativeToaster(options?: NativeToasterOptions): NativeToaster;
 declare function createNativeToasts(options?: NativeToastsOptions): NativeToasts;
 declare function createOnScreenKeyboard(options?: ClientStoreOptions): OnScreenKeyboard;
+declare function createQuickAccessFold(options: QuickAccessFoldOptions): QuickAccessFold;
 declare function createQuickAccessSections(options: QuickAccessSectionsOptions): QuickAccessSections;
+declare function createQuickAccessSides(options: QuickAccessSidesOptions): QuickAccessSides;
 declare function createQuickAccessSpace(options: QuickAccessSpaceOptions): QuickAccessSpace;
 declare function createQuickAccessTab(options: QuickAccessTabOptions): QuickAccessTab;
 declare function createReducedMotion(options?: ClientStoreOptions): ReducedMotion;
+declare function createRoamingKeys(options: RoamingKeysOptions): RoamingKeys;
 declare function createRoamingStorage(options?: ClientStoreOptions): RoamingStorage;
+declare function createScheduledUpdates(options?: ClientStoreOptions): ScheduledUpdates;
 declare function createScreenshots(options?: ClientStoreOptions): Screenshots;
 declare function createSideMenus(options?: SideMenusOptions): SideMenus;
 declare function createStoreLanguages(options?: StoreLanguagesOptions): StoreLanguages;
@@ -793,6 +836,13 @@ interface GameMenu {
     readonly initialItem: Readonly<Record<string, unknown>>;
     topLevelOf(output: unknown): MenuList | null;
 }
+type GameMenuCheck = {
+    readonly ok: true;
+} | {
+    readonly ok: false;
+    readonly reason: GameMenuMiss;
+};
+type GameMenuMiss = "no-menu-yet" | "not-offered" | "unknown-app" | "detached" | "other-window" | "side-menu-open" | "hidden" | "not-focused" | "no-manager";
 interface GameMenuNotice {
     subscribe(listener: () => void): () => void;
     report(): GameMenuNoticeReport;
@@ -801,9 +851,37 @@ interface GameMenuNoticeReport {
     readonly manager: boolean;
     readonly listening: boolean;
 }
+interface GameMenuOpener {
+    offered(): boolean;
+    check(appId: number, anchor: Element): GameMenuCheck;
+    open(appId: number, anchor: Element, onClosed?: () => void): GameMenuOpening;
+    subscribe(listener: () => void): () => void;
+}
+interface GameMenuOpenerOptions extends SideMenusOptions {
+    readonly places: ClientPlaces;
+    readonly react: unknown;
+}
+type GameMenuOpening = {
+    readonly ok: true;
+    readonly close: () => void;
+} | {
+    readonly ok: false;
+    readonly reason: GameMenuRefusal;
+};
+type GameMenuRefusal = GameMenuMiss | "refused";
 interface HomeBlocks {
     readonly recents: Element | null;
     readonly tabs: Element | null;
+}
+type HomeBlockState = "shown" | "hidden" | HomeSectionMiss;
+interface HomeCardSize {
+    readonly width: number;
+    readonly height: number;
+}
+interface HomeCardSizes {
+    readonly portrait: HomeCardSize;
+    readonly wide: HomeCardSize | null;
+    readonly gap: number;
 }
 type HomePlace = "top" | "before-recents" | "after-recents" | "end";
 type HomeSectionMiss = "pending" | "unsupported" | "not-found";
@@ -815,7 +893,11 @@ interface HomeSections {
     subscribe(listener: () => void): () => void;
     draw(place: HomePlace, node: unknown, options?: HomeSectionOptions): void;
     blocks(): HomeBlocks;
+    setHidden(block: keyof HomeBlocks, hidden: boolean): void;
+    hiding(block: keyof HomeBlocks): HomeBlockState;
     stopNear(element: Element, side: "above" | "below"): Element | null;
+    cardSizes(): HomeCardSizes | null;
+    subscribeCardSizes(listener: (sizes: HomeCardSizes | null) => void): () => void;
     stop(): void;
 }
 interface HomeSectionsOptions extends ClientStoreOptions {
@@ -826,6 +908,7 @@ interface IdleTimeouts {
     readonly onPower?: number;
     readonly onBattery?: number;
 }
+declare function ignoreStrayPress(page: Document): () => void;
 interface InstallFolder {
     readonly index: number;
     readonly path?: string;
@@ -850,6 +933,7 @@ interface InstallFoldersReport {
     readonly listed: number;
     readonly notice: boolean;
 }
+declare function isClientRoamingKey(name: string): boolean;
 interface KeyboardInput {
     onKey(key: string): void;
     onEnter?(): void;
@@ -939,6 +1023,9 @@ interface MenuList {
     readonly appId: number;
     readonly own: number;
     readonly others: number;
+}
+interface NamedRoamingKeysOptions extends ClientStoreOptions {
+    readonly names: readonly string[];
 }
 interface NativeFocus {
     focus(element: Element, options?: NativeFocusMoveOptions): NativeFocusMove;
@@ -1086,6 +1173,20 @@ interface QuickAccessContext {
     readonly context: object;
     readonly value: unknown;
 }
+interface QuickAccessFold {
+    fold(layer: HTMLElement, onUnfold: () => void): Promise<QuickAccessFolding>;
+    unfold(): void;
+}
+type QuickAccessFolding = {
+    readonly ok: true;
+} | {
+    readonly ok: false;
+    readonly reason: QuickAccessFoldRefusal;
+};
+interface QuickAccessFoldOptions extends ClientStoreOptions {
+    readonly places: ClientPlaces;
+}
+type QuickAccessFoldRefusal = "not-found" | "not-ready" | "closed" | "wide" | "taken" | "no-layer" | "no-focus" | "not-moved" | "ended";
 interface QuickAccessMeasure {
     readonly shown: boolean;
     readonly wide: boolean;
@@ -1099,6 +1200,14 @@ interface QuickAccessNavigation {
     readonly context: object;
     readonly value: object;
 }
+type QuickAccessOpening = {
+    readonly ok: true;
+    readonly wasOpen: boolean;
+} | {
+    readonly ok: false;
+    readonly reason: QuickAccessOpeningRefusal;
+};
+type QuickAccessOpeningRefusal = "no-window" | "not-offered" | "other-menu" | "closing" | "refused" | "not-opened";
 type QuickAccessSectionMiss = "not-read" | "unverified" | "not-found" | "gone" | "not-in-strip" | "not-mounted" | "no-level-control" | "lost";
 interface QuickAccessSectionOptions {
     readonly order?: number;
@@ -1114,6 +1223,30 @@ interface QuickAccessSectionsOptions {
     readonly react: unknown;
     readonly root: (element: Element) => unknown;
 }
+type QuickAccessSide = "left" | "right";
+interface QuickAccessSideArea {
+    readonly element: Element;
+    readonly node: unknown;
+}
+interface QuickAccessSideChange {
+    readonly side: QuickAccessSide;
+    readonly state: QuickAccessSideState;
+}
+interface QuickAccessSides {
+    draw(side: QuickAccessSide, area: QuickAccessSideArea | null): void;
+    enter(side: QuickAccessSide): boolean;
+    back(): boolean;
+    state(side: QuickAccessSide): QuickAccessSideState;
+    subscribe(listener: (change: QuickAccessSideChange) => void): () => void;
+    subscribeAsks(listener: (side: QuickAccessSide) => void): () => void;
+    stop(): void;
+}
+interface QuickAccessSidesOptions extends ClientStoreOptions {
+    readonly places: ClientPlaces;
+    readonly react: unknown;
+    readonly root: (element: Element) => unknown;
+}
+type QuickAccessSideState = "off" | "closed" | "not-found" | "no-focus-target" | "ready";
 interface QuickAccessSpace {
     open(): SpaceOpening;
     area(): QuickAccessArea | null;
@@ -1344,6 +1477,25 @@ type ReliedOf<Path extends string> = [
 ] extends [
     never
 ] ? Record<never, never> : RowOf<Path>["props"];
+interface RoamingKeys {
+    read(key: string): Promise<string | undefined>;
+    write(key: string, text: string): Promise<void>;
+    readonly remove: ((key: string) => Promise<void>) | undefined;
+    report(): RoamingKeysReport;
+}
+interface RoamingKeysError extends Error {
+    readonly reason: RoamingKeysRefusal;
+    readonly cause?: unknown;
+}
+interface RoamingKeysOptions extends ClientStoreOptions {
+    readonly prefix: string;
+}
+type RoamingKeysRefusal = "bad-key" | "bad-text" | "not-offered" | "account-changed" | "refused" | "unconfirmed";
+interface RoamingKeysReport {
+    readonly read: boolean;
+    readonly write: boolean;
+    readonly remove: boolean;
+}
 interface RoamingStorage {
     read(key: string): Promise<string | undefined>;
     report(): RoamingStorageReport;
@@ -1359,6 +1511,10 @@ interface RunningApp {
     readonly appId: number;
     readonly name?: string;
     readonly since?: number;
+}
+interface ScheduledUpdates {
+    isScheduled(appId: number): boolean | undefined;
+    subscribe(listener: () => void): () => void;
 }
 interface Screenshot {
     readonly appId: number;
@@ -1393,6 +1549,7 @@ type SideMenu = "main-menu" | "quick-access";
 interface SideMenus {
     open(): SideMenu | null | undefined;
     shown(menu: SideMenu): boolean | undefined;
+    openQuickAccess(): Promise<QuickAccessOpening>;
     subscribe(listener: () => void): () => void;
     report(): SideMenusReport;
 }
@@ -1403,6 +1560,7 @@ interface SideMenusReport {
     readonly store: boolean;
     readonly windows: readonly SideMenu[];
     readonly listening: boolean;
+    readonly opensQuickAccess: boolean;
 }
 interface SignedInUser {
     readonly steamId: string;
@@ -1538,6 +1696,7 @@ export {
   AccountStoreReport,
   AppAchievement,
   AppAchievementProgress,
+  AppAchievementsRead,
   AppArt,
   AppArtOptions,
   AppArtReader,
@@ -1547,6 +1706,12 @@ export {
   AppDetails,
   AppDetailsReport,
   AppDetailsStore,
+  AppFront,
+  AppFrontAnswer,
+  AppFrontCheck,
+  AppFrontMiss,
+  AppFrontOptions,
+  AppFrontRefusal,
   AppLanguages,
   AppLanguagesReport,
   AppLaunch,
@@ -1581,6 +1746,7 @@ export {
   ClientClassesReport,
   ClientComponent,
   ClientFocusLook,
+  ClientFocusRingLook,
   ClientLocale,
   ClientLocaleReport,
   ClientLook,
@@ -1658,9 +1824,18 @@ export {
   FriendStore,
   FriendStoreReport,
   GameMenu,
+  GameMenuCheck,
+  GameMenuMiss,
   GameMenuNotice,
   GameMenuNoticeReport,
+  GameMenuOpener,
+  GameMenuOpenerOptions,
+  GameMenuOpening,
+  GameMenuRefusal,
+  HomeBlockState,
   HomeBlocks,
+  HomeCardSize,
+  HomeCardSizes,
   HomePlace,
   HomeSectionMiss,
   HomeSectionOptions,
@@ -1684,6 +1859,7 @@ export {
   MemberProps,
   MemberReport,
   MenuList,
+  NamedRoamingKeysOptions,
   NativeFocus,
   NativeFocusMove,
   NativeFocusMoveOptions,
@@ -1721,12 +1897,24 @@ export {
   QuickAccessArea,
   QuickAccessBox,
   QuickAccessContext,
+  QuickAccessFold,
+  QuickAccessFoldOptions,
+  QuickAccessFoldRefusal,
+  QuickAccessFolding,
   QuickAccessMeasure,
   QuickAccessNavigation,
+  QuickAccessOpening,
+  QuickAccessOpeningRefusal,
   QuickAccessSectionMiss,
   QuickAccessSectionOptions,
   QuickAccessSections,
   QuickAccessSectionsOptions,
+  QuickAccessSide,
+  QuickAccessSideArea,
+  QuickAccessSideChange,
+  QuickAccessSideState,
+  QuickAccessSides,
+  QuickAccessSidesOptions,
   QuickAccessSpace,
   QuickAccessSpaceOptions,
   QuickAccessSpaceState,
@@ -1740,9 +1928,15 @@ export {
   QuickAccessTabs,
   ReducedMotion,
   ReducedMotionReport,
+  RoamingKeys,
+  RoamingKeysError,
+  RoamingKeysOptions,
+  RoamingKeysRefusal,
+  RoamingKeysReport,
   RoamingStorage,
   RoamingStorageReport,
   RunningApp,
+  ScheduledUpdates,
   Screenshot,
   Screenshots,
   ScreenshotsReport,
@@ -1784,6 +1978,7 @@ export {
   createAccountStore,
   createAppArt,
   createAppDetailsStore,
+  createAppFront,
   createAppLanguages,
   createAppLifecycle,
   createAppStore,
@@ -1808,22 +2003,30 @@ export {
   createDownloadQueue,
   createFriendStore,
   createGameMenu,
+  createGameMenuOpener,
   createHomeSections,
   createInstallFolders,
   createMainWindow,
+  createNamedRoamingKeys,
   createNativeFocus,
   createNativeToaster,
   createNativeToasts,
   createOnScreenKeyboard,
+  createQuickAccessFold,
   createQuickAccessSections,
+  createQuickAccessSides,
   createQuickAccessSpace,
   createQuickAccessTab,
   createReducedMotion,
+  createRoamingKeys,
   createRoamingStorage,
+  createScheduledUpdates,
   createScreenshots,
   createSideMenus,
   createStoreLanguages,
   createSystemInfo,
   createThemePresence,
   createWishlist,
+  ignoreStrayPress,
+  isClientRoamingKey,
 };

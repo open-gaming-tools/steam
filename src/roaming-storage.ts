@@ -1,4 +1,5 @@
-// The texts the client keeps for the account in its cloud, by key. Only read here.
+// The texts the client keeps for the account in its cloud, by key. Only read here;
+// roaming-keys.ts writes a caller's own.
 import { answerOf, callOf, memberOf, offers, textOf } from "./client-reads";
 
 /**

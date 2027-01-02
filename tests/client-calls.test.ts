@@ -213,7 +213,7 @@ describe("the client addresses reader", () => {
 describe("the system reader", () => {
   const INFO = {
     sOSVariantId: "steamdeck",
-    sSteamUIVersion: "1796769581",
+    sSteamUIVersion: "1899999999",
     nSteamVersion: 1765000000,
     sClientVersion: "",
   };
@@ -224,7 +224,7 @@ describe("the system reader", () => {
     });
     expect(await system.info()).toEqual({
       osVariantId: "steamdeck",
-      steamUiVersion: "1796769581",
+      steamUiVersion: "1899999999",
       steamVersion: 1765000000,
     });
     // The client's current answer holds neither the interface's version nor the client's.

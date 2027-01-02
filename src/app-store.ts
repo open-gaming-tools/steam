@@ -3,6 +3,7 @@
 // when an overview changes, the signed-in user's achievements in an app and the notice of one being
 // unlocked. Everything is read anew at each ask and handed out as a frozen copy; nothing the client
 // holds is changed.
+import { runningAlone } from "./app-lifecycle";
 import {
   answerOf,
   callOf,
@@ -177,7 +178,7 @@ export interface AppAchievementProgress {
 export interface AppAchievement {
   /** Whether the user has unlocked it. */
   readonly achieved: boolean;
-  /** The app's id for it. @since 0.6.0 */
+  /** The app's id for it. From 0.8.0 on the list leaves out one with no id. @since 0.6.0 */
   readonly id?: string;
   /** Its name in the user's language. @since 0.6.0 */
   readonly name?: string;
@@ -198,6 +199,18 @@ export interface AppAchievement {
   /** The progress toward it, for one that counts progress. @since 0.6.0 */
   readonly progress?: AppAchievementProgress;
 }
+
+/**
+ * What was read of the signed-in user's achievements in an app: `read`, the app's achievements, at
+ * least one; `none`, the client answered that a Steam game has none and the store's features of it
+ * name none either; `unread`, neither could be told. An app without achievements is mostly
+ * `unread`: the client answers for it as it does when it fails.
+ * @since 0.8.0
+ */
+export type AppAchievementsRead =
+  | { readonly state: "read"; readonly achievements: readonly AppAchievement[] }
+  | { readonly state: "none" }
+  | { readonly state: "unread" };
 
 /**
  * What the client offers the app store reader now.
@@ -267,6 +280,14 @@ export interface AppStore {
    */
   achievements(appId: number): Promise<readonly AppAchievement[] | undefined>;
   /**
+   * The same, with an app known to have no achievements told from one whose achievements were not
+   * read. An `unread` may never change, and asking again right away gives the same: ask once a
+   * session, again only after an unlock notice or a play of that game, and do not show it as an app
+   * without achievements. It has no time limit: set your own and accept an answer that comes late.
+   * @since 0.8.0
+   */
+  achievementsRead(appId: number): Promise<AppAchievementsRead>;
+  /**
    * Whether the user marked an app as private; undefined while the client does not have the
    * account's list of them, which is not a no: treat such an app as private wherever others see it.
    * @since 0.7.0
@@ -282,11 +303,14 @@ export interface AppStore {
   subscribe(listener: () => void, registered?: () => void): () => void;
   /**
    * Tells each time the client announces that the user unlocked an achievement, as it does in a
-   * running game; read the app's achievements again to see which. The first listener registers
-   * with the client, the last one to leave takes the registration off.
+   * running game; read the app's achievements again to see which. From 0.8.0 on the listener is
+   * given the app running then, left out when the client lists none or several. That id comes from
+   * the list of running apps, not from the notice, so the achievement may be another app's, as
+   * when the notice comes late. The first listener registers with the client, the last one to
+   * leave takes the registration off.
    * @since 0.7.0
    */
-  subscribeUnlocks(listener: () => void): () => void;
+  subscribeUnlocks(listener: (appId?: number) => void): () => void;
   /** What the client offers now. */
   report(): AppStoreReport;
 }
@@ -310,6 +334,11 @@ const SCRIPTING = "SteamClient";
 const APPS = "Apps";
 const NOTICE = "RegisterForAppOverviewChanges";
 const ACHIEVEMENTS = "GetMyAchievementsForApp";
+// The client's result of an answer that went well.
+const DONE = 1;
+// The client's app type of a Steam game, and the store's feature id of achievements.
+const GAME = 1;
+const HAS_ACHIEVEMENTS = 22;
 const SESSIONS = "GameSessions";
 const UNLOCK_NOTICE = "RegisterForAchievementNotification";
 const PRIVATE = "BIsAppPrivate";
@@ -514,7 +543,7 @@ const achievementOf = (one: unknown, shares: boolean): AppAchievement =>
 export function achievementsOf(answer: unknown): readonly AppAchievement[] | undefined {
   const list = memberOf(memberOf(answer, "data"), "rgAchievements");
   if (list === undefined) return undefined;
-  const items = itemsOf(list);
+  const items = itemsOf(list).filter((one) => textOf(memberOf(one, "strID")) !== undefined);
   const shares = items.some((one) => numberOf(memberOf(one, "flAchieved")) !== 0);
   return Object.freeze(items.map((one) => achievementOf(one, shares)));
 }
@@ -528,9 +557,35 @@ function libraryTags(store: unknown): LibraryTags | undefined {
 const appsOf = (global: object) => memberOf(memberOf(global, SCRIPTING), APPS);
 const sessionsOf = (global: object) => memberOf(memberOf(global, SCRIPTING), SESSIONS);
 
-async function achievements(global: object, appId: number) {
-  if (idOf(appId) === undefined) return undefined;
-  return achievementsOf(await answerOf(() => callOf(appsOf(global), ACHIEVEMENTS, String(appId))));
+const askedOf = async (global: object, appId: number): Promise<unknown> =>
+  idOf(appId) === undefined
+    ? undefined
+    : answerOf(() => callOf(appsOf(global), ACHIEVEMENTS, String(appId)));
+
+const NONE: AppAchievementsRead = Object.freeze({ state: "none" });
+const UNREAD: AppAchievementsRead = Object.freeze({ state: "unread" });
+
+// Whether the client's answer is a good one with an empty list, rather than one without a list.
+function isEmpty(answer: unknown): boolean {
+  const list = wholeListOf(memberOf(memberOf(answer, "data"), "rgAchievements"));
+  return memberOf(answer, "result") === DONE && list?.length === 0;
+}
+
+// Whether the store's features of a Steam game, as the client keeps them, name no achievements. An
+// empty list of them says nothing, nor does one with a member that cannot be read. Some games that
+// have achievements lack the feature, so this alone never tells that a game has none.
+function lacksAchievements(raw: unknown): boolean {
+  const features = wholeListOf(memberOf(raw, "m_setStoreCategories")) ?? [];
+  if (features.length === 0 || memberOf(raw, NUMBERS.type) !== GAME) return false;
+  return features.every((id) => numberOf(id) !== undefined && id !== HAS_ACHIEVEMENTS);
+}
+
+async function achievementsRead(global: object, appId: number): Promise<AppAchievementsRead> {
+  const answer = await askedOf(global, appId);
+  const list = achievementsOf(answer);
+  if (list?.length) return Object.freeze({ state: "read", achievements: list });
+  if (!isEmpty(answer)) return UNREAD;
+  return lacksAchievements(callOf(memberOf(global, STORE), LOOKUP, appId)) ? NONE : UNREAD;
 }
 
 // The account's list of private apps as the client got it; undefined until it did, while the
@@ -583,8 +638,8 @@ export function appStoreOver(deps: AppStoreDeps): AppStore {
   const notices = noticesOver<void>((tell) =>
     madeOf(registerWith(appsOf(global), NOTICE, heard(tell))),
   );
-  const unlocks = noticesOver<void>((tell) =>
-    madeOf(registerWith(sessionsOf(global), UNLOCK_NOTICE, () => tell())),
+  const unlocks = noticesOver<number | undefined>((tell) =>
+    madeOf(registerWith(sessionsOf(global), UNLOCK_NOTICE, () => tell(runningAlone(global)))),
   );
   // Anything but a list, as the index a list's own calls hand over, asks for every field.
   const read = (raw: unknown, fields: unknown) =>
@@ -596,7 +651,8 @@ export function appStoreOver(deps: AppStoreDeps): AppStore {
       Object.freeze(itemsOf(memberOf(store(), LISTED)).flatMap((raw) => read(raw, fields) ?? [])),
     tagName: (tag) => (numberOf(tag) === undefined ? undefined : tagNameOf(store(), tag)),
     libraryTags: () => libraryTags(store()),
-    achievements: (appId) => achievements(global, appId),
+    achievements: async (appId) => achievementsOf(await askedOf(global, appId)),
+    achievementsRead: (appId) => achievementsRead(global, appId),
     isPrivate: (appId) => isPrivate(store(), appId),
     subscribe: (listener, registered) => {
       const leave = notices.subscribe(listener, registered);
@@ -606,7 +662,7 @@ export function appStoreOver(deps: AppStoreDeps): AppStore {
         leavePrivacy();
       };
     },
-    subscribeUnlocks: (listener) => unlocks.subscribe(() => listener()),
+    subscribeUnlocks: (listener) => unlocks.subscribe((appId) => listener(appId)),
     report: () => ({
       store: memberOf(global, STORE) !== undefined,
       listed: itemsOf(memberOf(store(), LISTED)).length,
